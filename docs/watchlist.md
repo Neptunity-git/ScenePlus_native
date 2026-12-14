@@ -9,12 +9,12 @@
 ## このプロジェクトで使うツール・ライブラリ
 
 - **Electron**：安全の修正が出るのは、新しい3つの版だけ（約8週ごとに新しい版が出る）。今の版が外れていないかを確かめる
-  （2026-12-14 時点：最新は 45。このアプリは 41 で、外れている → backlog の S1）
+  （2026-12-14 に 41 から 45.7.0 へ上げた。ADR 0004。次の 46 が出ると、対象は 44〜46 になる）
 - **uiohook-napi**：R1 で Rust に置き換える予定。置き換えるまでは、Electron の新しい版で動くかを確かめる
 - **node-addon-api / node-gyp**（`src/native/keyblock.cpp`）：R1 で Rust に置き換える予定
 - **napi-rs**（R1 から）：Electron の版を上げたときに、作った `.node` が読み込めるか
 - **Bun**：ビルドに使う。CI は `oven-sh/setup-bun`
-- **Dependabot**：開いたままの PR が溜まっていないか（2026-12-14 時点で 6件。S1 で片づける）
+- **Dependabot**：開いたままの PR が溜まっていないか（2026-12-14 に 6件を Electron 45 の更新に含めて閉じた）
 - **`npm audit`**：利用者の PC に入る部品（`npm audit --omit=dev`）は 0件であること。開発用は、electron-builder の中の部品に high 2・moderate 11 が残る（2026-12-14。ADR 0004 判断4 で受け入れ）。増えていないか、直った版が出ていないか
 - **`protocol.registerFileProtocol`**：Electron の「壊れる変更」の一覧で、消すと告知されていないか（告知されたら backlog の G6 を最優先）
 
