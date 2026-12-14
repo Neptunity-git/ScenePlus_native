@@ -12,6 +12,7 @@
   （2026-12-14 に 41 から 45.7.0 へ上げた。ADR 0004。次の 46 が出ると、対象は 44〜46 になる）
 - **uiohook-napi**：R1 で Rust に置き換える予定。置き換えるまでは、Electron の新しい版で動くかを確かめる
 - **node-addon-api / node-gyp**（`src/native/keyblock.cpp`）：R1 で Rust に置き換える予定
+- **node-abi**（electron-builder の中の部品）：Electron の新しい版に上げるときは、`bun.lock` の node-abi がその版を知っているか（知らないとインストーラー作りが止まる。ADR 0004 の追記）
 - **napi-rs**（R1 から）：Electron の版を上げたときに、作った `.node` が読み込めるか
 - **Bun**：ビルドに使う。CI は `oven-sh/setup-bun`
 - **Dependabot**：開いたままの PR が溜まっていないか（2026-12-14 に 6件を Electron 45 の更新に含めて閉じた）

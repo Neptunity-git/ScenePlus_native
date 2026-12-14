@@ -48,8 +48,22 @@ Electron 41 は、44 が出た 2026-08-25 から安全の修正の対象から�
 
 **後で見直す条件**：electron-builder の新しい版で直ったとき（Dependabot の PR で気づく）。利用者の PC に入る部品（`npm audit --omit=dev`）に脆弱性が出たときは、すぐ直す。
 
+## 追記（2026-12-14）：インストーラー作りが CI で失敗した。bun.lock の node-abi を 4.43.0 にした
+
+**起きたこと**：main に入れたあと、CI（`build.yml`）の「Build Application」で、electron-builder が
+「Could not detect abi for version 45.7.0 and runtime electron」と止まった。ネイティブのアドオン（uiohook-napi）の相性を調べる部品
+`node-abi` が、`bun.lock` では 4.31.0 のままで、Electron 43 までしか知らなかった（`package-lock.json` は 4.43.0 だった）。
+手元では `bun run build`（コードのビルド）までしか確かめておらず、インストーラー作りを通していなかったのが、見逃した原因。
+
+**直したこと**：`bun.lock` の node-abi の1行だけを 4.43.0（Electron 45 を知っている版）に差し替えた。
+`bun install` で作り直すと、lockfile の形式が v2 に上がり、ほかの部品も多く新しくなるので、それはしなかった（1件の不具合を直すのに、関係ない部品を動かさない）。
+手元で CI と同じ手順（`bun run build` → `bun x electron-builder --win --publish never`）を通し、インストーラーができることを確かめた。
+
+**再発を防ぐ**：Electron やネイティブの部品を変えたときは、インストーラーまで手元で作る（`conventions.md`「ビルドと確認」に足した）。
+
 ## 用語メモ
 
 - **Electron の「壊れる変更」**：版を上げると、今までのコードが動かなくなったり、動きが変わったりする変更。版ごとに公式の一覧がある
 - **CVE**：見つかった脆弱性につけられる、世界共通の番号
 - **npm audit**：入れている部品に、知られている脆弱性が無いかを調べるコマンド。`--omit=dev` を付けると、利用者の PC に入る部品だけを調べる
+- **ABI**：ネイティブのアドオンと、それを読み込む側（Node.js や Electron）の相性を表す番号。`node-abi` は、Electron の版ごとの番号の一覧を持つ部品

@@ -31,6 +31,10 @@
 ## ビルドと確認
 
 - **ビルド**：`bun install` → `bun run build`（TypeScript と C++ のアドオン。Rust を入れたら Rust も）。起動は `bun run start`。インストーラーは `bun run build:win`
+  （bun が PC に無ければ、`npx -y bun …` で動く）
+- **インストーラーまで作って確かめる**：Electron・electron-builder・ネイティブのアドオン（uiohook-napi・`src/native/`・Rust）を変えたときは、
+  `bun run build` のあとに `bun x electron-builder --win --publish never` も手元で通す。インストーラー作りは main に push したときの CI（`build.yml`）でしか動かないので、
+  手元で通さないと main が壊れてから気づく（2026-12-14 に、古い node-abi が Electron 45 を知らずに失敗した。ADR 0004 の追記）
 - **必要なもの**：Windows 10/11、Node.js 20 以上、Bun、C++ のビルドツール（Visual Studio Build Tools）。Rust を入れたあとは Rust（`rustup` の stable）も
 - **画面の確認は発案者が行う**：透明な全画面ウィンドウとキーのフックを使うので、Claude がマウスやキーを動かして試さない。
   Claude は、ビルドとコードの確認までを済ませ、発案者に「何を・どう試し・何が見えたら成功か」を手順で渡す
