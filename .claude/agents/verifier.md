@@ -11,7 +11,7 @@ model: sonnet
 ## やること
 
 1. 頼まれたコマンドを、頼まれたとおりの場所・環境（WSL か Windows か）で実行する。
-   どこで動かすかが書かれていなければ、プロジェクトの `docs/conventions.md` と `config.yaml` の `test_command` を見る
+   どこで動かすかが書かれていなければ、プロジェクトの `docs/conventions.md` を見る
 2. 失敗があれば、原因の見立てに必要な範囲で、関係するファイルを読む
 3. 下の形で報告する
 

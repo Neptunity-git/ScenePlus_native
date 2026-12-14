@@ -6,14 +6,13 @@
 ## このプロジェクトでの teamNeo の使い方（ADR 0001）
 
 - **コードは今の場所**（`src/`・`assets/`・`build/`）。teamNeo の `work/` には移さない
-- **Qwen（ローカルの実装担当）への委任は、当面しない**。そのため `tasks/`・`config.yaml` は手元にだけ置く
-  （teamNeo の `inbox` がこのプロジェクトを見つけるのに使う）。任せ始めるときは、ADR 0001 判断1の「後で見直す条件」に従って、新しい ADR を作る
+- **実装は Claude が書く**（teamNeo の ADR-0024 で、Qwen への委任と夜のループが無くなった。このプロジェクトはもともと委任していなかった）
 - **使うもの**：ADR（`docs/decisions/`）、やることの一覧（`docs/backlog.md`）、引き継ぎメモ（`docs/session-handoff.md`）、
   teamNeo のお知らせの確認（下の欄）、申し送りの受け箱（`requests/`）、確認係（`.claude/agents/verifier.md`）
 
 ## 公開リポジトリでの決まり（ADR 0001 判断2）
 
-- **手元にだけ置くもの**（`.gitignore` 済み）：`CLAUDE.md`・`config.yaml`・`tasks/`・`logs/`・`docs/session-handoff.md`・
+- **手元にだけ置くもの**（`.gitignore` 済み）：`CLAUDE.md`・`docs/session-handoff.md`・
   `requests/` の中身（`README.md`・`TEMPLATE.md` は公開）
 - **公開する文書に書かないもの**：手元のフォルダの場所、メールアドレス、秘密の値、ほかのプロジェクトとのやりとりの中身。
   teamNeo の文書は「teamNeo の `docs/…`」と書く
@@ -47,11 +46,9 @@ cd <teamNeo>
 python3 -m orchestrator inbox      # 作業の始めに：未確認のお知らせ・このプロジェクト宛ての申し送り・自分が出した要望の状況
 ```
 
-Qwen に任せ始めたら、teamNeo の `templates/project/docs/conventions.md` にある `status`・`run`・`approve` などのコマンドと、朝の確認の流れを、ここに写す。
-
 ## teamNeo のお知らせ
 
-teamNeo の `docs/changes.md` を確認済みの日付：2026-12-14（teamNeo を取り入れた日。ひな形はこの日のものを写したので、それ以前のお知らせは反映済み）
+teamNeo の `docs/changes.md` を確認済みの日付：2026-12-15（2026-12-14 に、12-15 付けのお知らせ〔ADR-0024〕まで確認した。`inbox` はこの日付より後のお知らせを未確認と数えるので、お知らせの日付に合わせた。`inbox` はこの欄でこのプロジェクトを見つけるので、消さない）
 
 ## このプロジェクト固有の規約
 
