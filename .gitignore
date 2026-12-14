@@ -142,3 +142,12 @@ vite.config.ts.timestamp-*
 dist/
 
 解説/
+# teamNeo の運用のファイル（手元にだけ置く。理由：docs/decisions/0001-adopt-teamneo.md 判断2）
+/CLAUDE.md
+/config.yaml
+/tasks/
+/docs/session-handoff.md
+/requests/*
+!/requests/README.md
+!/requests/TEMPLATE.md
+__pycache__/

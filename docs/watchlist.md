@@ -1,0 +1,24 @@
+# 監視項目：ScenePlus+_native
+
+月1回の「チーム点検」で Claude が確認する項目。
+
+## 実装モデル
+
+- 当面、Qwen への委任はしない（ADR 0001 判断1）。委任を始めたら、ここに使うモデルと結果を書く
+
+## このプロジェクトで使うツール・ライブラリ
+
+- **Electron**：安全の修正が出るのは、新しい3つの版だけ（約8週ごとに新しい版が出る）。今の版が外れていないかを確かめる
+  （2026-12-14 時点：最新は 45。このアプリは 41 で、外れている → backlog の S1）
+- **uiohook-napi**：R1 で Rust に置き換える予定。置き換えるまでは、Electron の新しい版で動くかを確かめる
+- **node-addon-api / node-gyp**（`src/native/keyblock.cpp`）：R1 で Rust に置き換える予定
+- **napi-rs**（R1 から）：Electron の版を上げたときに、作った `.node` が読み込めるか
+- **Bun**：ビルドに使う。CI は `oven-sh/setup-bun`
+- **Dependabot**：開いたままの PR が溜まっていないか（2026-12-14 時点で 6件。S1 で片づける）
+- **`npm audit`**：利用者の PC に入る部品（`npm audit --omit=dev`）は 0件であること。開発用は、electron-builder の中の部品に high 2・moderate 11 が残る（2026-12-14。ADR 0004 判断4 で受け入れ）。増えていないか、直った版が出ていないか
+- **`protocol.registerFileProtocol`**：Electron の「壊れる変更」の一覧で、消すと告知されていないか（告知されたら backlog の G6 を最優先）
+
+## 互換性（GPU / Windows など）
+
+- **WebGPU**（P4 から）：Electron の中の Chromium で、Windows の GPU ごとに使えるか。使えないときは WebGL2 で描けるようにしておく
+- **Windows Graphics Capture**（C3 から）：Windows 10 1903 以降。会社や学校の PC で、制限されていないか
