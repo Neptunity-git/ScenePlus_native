@@ -54,6 +54,8 @@ export class WindowManager {
             height,
             transparent: true,
             frame: false,
+            // Electron 43+ rounds the corners of frameless windows by default; the overlay must stay a full rectangle
+            roundedCorners: false,
             alwaysOnTop: true,
             skipTaskbar: true,
             resizable: false,

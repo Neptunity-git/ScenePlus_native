@@ -9,7 +9,7 @@
 
 [![Version](https://img.shields.io/badge/version-2.4.2-blue.svg)](package.json)
 [![Platform](https://img.shields.io/badge/platform-Windows-0078D6.svg)](#)
-[![Framework](https://img.shields.io/badge/Electron-41.5.0-47848F.svg)](https://www.electronjs.org/)
+[![Framework](https://img.shields.io/badge/Electron-45.7.0-47848F.svg)](https://www.electronjs.org/)
 [![Runtime](https://img.shields.io/badge/Bun-Fast-f472b6.svg)](https://bun.sh/)
 [![License](https://img.shields.io/badge/license-ISC-green.svg)](LICENSE)
 

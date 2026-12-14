@@ -35,7 +35,12 @@ if (process.parentPort) {
                 let usesSDK = false;
                 for (let i = 0; i < total; i++) {
                     const entry = entries[i];
-                    zip.extractEntryTo(entry, finalPath, false, true);
+                    // Extract files only, flattened by basename. Directory entries are skipped:
+                    // adm-zip 0.6+ keeps subfolders when extracting a directory entry, which would
+                    // write a second copy of every nested file next to the flattened one.
+                    if (!entry.isDirectory) {
+                        zip.extractEntryTo(entry, finalPath, false, true);
+                    }
                     
                     if (!entry.isDirectory && entry.entryName.toLowerCase().endsWith('.html')) {
                         const extractedFilePath = path.join(finalPath, path.basename(entry.entryName));
