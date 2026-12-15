@@ -23,3 +23,4 @@
 
 - **WebGPU**（P4 から）：Electron の中の Chromium で、Windows の GPU ごとに使えるか。使えないときは WebGL2 で描けるようにしておく
 - **Windows Graphics Capture**（C3 から）：Windows 10 1903 以降。会社や学校の PC で、制限されていないか
+- **VRChat が求める Unity の版と、描画の仕組み**（v3 の書き出し）：今は 2022.3.22f1・Built-in。Unity 6 用の SDK が正式になったか、URP への移行の時期と今あるシェーダーの扱いが発表されたか（`docs/unity-export-research.md` の1）
