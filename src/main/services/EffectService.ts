@@ -9,6 +9,10 @@ import { WindowManager } from '../WindowManager';
 import { perf, PerfRecorder } from '../PerfRecorder';
 import { EffectMeta, ImportResult } from '../../shared/types';
 
+// Chromium net error codes returned from the scene:// handler
+const NET_ERR_FILE_NOT_FOUND = -6;
+const NET_ERR_ACCESS_DENIED = -10;
+
 export class EffectService {
     private windowManager: WindowManager;
     private readonly assetsDir: string;
@@ -83,14 +87,33 @@ export class EffectService {
             const purePath = urlPath.split('?')[0]; // Strip query parameters like ?t=...
 
             if (purePath.startsWith('_core/')) {
-                const corePath = path.join(this.assetsDir, 'system', purePath.substring(6));
-                return callback({ path: path.normalize(corePath) });
+                const corePath = EffectService.resolveInside(path.join(this.assetsDir, 'system'), purePath.substring(6));
+                return callback(corePath ? { path: corePath } : { error: NET_ERR_ACCESS_DENIED });
             }
 
-            const decodedPath = decodeURIComponent(purePath);
-            const filePath = path.join(this.getEffectsDir(), decodedPath);
-            callback({ path: path.normalize(filePath) });
+            let decodedPath: string;
+            try {
+                decodedPath = decodeURIComponent(purePath);
+            } catch {
+                return callback({ error: NET_ERR_FILE_NOT_FOUND });
+            }
+            const filePath = EffectService.resolveInside(this.getEffectsDir(), decodedPath);
+            callback(filePath ? { path: filePath } : { error: NET_ERR_ACCESS_DENIED });
         });
+    }
+
+    /**
+     * Resolves `relative` against `root` and returns the absolute path only if it stays inside `root`.
+     * Returns null for anything that would point at `root` itself or outside it.
+     */
+    private static resolveInside(root: string, relative: string): string | null {
+        const rootResolved = path.resolve(root);
+        const target = path.resolve(rootResolved, relative);
+        const rel = path.relative(rootResolved, target);
+        if (rel === '' || rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+            return null;
+        }
+        return target;
     }
 
     public async importEffectBackground(sourcePath: string, customDestOrIsGuest: string | boolean, expectedHash?: string): Promise<ImportResult> {
