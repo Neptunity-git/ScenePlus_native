@@ -1,7 +1,7 @@
 # 0010: エフェクトを作る画面は「ノード＋コード」。箱のつなぎ方と、AI のたたき台の形
 
 - 日付: 2026-12-15
-- 状態: 採用中
+- 状態: 採用中（JavaScript の箱のくわしい決まりは [ADR 0011](0011-javascript-effect-and-html-export.md)）
 - 補うもの：[ADR 0009](0009-purpose-entrance-to-technology.md) の「ノードが要るか」に答える。[ADR 0006](0006-major-update-v3.md) 判断3の「ノード＋コード」は、そのまま生かす
 - 置き換えるもの：[ADR 0008](0008-ai-code-box-and-unity-export.md) 判断2のうち、「ノードのつながりごと AI に書かせる」を却下したところ（案C）。この ADR の判断4で採用に変える。「コードの箱」はそのまま使う
 
