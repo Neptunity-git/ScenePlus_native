@@ -1,7 +1,7 @@
 # 0006: メジャーアップデート（v3）で、作り方から作り直す
 
 - 日付: 2026-12-15
-- 状態: 採用中（判断5の試作は済み。土台は Tauri に決めた：[ADR 0007](0007-tauri-prototype-result.md)。判断3の作り始めの形は、[ADR 0008](0008-ai-code-box-and-unity-export.md) で置き換えた）
+- 状態: 採用中（判断5の試作は済み。土台は Tauri に決めた：[ADR 0007](0007-tauri-prototype-result.md)。判断3の作り始めの形は、[ADR 0008](0008-ai-code-box-and-unity-export.md) で置き換えた。判断3の「シェーダーを軸にする」は [ADR 0009](0009-purpose-entrance-to-technology.md) で置き換え、「ノードで作る」は見直し中）
 - 置き換えるもの：[ADR 0003](0003-work-order.md)（やることの順番）は、これで置き換える。[ADR 0002](0002-where-rust-fits.md) の判断1（Electron を残す）は、判断5で見直す。判断2（描画を速くするのは GPU）は、そのまま生きている
 
 ## きっかけ
