@@ -21,7 +21,8 @@
 ## 作業の流れ（ADR 0001 判断4）
 
 - **Claude はブランチで作業する**（名前の例：`chore/electron-45`、`feat/rust-input`、`fix/capture-display`）。
-  手元で `bun run build` と型の確認（`npx tsc --noEmit -p .`）を通してからコミットする
+  手元で `bun run build` と型の確認（`node node_modules/typescript/bin/tsc --noEmit -p .`）を通してからコミットする
+  （この PC の `npx tsc` は、bun で入れた部品の中の tsc を見つけられず、別物を呼んでしまう。2026-12-15 に確かめた）
 - **PR は作らない**（発案者の一人のプロジェクト。2026-12-14 に発案者が決めた）。CI の `check.yml` は PR でしか動かないので、手元のビルドを確認の代わりにする
 - **main への入れ方**：アプリの動きに関わる変更は、発案者が実機で確かめてから、main に merge して push する。文書だけの変更は、そのまま merge して push する
   （main への push で `build.yml` がインストーラーを作る）
@@ -37,6 +38,9 @@
 - **必要なもの**：Windows 10/11、Node.js 20 以上、Bun、C++ のビルドツール（Visual Studio Build Tools）。Rust を入れたあとは Rust（`rustup` の stable）も
 - **画面の確認は発案者が行う**：透明な全画面ウィンドウとキーのフックを使うので、Claude がマウスやキーを動かして試さない。
   Claude は、ビルドとコードの確認までを済ませ、発案者に「何を・どう試し・何が見えたら成功か」を手順で渡す
+- **速さを測る**（ADR 0005）：`--perf` を付けて起動する（開発中は `bun run start -- --perf`、インストール版は `ScenePlus+.exe --perf`）。
+  アプリの設定フォルダ（`%APPDATA%\ScenePlus+\perf\`）に、起動ごとに `perf-年月日-時分秒.jsonl` ができる。設定画面（F9）を開くと、ログ欄に要約が1行出る。
+  前後を比べるときは、同じエフェクト・同じ押し方・同じ画面の設定で測る
 - **自動テスト**：まだ無い（`docs/backlog.md` の G2）。できたら、ここにコマンドを書く
 
 ## teamNeo のコマンド（WSL の bash で、teamNeo のフォルダに移動してから）

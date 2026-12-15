@@ -6,6 +6,7 @@ import * as crypto from 'crypto';
 import AdmZip from 'adm-zip';
 import * as http from 'http';
 import { WindowManager } from '../WindowManager';
+import { perf, PerfRecorder } from '../PerfRecorder';
 import { EffectMeta, ImportResult } from '../../shared/types';
 
 export class EffectService {
@@ -93,6 +94,22 @@ export class EffectService {
     }
 
     public async importEffectBackground(sourcePath: string, customDestOrIsGuest: string | boolean, expectedHash?: string): Promise<ImportResult> {
+        if (!perf.enabled) return this.runImportWorker(sourcePath, customDestOrIsGuest, expectedHash);
+
+        const start = PerfRecorder.now();
+        let sizeMB: number | undefined;
+        try { sizeMB = Math.round(fs.statSync(sourcePath).size / 1048576 * 100) / 100; } catch { /* size unknown */ }
+        const result = await this.runImportWorker(sourcePath, customDestOrIsGuest, expectedHash);
+        perf.recordImport({
+            ms: Math.round((PerfRecorder.now() - start) * 100) / 100,
+            sizeMB,
+            success: result.success,
+            guest: customDestOrIsGuest === true,
+        });
+        return result;
+    }
+
+    private runImportWorker(sourcePath: string, customDestOrIsGuest: string | boolean, expectedHash?: string): Promise<ImportResult> {
         return new Promise((resolve) => {
             try {
                 let finalDest = this.getEffectsDir();

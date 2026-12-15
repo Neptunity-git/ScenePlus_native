@@ -5,6 +5,7 @@ import { WindowManager } from './WindowManager';
 import { NetworkService } from './services/NetworkService';
 import { EffectService } from './services/EffectService';
 import { InputManager } from './InputManager';
+import { perf, PerfRecorder } from './PerfRecorder';
 import { ConfirmDialogOptions, AlertDialogOptions, SettingsConfig, AppState } from '../shared/types';
 
 export class IpcHandler {
@@ -91,6 +92,10 @@ export class IpcHandler {
             return { success: true };
         });
 
+        // --- Performance measurement (--perf, ADR 0005) ---
+        ipcMain.handle('perf-is-enabled', () => ({ enabled: perf.enabled, file: perf.filePath }));
+        ipcMain.on('perf-report', (_event, record) => perf.recordFromRenderer(record));
+
         // --- Screen Capture ---
         ipcMain.handle('capture-screen', async (event, resolution) => {
             try {
@@ -104,13 +109,25 @@ export class IpcHandler {
                     height = Math.round(targetDisplay.bounds.height * scaleFactor);
                 }
                 
+                const tStart = perf.enabled ? PerfRecorder.now() : 0;
                 const sources = await desktopCapturer.getSources({ 
                     types: ['screen'], 
                     thumbnailSize: { width, height } 
                 });
 
+                const tSources = perf.enabled ? PerfRecorder.now() : 0;
+
                 if (sources.length > 0) {
-                    return { success: true, dataUrl: sources[0].thumbnail.toDataURL() };
+                    const dataUrl = sources[0].thumbnail.toDataURL();
+                    if (perf.enabled) {
+                        perf.recordCapture({
+                            resolution, width, height,
+                            getSourcesMs: Math.round((tSources - tStart) * 100) / 100,
+                            toDataUrlMs: Math.round((PerfRecorder.now() - tSources) * 100) / 100,
+                            dataUrlMB: Math.round(dataUrl.length / 1048576 * 100) / 100,
+                        });
+                    }
+                    return { success: true, dataUrl };
                 }
                 return { success: false, error: 'No screen sources found' };
             } catch (err: any) {

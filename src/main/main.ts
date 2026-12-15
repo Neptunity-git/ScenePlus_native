@@ -4,6 +4,7 @@ import { InputManager } from './InputManager';
 import { NetworkService } from './services/NetworkService';
 import { EffectService } from './services/EffectService';
 import { IpcHandler } from './IpcHandler';
+import { perf } from './PerfRecorder';
 import { AppState } from '../shared/types';
 
 // Disable disk cache to prevent OneDrive lock errors
@@ -54,6 +55,7 @@ app.on('second-instance', () => {
 });
 
 app.whenReady().then(() => {
+    perf.start();
     effectService.initializeWelcomePack();
     effectService.registerFileProtocol();
     
@@ -90,4 +92,5 @@ app.on('window-all-closed', () => {
 
 app.on('before-quit', () => {
     inputManager.stopHooks();
+    perf.stop();
 });

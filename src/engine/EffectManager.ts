@@ -1,5 +1,6 @@
 import { Player, PlayerInstance } from './Player';
 import { EffectMeta } from '../shared/types';
+import { perfMonitor } from './PerfMonitor';
 
 class TriggerGroup {
     public keyCode: number | string;
@@ -219,6 +220,8 @@ export class EffectManager {
     }
 
     private triggerDown(keyCode: number) {
+        // Consume the main-process timestamp for this key even if nothing plays (--perf only)
+        const timing = perfMonitor.takeKeyTiming(keyCode);
         if (this.heldKeys.has(keyCode)) return;
         this.heldKeys.add(keyCode);
 
@@ -237,6 +240,7 @@ export class EffectManager {
                 const isLoopToggleOff = this.handleLoopToggle(keyCode, player);
                 if (!isLoopToggleOff) {
                     const instance = player.play(this.getEnv(id));
+                    if (timing && instance) perfMonitor.markPlayed(instance, timing, player.meta.mediatype, id);
                     group.add(player, instance);
                 }
             }
@@ -333,6 +337,10 @@ export class EffectManager {
             return;
         }
 
+        const workStart = perfMonitor.enabled ? performance.now() : 0;
+        const frameDt = this.lastFrameTime > 0 ? timestamp - this.lastFrameTime : 0;
+        let drawnCount = 0;
+
         // FPS tracking
         if (this.lastFrameTime > 0) {
             this.currentDeltaTime = timestamp - this.lastFrameTime;
@@ -358,11 +366,15 @@ export class EffectManager {
                     if (type === 'image' || type === 'video') {
                         if (entry.instance.mediaEl) {
                             this.ctx.drawImage(entry.instance.mediaEl as CanvasImageSource, 0, 0, this.canvas.width, this.canvas.height);
+                            drawnCount++;
+                            if (perfMonitor.enabled) perfMonitor.markDrawn(entry.instance);
                         }
                     } else if (type === 'code') {
                         if (entry.instance.module && entry.instance.module.render) {
                             const env = this.getEnv(entry.player.effectId);
                             const isAlive = entry.instance.module.render(this.ctx, entry.instance.state, env, timestamp);
+                            drawnCount++;
+                            if (perfMonitor.enabled) perfMonitor.markDrawn(entry.instance);
                             if (isAlive === false) {
                                 entry.player.hardStopInstance(entry.instance);
                             }
@@ -371,6 +383,8 @@ export class EffectManager {
                 }
             }
         }
+
+        if (perfMonitor.enabled) perfMonitor.frame(frameDt, performance.now() - workStart, drawnCount);
 
         requestAnimationFrame(this.renderLoop);
     }
