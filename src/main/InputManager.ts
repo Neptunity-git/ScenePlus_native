@@ -1,6 +1,7 @@
 import { screen, app } from 'electron';
 import { uIOhook, UiohookKey } from 'uiohook-napi';
 import { WindowManager } from './WindowManager';
+import { perf, PerfRecorder } from './PerfRecorder';
 import * as path from 'path';
 
 let keyblock: any = null;
@@ -65,6 +66,7 @@ export class InputManager {
         }
 
         uIOhook.on('keydown', (e) => {
+            const t0 = perf.enabled ? PerfRecorder.now() : 0;
             if (this.pressedKeys.has(e.keycode)) return;
             this.pressedKeys.add(e.keycode);
 
@@ -74,6 +76,8 @@ export class InputManager {
             // Forward key to engine if active AND it's not one of our system toggle keys
             if (state.engineOn && e.keycode !== this.toggleEngineKey && e.keycode !== this.toggleSettingsKey) {
                 if (this.windowManager.isAlive() && mainWindow) {
+                    // Sent before keydown so the renderer has t0 when the key arrives (ADR 0005)
+                    if (perf.enabled) mainWindow.webContents.send('perf-keydown', { keycode: e.keycode, t0 });
                     mainWindow.webContents.send('keydown', e.keycode);
                 }
             }
@@ -125,6 +129,7 @@ export class InputManager {
             if (state.engineOn && this.windowManager.isAlive()) {
                 const pos = this.getLocalMousePos();
                 this.windowManager.getWindow()?.webContents.send('mousemove', pos);
+                if (perf.enabled) perf.countMouseMove();
             }
         });
 

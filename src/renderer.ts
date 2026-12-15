@@ -1,4 +1,5 @@
 import { EffectManager } from './engine/EffectManager';
+import { perfMonitor } from './engine/PerfMonitor';
 import { VirtualKeyboard } from './ui/VirtualKeyboard';
 import { EffectLibrary } from './ui/EffectLibrary';
 import { PersistenceManager } from './ui/PersistenceManager';
@@ -53,6 +54,11 @@ if (window.api.onDisplayMetricsUpdated) {
 
 // Core Managers
 const effectManager = new EffectManager(1); // Reduced poolSize
+
+// Performance measurement: only when started with --perf (ADR 0005)
+perfMonitor.init().then(({ enabled, file }) => {
+    if (enabled) uiLog(`[PERF] Recording to ${file}`, 'default');
+});
 const virtualKeyboard = new VirtualKeyboard('keyboard-grid', effectManager);
 const effectLibrary = new EffectLibrary('library-grid', effectManager);
 const persistence = new PersistenceManager(effectManager, effectLibrary, virtualKeyboard);
@@ -180,6 +186,7 @@ const offIndicator = document.getElementById('off-indicator');
 const settingsPanel = document.getElementById('settings-panel');
 
 window.api.onStateChanged((state: any) => {
+    const wasSettingsOpen = settingsOpen;
     engineOn = state.engineOn;
     settingsOpen = state.settingsOpen;
 
@@ -199,6 +206,7 @@ window.api.onStateChanged((state: any) => {
 
     if (settingsOpen) {
         if (settingsPanel) settingsPanel.classList.remove('hidden');
+        if (perfMonitor.enabled && !wasSettingsOpen) uiLog(perfMonitor.summaryLine(), 'default');
     } else {
         if (settingsPanel) settingsPanel.classList.add('hidden');
         if (configModal) configModal.close();

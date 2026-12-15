@@ -10,6 +10,10 @@ export const api = {
     onMouseMove: (callback: (pos: { x: number; y: number }) => void) => ipcRenderer.on('mousemove', (_event, pos) => callback(pos)),
     onMouseDown: (callback: (data: { button: number; x: number; y: number; clicks: number }) => void) => ipcRenderer.on('mousedown', (_event, data) => callback(data)),
     onMouseUp: (callback: (data: { button: number; x: number; y: number }) => void) => ipcRenderer.on('mouseup', (_event, data) => callback(data)),
+    // Performance measurement (--perf only; ADR 0005)
+    perfIsEnabled: (): Promise<{ enabled: boolean; file: string }> => ipcRenderer.invoke('perf-is-enabled'),
+    onPerfKeyDown: (callback: (data: { keycode: number; t0: number }) => void) => ipcRenderer.on('perf-keydown', (_event, data) => callback(data)),
+    perfReport: (record: object) => ipcRenderer.send('perf-report', record),
     onMouseWheel: (callback: (data: { x: number; y: number; amount: number; direction: number; rotation: number }) => void) => ipcRenderer.on('mousewheel', (_event, data) => callback(data)),
 
     // Display Management
