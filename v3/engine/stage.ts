@@ -1,7 +1,7 @@
 // エフェクトを並べて動かす側。箱専用の小窓を1枚持ち、出す・止める・片付けるを頼む（ADR 0012 判断2）。
 // 透明な画面と、パネルの中の見本（MONITOR・一覧の絵）の両方で使う。Tauri の機能は使わない。
 import { onlyValuesDiffer, type Effect } from "./effect";
-import type { At, FromBoxes, Stat, ToBoxes } from "./messages";
+import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
 
 /** 同時に出せる数。超えたら、古いものから急いで消す */
 export const MAX_ON = 8;
@@ -15,6 +15,8 @@ type Listeners = {
   onCount?: (count: number) => void;
   onProblem?: (id: string, line: number, text: string) => void;
   onStat?: (id: string, stat: Stat) => void;
+  /** 箱ごとの小さな絵の係から */
+  onLab?: (m: FromLab) => void;
 };
 
 export class Stage {
@@ -41,6 +43,7 @@ export class Stage {
       if (source !== f.contentWindow) return;
       if (data.t === "ready") opened();
       else if (data.t === "problem") this.to.onProblem?.(data.id, data.line, data.text);
+      else if (data.t === "lab") this.to.onLab?.(data.m);
       else if (data.t === "off") {
         if (this.on.delete(data.id)) this.to.onCount?.(this.on.size);
         if (data.stat) this.to.onStat?.(data.id, data.stat);
@@ -110,6 +113,10 @@ export class Stage {
   /** 出ているものを、全部すぐに消す */
   clear() {
     for (const id of this.on.keys()) this.send({ t: "stop", id });
+  }
+  /** 箱ごとの小さな絵の係を動かす。作る画面でだけ使う */
+  lab(m: Extract<ToBoxes, { t: "lab" }>["m"]) {
+    this.send({ t: "lab", m });
   }
   /** 一覧に出す小さな絵（PNG）。作れなければ null */
   shot(effect: Effect, width: number, height: number): Promise<ArrayBuffer | null> {

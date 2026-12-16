@@ -3,27 +3,36 @@
 use serde::{de::DeserializeOwned, Serialize};
 use std::path::{Path, PathBuf};
 
-/// 中身の形の版。形を変えたら1つ増やし、古い形からの直し方を load に足す
-pub const VERSION: u32 = 1;
+/// ファイルに残すもの。形を変えたら VERSION を1つ増やし、古い形からの直し方を upgrade に足す。
+/// 版の番号は、ファイルの種類ごとに数える（エフェクトの形を変えても、設定や割り当ての番号は変わらない）
+pub trait Saved: Serialize + DeserializeOwned {
+    const VERSION: u32 = 1;
+    /// 版 from の中身を、いまの形に直す。直せなければ None
+    fn upgrade(_from: u64, _old: serde_json::Value) -> Option<serde_json::Value> {
+        None
+    }
+}
 
 fn beside(path: &Path, end: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(end);
     name.into()
 }
-fn read<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
+fn read<T: Saved>(path: &Path) -> Result<T, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     match v.get("version").and_then(|v| v.as_u64()) {
-        Some(n) if n == VERSION as u64 => serde_json::from_value(v).map_err(|e| e.to_string()),
+        Some(n) if n == T::VERSION as u64 => Ok(v),
+        Some(n) if n < T::VERSION as u64 => T::upgrade(n, v).ok_or(format!("版 {n} から直せません")),
         n => Err(format!("版が違います: {n:?}")),
     }
+    .and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
 }
 /// 読めなければ、よけてから、前の1つを試す。それも無ければ、初めの値
-pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
+pub fn load<T: Saved + Default>(path: &Path) -> T {
     read_or_old(path).unwrap_or_default()
 }
-pub fn read_or_old<T: DeserializeOwned>(path: &Path) -> Option<T> {
+pub fn read_or_old<T: Saved>(path: &Path) -> Option<T> {
     let old = beside(path, ".old");
     if path.exists() {
         match read(path) {
@@ -37,7 +46,7 @@ pub fn read_or_old<T: DeserializeOwned>(path: &Path) -> Option<T> {
     }
     read(&old).ok()
 }
-pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
+pub fn save<T: Saved>(path: &Path, value: &T) -> Result<(), String> {
     let write = || -> std::io::Result<()> {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
@@ -62,8 +71,9 @@ mod tests {
         version: u32,
         text: String,
     }
+    impl Saved for Memo {}
     fn memo(text: &str) -> Memo {
-        Memo { version: VERSION, text: text.into() }
+        Memo { version: Memo::VERSION, text: text.into() }
     }
     fn fresh(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("sceneplus-test-{}-{name}", std::process::id()));

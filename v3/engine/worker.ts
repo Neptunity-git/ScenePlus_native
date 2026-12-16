@@ -1,59 +1,118 @@
-// 箱のエフェクト1つを動かす Worker（ADR 0016 判断5）。使う人のコードは、ここでだけ動く。
-import { howOf, logicalSize, readArgs, type Arg, type Effect } from "./effect";
-import type { At, FromWorker, Stat, ToWorker } from "./messages";
+// エフェクト1つを動かす Worker（ADR 0016 判断5）。使う人のコードは、ここでだけ動く。
+import { howOf, type Effect } from "./effect";
+import { Gl, type Program } from "./gl";
+import { boxOf, liveWires, nodeOf, screenOf, soloOf, type Node } from "./graph";
+import { hearLab } from "./lab";
+import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
+import { JsBox, Net, troubleOf, type Clock } from "./net";
+import { screenShader, type Trouble } from "./shader";
 import { Turn } from "./turn";
 
-type Draw = (...args: unknown[]) => void;
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
 
-/** 1つのエフェクトの、1回の出番ぶんの絵を描く */
-class Painter {
-  private draw!: Draw;
-  private last = 0;
-  count = 0;
-  closed = false;
-  constructor(public effect: Effect, private args: Arg[], private ctx: OffscreenCanvasRenderingContext2D) {}
-  /** 最初からにする。コードの外がわの変数（粒の場所など）も作り直す */
-  restart() {
-    this.draw = new Function(`"use strict";\n${this.effect.code}\nreturn draw;`)() as Draw;
-    [this.last, this.count, this.closed] = [0, 0, false];
+/** 使う人に見せる形のエラー */
+class Stuck extends Error {
+  constructor(readonly line: number, text: string) {
+    super(text);
   }
-  paint(clock: { time: number; keyTime: number; endTime: number; opacity: number }, held: boolean, mouse: At) {
-    const { ctx, effect } = this, { width, height } = ctx.canvas, { scale, w, h } = logicalSize(width, height);
-    ctx.reset();
-    ctx.scale(scale, scale);
-    const given: Record<string, unknown> = {
-      ctx, w, h, time: clock.time, dt: Math.min(Math.max(clock.time - this.last, 0), 0.1), keyTime: clock.keyTime, keyCount: this.count,
-      keyHeld: held ? 1 : 0, mouse: { x: mouse[0] * w, y: mouse[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; },
-    };
-    this.last = clock.time;
-    this.draw(...this.args.map((a) => (a.given ? given[a.name] : effect.values?.[a.name] ?? a.def)));
-    if (clock.opacity < 1) {
-      // 描いた絵ぜんたいを薄くする。使う人のコードが筆の設定を変えたままでも効くように、設定を戻してから塗る
-      ctx.resetTransform();
-      Object.assign(ctx, { globalCompositeOperation: "destination-in", globalAlpha: 1, shadowColor: "transparent", filter: "none" });
-      ctx.fillStyle = `rgba(0, 0, 0, ${clock.opacity})`;
-      ctx.fillRect(0, 0, width, height);
+}
+/** 1つのエフェクトの絵を描くもの */
+interface Picture {
+  /** 最初からにする */
+  restart(): void;
+  tune(effect: Effect): void;
+  paint(clock: Clock, opacity: number): void;
+  /** コードが close() を呼んだ */
+  readonly closed: boolean;
+}
+
+/** JavaScript の箱1つだけのもの。シェーダーを通さずに、そのまま画面に描く */
+class Solo implements Picture {
+  private box: JsBox;
+  constructor(node: Node, private ctx: OffscreenCanvasRenderingContext2D) {
+    this.box = new JsBox(node, ctx);
+  }
+  get closed() {
+    return this.box.closed;
+  }
+  private safely(f: () => void) {
+    try {
+      f();
+    } catch (e) {
+      const t = troubleOf(e, 0);
+      throw new Stuck(t.line, t.text);
     }
   }
+  restart() {
+    this.safely(() => this.box.restart());
+  }
+  tune(effect: Effect) {
+    this.box.node = nodeOf(effect, this.box.node.id)!;
+  }
+  paint(clock: Clock, opacity: number) {
+    const { ctx } = this;
+    this.safely(() => this.box.paint(clock));
+    if (opacity === 1) return;
+    // 描いた絵ぜんたいを薄くする。使う人のコードが筆の設定を変えたままでも効くように、設定を戻してから塗る
+    ctx.resetTransform();
+    Object.assign(ctx, { globalCompositeOperation: "destination-in", globalAlpha: 1, shadowColor: "transparent", filter: "none" });
+    ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
+    ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
 }
 
-/** エラーの場所を、使う人のコードの行の番号にする（new Function が前に足す3行を引く） */
-function problemOf(e: unknown): FromWorker {
-  const err = e as Error, m = String(err?.stack).match(/<anonymous>:(\d+):\d+/);
-  return { t: "problem", line: m ? Math.max(Number(m[1]) - 3, 0) : 0, text: String(err?.message ?? e) };
+/** 箱をつないだもの。シェーダーで描く */
+class Mixed implements Picture {
+  private net: Net;
+  private program: Program;
+  constructor(effect: Effect, from: ReturnType<typeof liveWires>[number], private canvas: OffscreenCanvas) {
+    const gl = new Gl(canvas);
+    this.net = new Net(gl, effect);
+    this.check(this.net.open([from.from]));
+    const made = gl.compile(screenShader(effect, from));
+    if (Array.isArray(made)) {
+      this.check(made);
+      throw new Stuck(0, "うまく動きません");
+    }
+    this.program = made;
+  }
+  private check([t]: Trouble[]) {
+    const n = t && nodeOf(this.net.graph, t.box);
+    if (t) throw new Stuck(t.line, n ? `箱「${n.name}」：${t.text}` : t.text);
+  }
+  get closed() {
+    return this.net.closed;
+  }
+  restart() {
+    this.net.restart();
+  }
+  tune(effect: Effect) {
+    this.net.tune(effect);
+  }
+  paint(clock: Clock, opacity: number) {
+    const { width, height } = this.canvas;
+    this.check(this.net.step(clock, width, height));
+    this.net.draw(this.program, clock, width, height, { opacity });
+  }
 }
+/** 画面に何もつながっていないもの */
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false };
 
-let painter: Painter | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], held = false, running = false;
+function open(effect: Effect, canvas: OffscreenCanvas): Picture {
+  const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
+  for (const n of effect.nodes) {
+    const { problem } = boxOf(n);
+    if (problem && wire) throw new Stuck(0, `箱「${n.name}」：${problem}`);
+  }
+  return solo ? new Solo(solo, canvas.getContext("2d")!) : wire ? new Mixed(effect, wire, canvas) : NOTHING;
+}
+const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
+
+let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
+let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], held = false, count = 0, running = false;
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
-function open(effect: Effect, ctx: OffscreenCanvasRenderingContext2D) {
-  const args = readArgs(effect.code);
-  if (!args) throw new Error("function draw( … ) { が見つかりません");
-  return { painter: new Painter(effect, args, ctx), how: howOf(args, effect.show) };
-}
 /** 消す。描く面は小さく縮めて待つ（ADR 0012 判断2） */
 function finish() {
   turn?.stop();
@@ -62,12 +121,12 @@ function finish() {
   tell({ t: "off", stat });
 }
 function frame() {
-  if (!running || !canvas || !painter || !turn) return;
-  const now = performance.now(), clock = turn.tick(now);
-  if (!clock) return finish();
+  if (!running || !canvas || !picture || !turn) return;
+  const now = performance.now(), at = turn.tick(now);
+  if (!at) return finish();
   if (canvas.width !== size.width || canvas.height !== size.height) [canvas.width, canvas.height] = [size.width, size.height];
   try {
-    painter.paint(clock, held, mouse);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -80,12 +139,12 @@ function frame() {
   }
   drawnAt = now;
   for (const at of waiting.splice(0)) stat.late.push(performance.timeOrigin + performance.now() - at);
-  if (painter.closed) return finish();
+  if (picture.closed) return finish();
   requestAnimationFrame(frame);
 }
 
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明。乱数を決めておくので、いつも同じ絵になる */
-async function shoot(effect: Effect, { at, width, height }: { at: number; width: number; height: number }) {
+async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   let seed = 7;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -93,41 +152,40 @@ async function shoot(effect: Effect, { at, width, height }: { at: number; width:
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const paper = new OffscreenCanvas(width, height), ctx = paper.getContext("2d")!, p = open(effect, ctx).painter;
+  const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
+  if (p === NOTHING) paper.getContext("2d");
   p.restart();
-  p.count = 1;
-  for (let t = 0; t <= at; t += 1 / 60) p.paint({ time: t, keyTime: t, endTime: 0, opacity: 1 }, true, [0.5, 0.5]);
+  for (let t = 0; t <= at; t += 1 / 60) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, mouse: [0.5, 0.5] }, 1);
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
 }
 
 function hear(m: ToWorker) {
   switch (m.t) {
-    case "start": {
+    case "start":
       canvas = m.canvas;
-      const made = open(m.effect, canvas.getContext("2d")!);
-      turn = new Turn(made.how);
-      made.painter.restart(); // 書き間違いを、叩く前に見つける
-      painter = made.painter;
+      turn = new Turn(howOf(m.effect, m.effect.show));
+      picture = open(m.effect, canvas);
+      picture.restart(); // 書き間違いを、叩く前に見つける
       return;
-    }
     case "shot":
       return void shoot(m.effect, m.size).catch((e) => tell(problemOf(e)));
+    case "lab":
+      return hearLab(m.m, (m, move) => tell({ t: "lab", m }, move));
     case "size":
       size = { width: m.width, height: m.height };
       return;
     case "tune":
-      if (painter) painter.effect = { ...painter.effect, values: m.values };
-      return;
+      return picture?.tune(m.effect);
     case "press": {
-      if (!turn || !painter) return tell({ t: "off", stat });
+      if (!turn || !picture) return tell({ t: "off", stat });
       mouse = m.mouse;
       held = true;
       if (turn.press(performance.now())) {
-        painter.restart();
-        [stat, waiting, drawnAt] = [noStat(), [], 0];
+        picture.restart();
+        [stat, waiting, drawnAt, count] = [noStat(), [], 0, 0];
       }
-      painter.count++;
+      count++;
       waiting.push(m.at);
       if (!running) {
         running = true;

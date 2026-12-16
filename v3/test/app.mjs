@@ -7,6 +7,14 @@ import os from "node:os";
 import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, ".."), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sceneplus-app-"));
+// 先に2つ入れておく：前の形（版1）のファイルと、シェーダーの箱をつないだもの（波紋 → 光らせる → 光らせる → 画面。重いほうの例）
+const put = (id, effect) => {
+  fs.mkdirSync(path.join(dir, "effects", id), { recursive: true });
+  fs.writeFileSync(path.join(dir, "effects", id, "effect.json"), JSON.stringify({ id, show: { mode: null, seconds: null, out: null }, shot: 0.5, ...effect }));
+};
+put("my-a1old", { version: 1, name: "前の形", code: fs.readFileSync(path.join(root, "engine/samples/impact.js"), "utf8"), values: { word: "前の形" } });
+const part = (id, name, kind = "hlsl") => ({ id, name, base: name && "box:" + name, kind, code: name ? fs.readFileSync(path.join(root, "engine/parts", name + ".hlsl"), "utf8") : "", values: {}, to: {}, x: id * 230, y: 0 });
+put("my-a2glow", { version: 2, name: "光る波紋", nodes: [part(1, "ripple"), part(2, "glow"), part(3, "glow"), part(4, "", "screen")], wires: [1, 2, 3].map((from) => ({ from, out: "out", to: from + 1, slot: "picture" })) });
 const app = spawn(path.join(root, "app/target/release/sceneplus.exe"), ["demo", dir], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9337" } });
 const ended = new Promise((ok) => app.on("exit", ok));
 let failed = 0, screenSize = [0, 0];
@@ -31,16 +39,23 @@ try {
   check("パネルと透明な画面が開く", !!panel && !!overlay, pages().map((p) => p.url()));
   const errors = [];
   for (const p of [panel, overlay]) p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 5, null, { timeout: 15000 });
-  check("見本の小さな絵ができる", true);
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 7, null, { timeout: 15000 });
+  check("見本と、しまってあったものの、小さな絵ができる", true);
+  check("前の形のファイルも読める", (await panel.locator(".cards.mine .name").allInnerTexts()).join("|") === "光る波紋|前の形", await panel.locator(".cards.mine .name").allInnerTexts());
+  const sample = (i) => panel.locator(".cards.samples .card").nth(i);
   const labels = await panel.locator(".k b").allInnerTexts();
   check("キーの文字が、この PC のもの", labels.length >= 60 && labels.includes("A") && labels.includes("スペース"), labels);
   console.log("　キー：" + labels.join(" "));
 
-  await panel.locator(".card").nth(2).click();
+  for (const name of ["前の形", "光る波紋"]) {
+    await panel.locator(".cards.mine .card", { hasText: name }).click();
+    await panel.getByRole("button", { name: "画面に出してみる" }).click();
+    await wait(700);
+  }
+  await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();
-  await panel.locator(".card").nth(2).click();
+  await sample(2).click();
   await wait(300);
   check("割り当てが、ファイルに残る", saved().sets[0].keys.Space?.[0] === "sample:crack", saved());
   await panel.locator(".toast").waitFor();
@@ -49,7 +64,7 @@ try {
   check("外すと、ファイルからも消える", !saved().sets[0].keys.Space);
 
   // 見本を変えると、コピーがファイルに残り、キーが替わり、透明な画面に出る
-  const mine = () => (fs.existsSync(path.join(dir, "effects")) ? fs.readdirSync(path.join(dir, "effects")) : []);
+  const mine = () => (fs.existsSync(path.join(dir, "effects")) ? fs.readdirSync(path.join(dir, "effects")).filter((id) => !id.startsWith("my-a")) : []);
   await panel.locator("[data-key=KeyF]").click();
   await panel.getByRole("button", { name: "中身を変える" }).click();
   await wait(500);
@@ -58,7 +73,7 @@ try {
   await panel.getByLabel("文字", { exact: true }).fill("できた");
   await wait(900);
   const [id] = mine(), file = () => JSON.parse(fs.readFileSync(path.join(dir, "effects", id, "effect.json"), "utf8"));
-  check("変えると、コピーがファイルに残る", mine().length === 1 && file().name === "わたしのドン！" && file().values.size === 300 && file().values.word === "できた", id && file());
+  check("変えると、コピーがファイルに残る", mine().length === 1 && file().name === "わたしのドン！" && file().version === 2 && file().nodes[0].values.size === 300 && file().nodes[0].values.word === "できた", id && file());
   check("開いたキーが、コピーに替わる", saved().sets[0].keys.KeyF?.[0] === id, saved());
   await panel.screenshot({ path: path.join(root, "test/out/app-make.png") });
   await panel.getByRole("button", { name: "画面に出してみる" }).click();
@@ -122,6 +137,9 @@ check("見本を全部出して、自分で終わる", code === 0, code);
 const perf = fs.readdirSync(path.join(dir, "perf")).flatMap((f) => fs.readFileSync(path.join(dir, "perf", f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).v));
 check("エフェクトのエラーが無い", !perf.some((v) => v.problem), perf.filter((v) => v.problem));
 check("作ったものが、透明な画面に出た", perf.some((v) => v.frames && v.id?.startsWith("my-")), perf.map((v) => v.id));
+for (const id of ["my-a1old", "my-a2glow"]) check(`${id} が、透明な画面に出た`, perf.some((v) => v.frames && v.id === id), perf.map((v) => v.id));
+const glow = perf.find((v) => v.frames && v.id === "my-a2glow");
+if (glow) console.log(`　シェーダーの箱（光る波紋）：${glow.width}×${glow.height}、${(glow.frames / glow.seconds).toFixed(1)}fps、25ms を超えたコマ ${glow.longFrames}/${glow.frames}、キーの知らせ→描くまで ${glow.late[0]?.toFixed(1)}ms`);
 const runs = perf.filter((v) => v.frames), late = runs.flatMap((v) => v.late).sort((a, b) => a - b);
 // 拡大率によっては、2px 大きくなる
 check("描く面が、画面と同じ大きさ（つぶれていない）", runs.length > 0 && runs.every((v) => [v.width, v.height].every((n, i) => Math.abs(n - screenSize[i]) <= 2)), [runs.map((v) => [v.width, v.height]), screenSize]);

@@ -1,12 +1,13 @@
 import { expect, test } from "vitest";
-import { howOf, logicalSize, readArgs } from "../engine/effect";
+import { howOf, logicalSize } from "../engine/effect";
+import { boxOf, single } from "../engine/graph";
 import { SAMPLES } from "../engine/samples";
 import { Turn } from "../engine/turn";
 
 test("見本は、どれも引数を読み取れて、変えられる値がある", () => {
   expect(new Set(SAMPLES.map((s) => s.id)).size).toBe(SAMPLES.length);
   for (const s of SAMPLES) {
-    const values = readArgs(s.code)!.filter((a) => !a.given);
+    const values = boxOf(s.nodes[0]!).inputs;
     expect(values.length, s.name).toBeGreaterThan(2);
     for (const a of values) {
       expect(a.label, `${s.name} の ${a.name}`).not.toBe(a.name);
@@ -15,13 +16,13 @@ test("見本は、どれも引数を読み取れて、変えられる値があ�
   }
 });
 test("引数の書き方", () => {
-  const args = readArgs(`function draw(ctx, w,\n  many,  // 光の数 40..400 = 200：1つの花の、光の数\n  word, // 文字 = "あ：い"：出す文字\n  color, // 色 = #FF9D3C\n  plain) {}`)!;
-  expect(args.filter((a) => a.given).map((a) => a.name)).toEqual(["ctx", "w"]);
+  const { args } = boxOf({ kind: "js", code: `function draw(ctx, w,\n  many,  // 光の数 40..400 = 200：1つの花の、光の数\n  word, // 文字 = "あ：い"：出す文字\n  color, // 色 = #FF9D3C\n  plain) {}` });
+  expect(args.filter((a) => a.role === "given").map((a) => a.name)).toEqual(["ctx", "w"]);
   expect(args[2]).toMatchObject({ label: "光の数", min: 40, max: 400, def: 200, tip: "1つの花の、光の数" });
   expect(args[3]).toMatchObject({ type: "text", def: "あ：い", tip: "出す文字" });
   expect(args[4]).toMatchObject({ type: "color", def: "#ff9d3c" });
   expect(args[5]).toMatchObject({ label: "plain", def: 0.5 });
-  expect(readArgs("const a = 1")).toBeNull();
+  expect(boxOf({ kind: "js", code: "const a = 1" }).problem).toContain("draw");
 });
 test("真ん中の 1280×720 は、どの画面でも入る", () => {
   for (const [a, b] of [[1920, 1080], [390, 844], [1920, 1200], [3440, 1440]] as const) {
@@ -32,7 +33,7 @@ test("真ん中の 1280×720 は、どの画面でも入る", () => {
   }
 });
 
-const turn = (code: string, show = {}) => new Turn(howOf(readArgs(`function draw(${code}) {}`)!, show));
+const turn = (code: string, show = {}) => new Turn(howOf(single("", `function draw(${code}) {}`), show));
 test("数秒で消える。叩き直すと、数え直す", () => {
   const t = turn("ctx");
   expect(t.press(0)).toBe(true);
@@ -59,7 +60,7 @@ test("押している間・もう一度叩くまで", () => {
   expect(toggle.tick(60401)).toBeNull();
 });
 test("自分で終わる・急いで消す", () => {
-  expect(howOf(readArgs("function draw(ctx, close) {}")!).mode).toBe("self");
+  expect(howOf(single("", "function draw(ctx, close) {}")).mode).toBe("self");
   const t = turn("ctx, endTime", { mode: "toggle" });
   t.press(0);
   t.hurry(1000);
