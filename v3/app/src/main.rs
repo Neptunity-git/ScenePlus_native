@@ -1,0 +1,401 @@
+// ScenePlus+ v3 の本体（ADR 0016）。窓・キー・保存だけを受け持ち、絵は画面の側（engine・overlay）が描く。
+// 起動の仕方：sceneplus                     … ふつうに使う
+//             sceneplus --perf              … 速さの記録を、データのフォルダの perf/ に残す
+//             sceneplus bindings <ファイル> … TypeScript の型だけを作る（npm run bindings）
+//             sceneplus demo <フォルダ>     … 自動の確認。キーを受け取らずに見本を順に出し、記録を残して終わる
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod board;
+mod engine;
+mod fit;
+mod focus;
+mod guard;
+mod hook;
+mod keys;
+mod panel;
+mod store;
+mod tap;
+
+use board::{Board, Settings};
+use engine::{Busy, EngineState};
+use panel::PanelAct;
+use serde::{Deserialize, Serialize};
+use specta::Type;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri_specta::{collect_commands, collect_events, Event};
+
+fn arg(i: usize) -> Option<String> {
+    std::env::args().nth(i)
+}
+pub fn now_ms() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+/// 保存するものと、その場所
+struct Saved {
+    dir: PathBuf,
+    board: Mutex<Board>,
+    settings: Mutex<Settings>,
+    perf: Option<Mutex<std::fs::File>>,
+}
+impl Saved {
+    fn note(&self, v: &serde_json::Value) {
+        if let Some(f) = &self.perf {
+            let _ = writeln!(f.lock().unwrap(), "{}", serde_json::json!({ "at": now_ms() as u64, "v": v }));
+        }
+    }
+}
+
+// ───── 画面への知らせ ─────
+
+/// エフェクトを出す・離す
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct KeyHit {
+    code: String,
+    down: bool,
+    effects: Vec<String>,
+    /// マウスの場所。透明な画面の左上が 0,0、右下が 1,1
+    #[specta(type = (specta_typescript::Number, specta_typescript::Number))]
+    mouse: [f64; 2],
+    /// キーを受け取った時刻（1970年からのミリ秒）
+    #[specta(type = specta_typescript::Number)]
+    at: f64,
+}
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct MouseMoved {
+    #[specta(type = (specta_typescript::Number, specta_typescript::Number))]
+    mouse: [f64; 2],
+}
+/// 使うエフェクトが変わった。先に用意しておく
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct Prepare {
+    effects: Vec<String>,
+}
+/// エンジンを止めた。出ているものを、全部すぐに消す
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct ClearAll {}
+/// エフェクトが途中で止まった
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct Problem {
+    id: String,
+    line: u32,
+    text: String,
+}
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct FullScreenChanged {
+    full: bool,
+}
+
+pub fn play(app: &AppHandle, code: &str, down: bool, effects: Vec<String>, at: f64) {
+    let _ = KeyHit { code: code.into(), down, effects, mouse: fit::mouse(), at }.emit(app);
+}
+
+// ───── 画面から呼ぶ命令 ─────
+
+#[derive(Serialize, Type)]
+struct PanelStart {
+    board: Board,
+    settings: Settings,
+    labels: Vec<keys::KeyLabel>,
+    state: EngineState,
+}
+#[tauri::command]
+fn start_panel(saved: State<Saved>) -> PanelStart {
+    let (board, settings) = (saved.board.lock().unwrap().clone(), saved.settings.lock().unwrap().clone());
+    PanelStart { board, settings, labels: keys::labels(), state: engine::look(|e| e.state()) }
+}
+/// いまキーがどこへ行くか
+#[tauri::command]
+fn engine_state() -> EngineState {
+    engine::look(|e| e.state())
+}
+/// 割り当てを変えて、保存する。戻り値は、決まりに合うようにそろえたもの
+#[tauri::command]
+fn set_board(app: AppHandle, saved: State<Saved>, board: Board) -> Result<Board, String> {
+    let board = board.tidy();
+    store::save(&saved.dir.join("keys.json"), &board)?;
+    hook::set_board(&board);
+    let _ = Prepare { effects: board.effects() }.emit(&app);
+    *saved.board.lock().unwrap() = board.clone();
+    Ok(board)
+}
+/// 初めて開いたときの割り当て
+#[tauri::command]
+fn first_board() -> Board {
+    Board::default()
+}
+#[tauri::command]
+fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, String> {
+    let settings = Settings { version: store::VERSION, ..settings };
+    store::save(&saved.dir.join("settings.json"), &settings)?;
+    hook::set_toggle_key(settings.toggle_key);
+    let before = std::mem::replace(&mut *saved.settings.lock().unwrap(), settings.clone());
+    if before.screen != settings.screen {
+        fit::choose(settings.screen.clone());
+    }
+    Ok(settings)
+}
+#[tauri::command]
+fn screens() -> Vec<fit::Screen> {
+    fit::screens()
+}
+/// エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る
+#[tauri::command]
+fn set_stopped(app: AppHandle, stopped: bool) {
+    engine::update(&app, |e| e.stopped = stopped);
+    if stopped {
+        let _ = ClearAll {}.emit(&app);
+    }
+}
+#[tauri::command]
+fn set_busy(app: AppHandle, busy: Busy) {
+    engine::update(&app, |e| e.busy = busy);
+}
+/// 前に使っていたアプリの見分けを反対にして、そのアプリに戻る
+#[tauri::command]
+fn fix_last_app(app: AppHandle) {
+    engine::update(&app, |e| e.fix_last());
+    panel::hide(&app);
+}
+#[tauri::command]
+fn panel_act(app: AppHandle, saved: State<Saved>, act: PanelAct) {
+    let Some(w) = panel::window(&app) else { return };
+    match act {
+        PanelAct::Hide => panel::hide(&app),
+        PanelAct::Close => app.exit(0),
+        PanelAct::ToggleFullScreen => {
+            let full = !w.is_fullscreen().unwrap_or(false);
+            let _ = w.set_fullscreen(full);
+            let mut s = saved.settings.lock().unwrap();
+            s.full_screen = full;
+            let _ = store::save(&saved.dir.join("settings.json"), &*s);
+            let _ = FullScreenChanged { full }.emit(&app);
+        }
+    }
+}
+/// パネルから、画面に出してみる
+#[tauri::command]
+fn try_out(app: AppHandle, effects: Vec<String>, down: bool) {
+    if !engine::look(|e| e.stopped) {
+        play(&app, "panel", down, effects, now_ms());
+    }
+}
+
+#[derive(Serialize, Type)]
+struct OverlayStart {
+    effects: Vec<String>,
+    perf: bool,
+}
+#[tauri::command]
+fn start_overlay(saved: State<Saved>) -> OverlayStart {
+    let effects = saved.board.lock().unwrap().effects();
+    OverlayStart { effects, perf: saved.perf.is_some() }
+}
+static MOVING: AtomicBool = AtomicBool::new(false);
+/// 何か出ている間だけ、マウスの場所を知らせる
+#[tauri::command]
+fn set_active(active: bool) {
+    MOVING.store(active, Relaxed);
+}
+fn start_mouse(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut last = [f64::NAN; 2];
+        loop {
+            let moving = MOVING.load(Relaxed);
+            std::thread::sleep(Duration::from_millis(if moving { 8 } else { 40 }));
+            let mouse = if moving { fit::mouse() } else { continue };
+            if mouse != last {
+                last = mouse;
+                let _ = MouseMoved { mouse }.emit(&app);
+            }
+        }
+    });
+}
+#[tauri::command]
+fn report_problem(app: AppHandle, saved: State<Saved>, problem: Problem) {
+    saved.note(&serde_json::json!({ "problem": &problem }));
+    let _ = problem.emit(&app);
+}
+/// 速さの記録（--perf のときだけ残る）
+#[tauri::command]
+fn perf_note(saved: State<Saved>, line: String) {
+    if let Ok(v) = serde_json::from_str(&line) {
+        saved.note(&v);
+    }
+}
+
+fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
+    tauri_specta::Builder::new()
+        .error_handling(tauri_specta::ErrorHandlingMode::Result)
+        .disable_serde_phases()
+        .commands(collect_commands![
+            start_panel,
+            engine_state,
+            set_board,
+            first_board,
+            set_settings,
+            screens,
+            set_stopped,
+            set_busy,
+            fix_last_app,
+            panel_act,
+            try_out,
+            start_overlay,
+            set_active,
+            report_problem,
+            perf_note
+        ])
+        .events(collect_events![KeyHit, MouseMoved, Prepare, ClearAll, Problem, FullScreenChanged, EngineState])
+}
+
+// ───── はじめ ─────
+
+fn window<'a>(app: &'a tauri::App, name: &str, page: &str, args: &str, web: &Option<PathBuf>) -> WebviewWindowBuilder<'a, tauri::Wry, tauri::App> {
+    let b = WebviewWindowBuilder::new(app, name, WebviewUrl::App(page.into())).additional_browser_args(args);
+    match web {
+        Some(d) => b.data_directory(d.clone()),
+        None => b,
+    }
+}
+/// 透明な画面。クリックは下のアプリに通す。録画や配信にも映る（ADR 0017 判断1）
+fn open_overlay(app: &tauri::App, args: &str, web: &Option<PathBuf>, screen: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
+    let w = window(app, "overlay", "overlay.html", args, web)
+        .title("ScenePlus+ 透明な画面")
+        .transparent(true)
+        .decorations(false)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focusable(false) // 手前のアプリから、入力を奪わない
+        .focused(false)
+        .visible(false)
+        .build()?;
+    w.with_webview(guard::guard)?;
+    w.set_ignore_cursor_events(true)?;
+    fit::start(windows::Win32::Foundation::HWND(w.hwnd()?.0 as _), screen);
+    Ok(w.show()?)
+}
+fn open_panel(app: &tauri::App, args: &str, web: &Option<PathBuf>, full: bool, focus: bool) -> Result<isize, Box<dyn std::error::Error>> {
+    let w = window(app, "panel", "index.html", args, web)
+        .title("ScenePlus+")
+        .inner_size(1180.0, 780.0)
+        .min_inner_size(860.0, 600.0)
+        .center()
+        .fullscreen(full)
+        .theme(Some(tauri::Theme::Dark))
+        .background_color(tauri::window::Color(5, 6, 8, 255))
+        .disable_drag_drop_handler() // 付けたままだと、画面の中の引っぱる操作が動かない
+        .focused(focus)
+        .build()?;
+    w.with_webview(guard::guard)?;
+    Ok(w.hwnd()?.0 as isize)
+}
+
+fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args: &str, demo: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+    specta.mount_events(app)?;
+    let is_demo = demo.is_some();
+    // 自動の確認は、ふだん使っているものとぶつからないように、WebView のデータも分ける
+    let web = demo.as_ref().map(|d| d.join("webview"));
+    let h = app.handle().clone();
+    let dir = match demo {
+        Some(d) => d,
+        None => app.path().app_data_dir()?,
+    };
+    let board = store::load::<Board>(&dir.join("keys.json")).tidy();
+    let settings: Settings = store::load(&dir.join("settings.json"));
+    let mut perf = None;
+    if is_demo || std::env::args().any(|a| a == "--perf") {
+        std::fs::create_dir_all(dir.join("perf"))?;
+        perf = Some(Mutex::new(std::fs::File::create(dir.join(format!("perf/perf-{}.jsonl", now_ms() as u64)))?));
+    }
+    hook::set_board(&board);
+    hook::set_toggle_key(settings.toggle_key);
+    let (screen, full) = (settings.screen.clone(), settings.full_screen);
+    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), perf });
+
+    open_overlay(app, args, &web, screen)?;
+    let panel = open_panel(app, args, &web, full, !is_demo)?;
+    start_mouse(h.clone());
+    focus::start(h.clone(), panel);
+    if is_demo {
+        run_demo(h);
+    } else {
+        hook::start(h);
+    }
+    Ok(())
+}
+
+fn main() {
+    let specta = specta_builder();
+    let mode = arg(1).unwrap_or_default();
+    if mode == "bindings" {
+        let ts = specta_typescript::Typescript::default().header("// tauri-specta が作った。手で直さない（npm run bindings）\n");
+        specta.export(ts, arg(2).expect("書き出す先")).expect("bindings");
+        return;
+    }
+    let demo = (mode == "demo").then(|| PathBuf::from(arg(2).expect("記録を置くフォルダ")));
+    let is_demo = demo.is_some();
+    let args = guard::browser_args();
+    let invoke = specta.invoke_handler();
+    let mut builder = tauri::Builder::default();
+    if !is_demo {
+        // 2つ動くと、キーを取り合う。2つめを起動したら、初めの窓を手前に出す
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| panel::show(app)));
+    }
+    builder
+        // Tauri（tao）がキーを直接受け取る登録を外す。登録があると、自分の窓が手前にある間、キーのフックが呼ばれない
+        .device_event_filter(tauri::DeviceEventFilter::Always)
+        .register_uri_scheme_protocol("fx", |c, req| guard::fx_page(c.app_handle(), req.uri().host().unwrap_or("")))
+        .invoke_handler(invoke)
+        .setup(move |app| start(app, &specta, &args, demo).or_else(|e| fatal(&e.to_string())))
+        .on_window_event(|w, e| {
+            // パネルを閉じたら、全部終わる（ADR 0017 判断2）
+            if w.label() == "panel" && matches!(e, tauri::WindowEvent::Destroyed) {
+                w.app_handle().exit(0);
+            }
+        })
+        .run(tauri::generate_context!())
+        .unwrap_or_else(|e| fatal(&e.to_string()));
+}
+/// 起動できないとき、黙って消えずに、理由を出して終わる
+fn fatal(why: &str) -> ! {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
+    eprintln!("{why}");
+    let text = HSTRING::from(format!("ScenePlus+ を起動できませんでした。\n少し待ってから、もう一度開いてください。\n\n{why}"));
+    unsafe {
+        MessageBoxW(None, &text, &HSTRING::from("ScenePlus+"), MB_ICONERROR);
+    }
+    std::process::exit(1)
+}
+
+/// 自動の確認。見本を1つずつ出したあと、5つを続けて叩く。結果は perf/ に残る
+fn run_demo(app: AppHandle) {
+    std::thread::spawn(move || {
+        let sleep = |ms| std::thread::sleep(Duration::from_millis(ms));
+        let hit = |e: &str, ms| {
+            play(&app, e, true, vec![e.into()], now_ms());
+            sleep(ms);
+            play(&app, e, false, vec![e.into()], now_ms());
+        };
+        sleep(3000);
+        let effects = Board::default().effects();
+        for e in &effects {
+            hit(e, 600);
+            sleep(400);
+        }
+        sleep(4000);
+        for i in 0..30 {
+            hit(&effects[i % effects.len()], 40);
+            sleep(60);
+        }
+        sleep(4500);
+        app.exit(0);
+    });
+}
