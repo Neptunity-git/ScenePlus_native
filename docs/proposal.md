@@ -30,7 +30,7 @@
 
 - やる：Windows 10/11 の本体、LAN の中で完結する通信、JavaScript と HLSL で作れるエフェクト、次へ進む出口
 - 目指す：観客はスマホのブラウザだけで参加でき、作る人はブラウザだけでも作れる（[やること一覧](backlog.md) の D1・D2）
-- やらない（今は）：Mac・Linux 版、インターネット越しに PC どうしをつなぐこと（エフェクトが外のサービスと通信するのは、動かす人が許したときだけできる：[ADR 0013](decisions/0013-network-permission.md)）、作る人に Rust を求めること
+- やらない（今は）：Mac・Linux 版、インターネット越しに PC どうしをつなぐこと（エフェクトは、外のサービスから受け取ることだけができ、送ることはできない：[ADR 0015](decisions/0015-receive-only-and-play-together.md)）、作る人に Rust を求めること
 
 ## もとの資料（teamNeo を取り入れる前）
 
