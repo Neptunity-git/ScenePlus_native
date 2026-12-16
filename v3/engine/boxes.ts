@@ -85,7 +85,8 @@ setInterval(() => {
   }
 }, 500);
 
-// 描く面は、画面の本当の点の数にする（backlog C6）
+// 描く面は、画面の本当の点の数にする（backlog C6）。中身が空でも、ページの高さが小窓いっぱいになるようにしてから測る
+document.documentElement.style.height = "100%";
 new ResizeObserver(([e]) => {
   const { inlineSize, blockSize } = e!.devicePixelContentBoxSize[0]!;
   size = { width: Math.max(inlineSize, 1), height: Math.max(blockSize, 1) };

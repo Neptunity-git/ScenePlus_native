@@ -46,7 +46,8 @@ function problemOf(e: unknown): FromWorker {
 
 let painter: Painter | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
 let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], held = false, running = false;
-let stat: Stat = { frames: 0, seconds: 0, longFrames: 0, late: [] }, waiting: number[] = [], drawnAt = 0;
+const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
+let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
 function open(effect: Effect, ctx: OffscreenCanvasRenderingContext2D) {
   const args = readArgs(effect.code);
@@ -73,6 +74,7 @@ function frame() {
   }
   if (drawnAt) {
     stat.frames++;
+    [stat.width, stat.height] = [canvas.width, canvas.height];
     stat.seconds += (now - drawnAt) / 1000;
     if (now - drawnAt > 25) stat.longFrames++;
   }
@@ -125,7 +127,7 @@ function hear(m: ToWorker) {
       held = true;
       if (turn.press(performance.now())) {
         painter.restart();
-        [stat, waiting, drawnAt] = [{ frames: 0, seconds: 0, longFrames: 0, late: [] }, [], 0];
+        [stat, waiting, drawnAt] = [noStat(), [], 0];
       }
       painter.count++;
       waiting.push(m.at);

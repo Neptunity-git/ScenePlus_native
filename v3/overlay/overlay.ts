@@ -16,7 +16,7 @@ const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, {
     void commands.setActive(active);
   },
   onProblem: (id, line, text) => void commands.reportProblem({ id, line, text }),
-  onStat: (id, stat) => void (start.perf && commands.perfNote(JSON.stringify({ id, ...stat, width: Math.round(innerWidth * devicePixelRatio), height: Math.round(innerHeight * devicePixelRatio) }))),
+  onStat: (id, stat) => void (start.perf && commands.perfNote(JSON.stringify({ id, ...stat }))),
 });
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
 const prepare = (ids: string[]) => stage.prepare([...pick(ids), ...SAMPLES.filter((s) => !ids.includes(s.id))]);

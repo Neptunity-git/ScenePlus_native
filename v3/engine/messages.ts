@@ -16,8 +16,8 @@ export type ToWorker =
   | { t: "hurry" }
   | { t: "stop" }
   | { t: "ping" };
-/** 1回の出番の速さ。late は、キーが押されてから描き終えるまで */
-export type Stat = { frames: number; seconds: number; longFrames: number; late: number[] };
+/** 1回の出番の、描いた面の大きさと速さ。late は、キーが押されてから描き終えるまで */
+export type Stat = { width: number; height: number; frames: number; seconds: number; longFrames: number; late: number[] };
 /** Worker から */
 export type FromWorker =
   | { t: "off"; stat: Stat }

@@ -9,7 +9,7 @@ import path from "node:path";
 const root = path.resolve(import.meta.dirname, ".."), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sceneplus-app-"));
 const app = spawn(path.join(root, "app/target/release/sceneplus.exe"), ["demo", dir], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9337" } });
 const ended = new Promise((ok) => app.on("exit", ok));
-let failed = 0;
+let failed = 0, screenSize = [0, 0];
 const check = (name, ok, more = "") => {
   if (!ok) failed++;
   console.log(`${ok ? "○" : "×"} ${name}${ok ? "" : `　${JSON.stringify(more)}`}`);
@@ -65,6 +65,7 @@ try {
   await panel.getByRole("button", { name: "窓に戻す" }).waitFor();
   await wait(500);
   const [w, h, sw, sh] = await size();
+  screenSize = [sw, sh];
   check("全画面にすると、枠もタスクバーも消える", w === sw && h === sh, [w, h, sw, sh]);
   await panel.getByRole("button", { name: "窓に戻す" }).click();
   await panel.getByRole("button", { name: "全画面にする" }).waitFor();
@@ -104,6 +105,8 @@ check("見本を全部出して、自分で終わる", code === 0, code);
 const perf = fs.readdirSync(path.join(dir, "perf")).flatMap((f) => fs.readFileSync(path.join(dir, "perf", f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).v));
 check("エフェクトのエラーが無い", !perf.some((v) => v.problem), perf.filter((v) => v.problem));
 const runs = perf.filter((v) => v.frames), late = runs.flatMap((v) => v.late).sort((a, b) => a - b);
+// 拡大率によっては、2px 大きくなる
+check("描く面が、画面と同じ大きさ（つぶれていない）", runs.length > 0 && runs.every((v) => [v.width, v.height].every((n, i) => Math.abs(n - screenSize[i]) <= 2)), [runs.map((v) => [v.width, v.height]), screenSize]);
 const sum = (k) => runs.reduce((n, v) => n + v[k], 0);
 console.log(`　${runs[0]?.width}×${runs[0]?.height}、${(sum("frames") / sum("seconds")).toFixed(1)}fps、25ms を超えたコマ ${sum("longFrames")}/${sum("frames")}、キーの知らせ→描くまで 中央 ${late[late.length >> 1]?.toFixed(1)}ms・最大 ${late.at(-1)?.toFixed(1)}ms`);
 // WebView は、本体より少し遅れて終わる

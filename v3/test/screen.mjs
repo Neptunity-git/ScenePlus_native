@@ -46,6 +46,7 @@ try {
   await shot("1-first");
 
   const quiet = await painted();
+  await page.evaluate(() => addEventListener("message", ({ data }) => { if (data.t === "off" && data.stat?.frames) window.drawn = [data.stat.width, data.stat.height]; }));
   for (const [i, name] of ["打ち上げ花火", "落雷", "画面が割れる", "ドン！", "ためて放つ"].entries()) {
     await page.locator(".card").nth(i).click();
     await page.waitForTimeout(i === 1 ? 90 : 550);
@@ -53,6 +54,8 @@ try {
     check(`${name}が、MONITOR に出る`, on > 0.004, on);
   }
   await page.waitForTimeout(4200);
+  const [drawn, view] = await page.evaluate(() => { const v = document.querySelector(".monitor .view"); return [window.drawn, [v.clientWidth, v.clientHeight]]; });
+  check("描く面が、MONITOR と同じ大きさ（つぶれていない）", !!drawn && drawn.every((n, i) => Math.abs(n - view[i]) <= 1), [drawn, view]);
   check("時間がたつと、消える", (await painted()) <= quiet + 0.0005, [quiet, await painted()]);
 
   await page.locator(".card").nth(0).click();
