@@ -1,0 +1,43 @@
+# ScenePlus+ v3（作っている途中）
+
+叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
+いまあるのは1段め（骨組み・見本5つ）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+
+## 動かす
+
+要るもの：Windows 10/11、Node.js 24、Rust（`rustup` の stable）、C++ のビルドツール（Visual Studio Build Tools）。
+
+```
+npm ci
+npm run start            画面をまとめて、本体を作り、起動する（初めては数分かかる）
+```
+
+できあがるのは `app/target/release/sceneplus.exe`。次からは、これを直接開いてもよい。終わるときは、パネルの × を押す。
+`sceneplus.exe --perf` で起動すると、速さの記録が `%APPDATA%\com.sceneplus.desktop\perf\` に残る。設定（`settings.json`）と割り当て（`keys.json`）も同じフォルダにある。
+
+## 中の分け方
+
+| フォルダ | 中身 |
+|---|---|
+| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。見本のコードは `engine/samples/` |
+| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする |
+| `overlay/` | 透明な画面。エフェクトを並べるだけ |
+| `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・保存（`store.rs`） |
+
+`app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
+
+## 確かめる
+
+```
+npm run types            型
+npm test                 割り当て・出番・引数の読み取り
+npm run web              画面をまとめて dist/ に置く（下の3つの前に要る）
+npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）
+cargo test --manifest-path app/Cargo.toml     保存・キー・判断
+npm run test:app         本体を約20秒動かす（先に cargo build --release --manifest-path app/Cargo.toml）。
+                         透明な画面に見本が出る。キーは受け取らず、マウスも動かさない
+```
+
+- 下の1つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く
+- `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
+- 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す

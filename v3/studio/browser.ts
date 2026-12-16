@@ -1,0 +1,37 @@
+// 本体が無いとき（ふつうのブラウザで開いたとき）の代わり。割り当ては、ページを閉じると消える。
+import csp from "../engine/csp.txt?raw";
+import { SAMPLES } from "../engine/samples";
+import type { Backend, Board, EngineState, Heard, PanelStart, Settings } from "./backend";
+
+const ALL = "Digit1 Digit2 Digit3 Digit4 Digit5 Digit6 Digit7 Digit8 Digit9 Digit0 Minus:- Equal:^ IntlYen:¥ KeyQ KeyW KeyE KeyR KeyT KeyY KeyU KeyI KeyO KeyP BracketLeft:@ BracketRight:[ KeyA KeyS KeyD KeyF KeyG KeyH KeyJ KeyK KeyL Semicolon:; Quote:: Backslash:] KeyZ KeyX KeyC KeyV KeyB KeyN KeyM Comma:, Period:. Slash:/ IntlRo:\\ Space:スペース ArrowUp:↑ ArrowLeft:← ArrowDown:↓ ArrowRight:→ NumpadDivide:/ NumpadMultiply:* NumpadSubtract:- NumpadAdd:+ NumpadDecimal:. Numpad7 Numpad8 Numpad9 Numpad4 Numpad5 Numpad6 Numpad1 Numpad2 Numpad3 Numpad0";
+const labels = ALL.split(" ").map((s) => {
+  const cut = s.indexOf(":");
+  return cut < 0 ? { code: s, label: s.replace(/^(Digit|Key|Numpad)/, "") } : { code: s.slice(0, cut), label: s.slice(cut + 1) };
+});
+const firstBoard = (): Board => ({ version: 1, now: 0, sets: [{ name: "セット 1", keys: Object.fromEntries(["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"].map((k, i) => [k, [SAMPLES[i]!.id]])) }] });
+
+export async function openBrowser(): Promise<Backend> {
+  const code = await (await fetch("./boxes.js")).text();
+  let heard: Heard | null = null, stopped = false, busy = "no";
+  let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
+  const state = (): EngineState => {
+    const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : "ready";
+    return { on: why === "ready", why, app: { name: "メモ帳", on: false, fixed: false } };
+  };
+  const tell = () => heard?.state(state());
+  const start: PanelStart = { board: firstBoard(), settings, labels, state: state() };
+  return {
+    boxes: { srcdoc: `<!DOCTYPE html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${csp}"><body><script>${code}</script>` },
+    start: async () => start,
+    setBoard: async (b) => b,
+    firstBoard: async () => firstBoard(),
+    setSettings: async (s) => (settings = s),
+    screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],
+    setStopped: (s) => { stopped = s; tell(); },
+    setBusy: (b) => { busy = b; tell(); },
+    fixLastApp: () => {},
+    act: (a) => { if (a === "toggleFullScreen") heard?.full((settings = { ...settings, fullScreen: !settings.fullScreen }).fullScreen); },
+    tryOut: () => {},
+    listen: (h) => { heard = h; return () => { heard = null; }; },
+  };
+}

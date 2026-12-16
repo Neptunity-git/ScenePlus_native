@@ -5,6 +5,13 @@ on:
   push:
     branches:
       - "main"
+    # これは v2 のインストーラー。v3 と文書だけの変更では作らない（docs/decisions/0016 判断1）
+    paths-ignore:
+      - "v3/**"
+      - "docs/**"
+      - "requests/**"
+      - "**.md"
+      - ".github/workflows/v3.yml"
 
 jobs:
   build:

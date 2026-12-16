@@ -30,6 +30,8 @@
 
 ## ビルドと確認
 
+- **v3 は [v3/README.md](../v3/README.md) を見る**（Node.js と Rust で作る。Bun は使わない）。下は v2 の話
+
 - **ビルド**：`bun install` → `bun run build`（TypeScript と C++ のアドオン。Rust を入れたら Rust も）。起動は `bun run start`。インストーラーは `bun run build:win`
   （bun が PC に無ければ、`npx -y bun …` で動く）
 - **インストーラーまで作って確かめる**：Electron・electron-builder・ネイティブのアドオン（uiohook-napi・`src/native/`・Rust）を変えたときは、
@@ -52,7 +54,7 @@ python3 -m orchestrator inbox      # 作業の始めに：未確認のお知ら�
 
 ## teamNeo のお知らせ
 
-teamNeo の `docs/changes.md` を確認済みの日付：2026-12-15（2026-12-14 に、12-15 付けのお知らせ〔ADR-0024〕まで確認した。`inbox` はこの日付より後のお知らせを未確認と数えるので、お知らせの日付に合わせた。`inbox` はこの欄でこのプロジェクトを見つけるので、消さない）
+teamNeo の `docs/changes.md` を確認済みの日付：2026-12-16（12-15 付けのお知らせ〔ADR-0024〕まで確認した。`inbox` は、この日付より後のお知らせを未確認と数える。また、この欄でこのプロジェクトを見つけるので、消さない）
 
 ## このプロジェクト固有の規約
 

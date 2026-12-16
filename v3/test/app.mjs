@@ -1,0 +1,115 @@
+// 本体（exe）を demo で起動し、WebView の点検用の口からのぞいて、本体とつながった画面を確かめる。本物のマウスとキーは動かさない。
+// 使い方：npm run web → cargo build --release → npm run test:app
+import { chromium } from "playwright-core";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const root = path.resolve(import.meta.dirname, ".."), dir = fs.mkdtempSync(path.join(os.tmpdir(), "sceneplus-app-"));
+const app = spawn(path.join(root, "app/target/release/sceneplus.exe"), ["demo", dir], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9337" } });
+const ended = new Promise((ok) => app.on("exit", ok));
+let failed = 0, screenSize = [0, 0];
+const check = (name, ok, more = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "○" : "×"} ${name}${ok ? "" : `　${JSON.stringify(more)}`}`);
+};
+const saved = () => JSON.parse(fs.readFileSync(path.join(dir, "keys.json"), "utf8"));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+try {
+  let browser;
+  for (let i = 0; !browser && i < 40; i++) browser = await chromium.connectOverCDP("http://127.0.0.1:9337").catch(() => wait(250));
+  const pages = () => browser.contexts().flatMap((c) => c.pages());
+  const find = async (end) => {
+    for (let i = 0; i < 60; i++) {
+      const p = pages().find((p) => new URL(p.url()).pathname === end);
+      if (p) return p;
+      await wait(100);
+    }
+  };
+  const overlay = await find("/overlay.html"), panel = (await find("/index.html")) ?? (await find("/"));
+  check("パネルと透明な画面が開く", !!panel && !!overlay, pages().map((p) => p.url()));
+  const errors = [];
+  for (const p of [panel, overlay]) p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 5, null, { timeout: 15000 });
+  check("見本の小さな絵ができる", true);
+  const labels = await panel.locator(".k b").allInnerTexts();
+  check("キーの文字が、この PC のもの", labels.length >= 60 && labels.includes("A") && labels.includes("スペース"), labels);
+  console.log("　キー：" + labels.join(" "));
+
+  await panel.locator(".card").nth(2).click();
+  await panel.locator("[data-key=Space]").click();
+  await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();
+  await panel.locator(".card").nth(2).click();
+  await wait(300);
+  check("割り当てが、ファイルに残る", saved().sets[0].keys.Space?.[0] === "sample:crack", saved());
+  await panel.locator(".toast").waitFor();
+  await panel.getByRole("button", { name: "外す", exact: true }).click();
+  await wait(300);
+  check("外すと、ファイルからも消える", !saved().sets[0].keys.Space);
+  await panel.getByRole("button", { name: "設定" }).click();
+  await panel.waitForFunction(() => document.querySelectorAll("dialog option").length >= 6);
+  console.log("　画面：" + (await panel.locator("dialog label").first().locator("option").allInnerTexts()).join(" / "));
+  await panel.getByLabel("この画面を出し入れするキー").selectOption("rightCtrl");
+  await wait(300);
+  check("設定が残る", JSON.parse(fs.readFileSync(path.join(dir, "settings.json"), "utf8")).toggleKey === "rightCtrl");
+  fs.mkdirSync(path.join(root, "test/out"), { recursive: true });
+  await panel.screenshot({ path: path.join(root, "test/out/app-panel.png") });
+
+  await panel.getByRole("button", { name: "閉じる", exact: true }).click();
+  const seen = await panel.locator(".fix button").waitFor({ timeout: 3000 }).then(() => true, () => false);
+  check("手前のアプリを見分ける", seen, await panel.locator("header").innerText());
+  console.log("　いまの見分け：" + (await panel.locator(".status, .fix > span").allInnerTexts()).join(" / "));
+  const size = () => panel.evaluate(() => [innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, screen.width * devicePixelRatio, screen.height * devicePixelRatio].map(Math.round));
+  await panel.getByRole("button", { name: "全画面にする" }).click();
+  await panel.getByRole("button", { name: "窓に戻す" }).waitFor();
+  await wait(500);
+  const [w, h, sw, sh] = await size();
+  screenSize = [sw, sh];
+  check("全画面にすると、枠もタスクバーも消える", w === sw && h === sh, [w, h, sw, sh]);
+  await panel.getByRole("button", { name: "窓に戻す" }).click();
+  await panel.getByRole("button", { name: "全画面にする" }).waitFor();
+  await wait(500);
+  check("窓に戻る", (await size())[1] < sh);
+
+  // 守り：エフェクトの小窓の中から、外へ出る・本体の命令を呼ぶ
+  const box = overlay.frames().find((f) => f.url().includes("fx.boxes"));
+  check("透明な画面は、隔離した小窓で描いている", !!box, overlay.frames().map((f) => f.url()));
+  const tried = await box.evaluate(async () => {
+    const t = async (f) => { try { return "できた " + String(await f()).slice(0, 80); } catch (e) { return "×" + e.name; } };
+    const inWorker = (code) => new Promise((ok) => {
+      const w = new Worker("data:text/javascript," + encodeURIComponent(`(async () => { try { postMessage("できた " + (await (${code})())) } catch (e) { postMessage("×" + e.name) } })()`));
+      w.onmessage = (e) => ok(e.data);
+      w.onerror = () => ok("×error");
+      setTimeout(() => ok("×返事なし"), 1500);
+    });
+    const ipc = `() => fetch("http://ipc.localhost/first_board", { method: "POST", body: "{}" }).then((r) => r.status)`;
+    return {
+      "外へ fetch": await t(() => fetch("http://example.com/")),
+      "命令（通信で）": await t(() => fetch("http://ipc.localhost/first_board", { method: "POST", body: "{}" }).then((r) => r.status)),
+      "命令（道具で）": await t(() => Promise.race([window.__TAURI_INTERNALS__.invoke("first_board"), new Promise((_, ng) => setTimeout(() => ng(new DOMException("", "返事なし")), 1500))])),
+      "親の画面": await t(() => parent.document.title),
+      "Worker から外へ": await inWorker(`() => fetch("http://example.com/").then((r) => r.status)`),
+      "Worker から命令": await inWorker(ipc),
+      WebRTC: typeof RTCPeerConnection === "undefined" ? "×無い" : "できた",
+    };
+  });
+  for (const [k, v] of Object.entries(tried)) check(`小窓の中から、${k}：できない`, v.startsWith("×"), v);
+  check("画面のエラーが無い", errors.filter((e) => !/Content Security Policy|ipc\.localhost|example\.com/.test(e)).length === 0, errors);
+} catch (e) {
+  failed++;
+  console.log("× 途中で止まりました", e);
+}
+const code = await Promise.race([ended, wait(40000).then(() => "終わらない")]);
+check("見本を全部出して、自分で終わる", code === 0, code);
+const perf = fs.readdirSync(path.join(dir, "perf")).flatMap((f) => fs.readFileSync(path.join(dir, "perf", f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).v));
+check("エフェクトのエラーが無い", !perf.some((v) => v.problem), perf.filter((v) => v.problem));
+const runs = perf.filter((v) => v.frames), late = runs.flatMap((v) => v.late).sort((a, b) => a - b);
+// 拡大率によっては、2px 大きくなる
+check("描く面が、画面と同じ大きさ（つぶれていない）", runs.length > 0 && runs.every((v) => [v.width, v.height].every((n, i) => Math.abs(n - screenSize[i]) <= 2)), [runs.map((v) => [v.width, v.height]), screenSize]);
+const sum = (k) => runs.reduce((n, v) => n + v[k], 0);
+console.log(`　${runs[0]?.width}×${runs[0]?.height}、${(sum("frames") / sum("seconds")).toFixed(1)}fps、25ms を超えたコマ ${sum("longFrames")}/${sum("frames")}、キーの知らせ→描くまで 中央 ${late[late.length >> 1]?.toFixed(1)}ms・最大 ${late.at(-1)?.toFixed(1)}ms`);
+// WebView は、本体より少し遅れて終わる
+await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }).catch(() => console.log("　片付けられなかったフォルダ：" + dir));
+console.log(failed ? `${failed} 件が思ったとおりでない` : "全部、思ったとおり");
+process.exit(failed ? 1 : 0);

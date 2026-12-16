@@ -1,0 +1,99 @@
+// 箱のエフェクト専用の小窓の中（1枚だけ置く。ADR 0016 判断5）。エフェクトごとに Worker を1つ動かす。
+// この中は隔離してある（sandbox・CSP）。外とは postMessage でだけ話す。
+import type { FromBoxes, FromWorker, Stat, ToBoxes, ToWorker } from "./messages";
+import type { Effect } from "./effect";
+import workerCode from "./worker.ts?bundle";
+
+type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number };
+const boxes = new Map<string, Box>();
+let front = 0;
+let size = { width: 1, height: 1 };
+const tell = (m: FromBoxes, move: Transferable[] = []) => parent.postMessage(m, "*", move);
+// data: の住所で作ると、Worker ごとに別の持ち主の扱いになり、互いに話せない（blob: だと話せてしまう）
+const newWorker = () => new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(workerCode));
+
+function load(effect: Effect) {
+  unload(effect.id);
+  const worker = newWorker(), canvas = document.createElement("canvas");
+  canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
+  canvas.width = canvas.height = 1;
+  document.body.append(canvas);
+  const box: Box = { effect, worker, canvas, on: false, askedAt: 0 }, { id } = effect;
+  const off = (stat?: Stat) => {
+    box.on = false;
+    tell({ t: "off", id, stat });
+  };
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+    if (data.t === "pong") box.askedAt = 0;
+    else if (data.t === "off") off(data.stat);
+    else if (data.t === "problem") tell({ t: "problem", id, line: data.line, text: data.text });
+  };
+  worker.onerror = (e) => {
+    tell({ t: "problem", id, line: 0, text: e.message });
+    off();
+  };
+  const paper = canvas.transferControlToOffscreen();
+  worker.postMessage({ t: "start", effect, canvas: paper } satisfies ToWorker, [paper]);
+  worker.postMessage({ t: "size", ...size } satisfies ToWorker);
+  boxes.set(id, box);
+}
+function unload(id: string) {
+  const b = boxes.get(id);
+  if (!b) return;
+  b.worker.terminate();
+  b.canvas.remove();
+  boxes.delete(id);
+  if (b.on) tell({ t: "off", id });
+}
+function shoot(n: number, effect: Effect, size: { at: number; width: number; height: number }) {
+  const worker = newWorker();
+  const done = (png: ArrayBuffer | null) => {
+    clearTimeout(limit);
+    worker.terminate();
+    tell({ t: "shot", n, png }, png ? [png] : []);
+  };
+  const limit = setTimeout(() => done(null), 5000);
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => done(data.t === "shot" ? data.png : null);
+  worker.onerror = () => done(null);
+  worker.postMessage({ t: "shot", effect, size } satisfies ToWorker);
+}
+
+addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
+  if (source !== parent) return;
+  if (m.t === "load") return load(m.effect);
+  if (m.t === "unload") return unload(m.id);
+  if (m.t === "shot") return shoot(m.n, m.effect, m.size);
+  if (m.t === "mouse") return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
+  const b = boxes.get(m.id);
+  if (!b) return m.t === "press" ? tell({ t: "off", id: m.id }) : undefined;
+  if (m.t === "press") {
+    b.on = true;
+    b.canvas.style.zIndex = String(++front); // あとから叩かれたものほど手前。1つのキーに重ねたものは、重ねた順に届く
+  }
+  b.worker.postMessage((m.t === "press" ? { t: "press", mouse: m.mouse, at: m.at } : { t: m.t }) satisfies ToWorker);
+});
+
+// 固まったもの（無限ループなど）は、呼びかけに返事が無いので見分けられる。止めて作り直す
+setInterval(() => {
+  const now = performance.now();
+  for (const b of [...boxes.values()]) {
+    if (!b.on) {
+      b.askedAt = 0;
+    } else if (!b.askedAt) {
+      b.askedAt = now;
+      b.worker.postMessage({ t: "ping" } satisfies ToWorker);
+    } else if (now - b.askedAt > 2500) {
+      tell({ t: "problem", id: b.effect.id, line: 0, text: "動きが止まったので、いったん消しました（終わらない繰り返しがあるかもしれません）" });
+      load(b.effect);
+    }
+  }
+}, 500);
+
+// 描く面は、画面の本当の点の数にする（backlog C6）。中身が空でも、ページの高さが小窓いっぱいになるようにしてから測る
+document.documentElement.style.height = "100%";
+new ResizeObserver(([e]) => {
+  const { inlineSize, blockSize } = e!.devicePixelContentBoxSize[0]!;
+  size = { width: Math.max(inlineSize, 1), height: Math.max(blockSize, 1) };
+  boxes.forEach((b) => b.worker.postMessage({ t: "size", ...size } satisfies ToWorker));
+}).observe(document.documentElement, { box: "device-pixel-content-box" });
+tell({ t: "ready" });
