@@ -1,7 +1,7 @@
 # 0007: v3 の土台を Tauri にする（試作の結果）
 
 - 日付: 2026-12-15
-- 状態: 採用中
+- 状態: 採用中（注意点1〔撮影から除く設定〕は [ADR 0017](0017-v3-recording-closing-and-order.md)、弱みの「WebView2 が無い PC」は [ADR 0016](0016-v3-architecture.md) 判断9で決めた）
 - 関係するもの：[ADR 0006](0006-major-update-v3.md) 判断5（Tauri で試作してから決める）の答え。[ADR 0002](0002-where-rust-fits.md) の判断1（Electron を残す）は、これで廃止する
 
 ## きっかけ
