@@ -13,8 +13,8 @@ import { SetBar } from "./SetBar";
 import { SettingsDialog } from "./SettingsDialog";
 import { Toast, type Note } from "./Toast";
 
-/** 次の操作を待っている。key：割り当てるキー / effect：キーに入れるエフェクト（add なら重ねる） */
-export type Wait = { for: "key"; id: string } | { for: "effect"; code: string; add: boolean } | null;
+/** 次の操作を待っている。key：割り当てるキー / effect：キーに入れるエフェクト（swap なら、いまのものと替える） */
+export type Wait = { for: "key"; id: string } | { for: "effect"; code: string; swap: boolean } | null;
 /** 右の欄に出しているもの */
 export type Chosen = { code: string } | { id: string } | null;
 
@@ -42,13 +42,16 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setBoard(next);
     backend.setBoard(next).catch((e: Error) => say(`保存できませんでした：${e.message}`));
   }, [backend, say]);
-  const put = (code: string, id: string, add = false) => {
-    const before = board, old = b.effectsOn(board, code);
-    keep(b.assign(board, code, add ? [...old, id] : [id]));
+  /** キーに置く。もう入っているキーなら、重なる（v2 と同じ）。swap なら、いまのものと替える。キーで出るものを返す */
+  const put = (code: string, id: string, swap = false) => {
+    const old = b.effectsOn(board, code), next = swap ? b.assign(board, code, [id]) : b.stack(board, code, id), ids = b.effectsOn(next, code);
     setWait(null);
     setChosen({ code });
-    const replaced = old.length > 0 && !add && old[0] !== id;
-    say(`「${name(code)}」のキーに「${effectOf(id)?.name}」を割り当てました`, replaced ? () => keep(before) : undefined);
+    const key = `「${name(code)}」のキー`, effect = `「${effectOf(id)?.name}」`;
+    if (next === board) say(`${effect}は、もう${key}に入っています`);
+    else if (!old.length) { keep(next); say(`${key}に${effect}を割り当てました`); }
+    else keepWithUndo(next, swap ? `${key}を${effect}に替えました` : `${key}に${effect}を重ねました（${ids.length}つ一緒に出ます）`);
+    return ids;
   };
   /** 変えて、元に戻すボタンを出す */
   const keepWithUndo = (next: Board, text: string) => {
@@ -93,8 +96,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       if (e.key === "Escape") return setWait(null);
       if (wait.for !== "key" || e.ctrlKey || e.altKey || e.metaKey || e.repeat || !labels.has(e.code)) return;
       e.preventDefault();
-      put(e.code, wait.id);
-      tryOut([wait.id]); // 割り当てたものが、そのまま画面に出る
+      tryOut(put(e.code, wait.id)); // 割り当てたものが、そのまま画面に出る
     };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
@@ -109,16 +111,16 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   }, []);
 
   const pickKey = (code: string) => {
-    if (wait?.for === "key") return put(code, wait.id);
+    if (wait?.for === "key") return void put(code, wait.id);
     setWait(null);
     setChosen({ code });
   };
   const pickEffect = (id: string) => {
-    if (wait?.for === "effect") return put(wait.code, id, wait.add);
+    if (wait?.for === "effect") return void put(wait.code, id, wait.swap);
     setWait(null);
     setChosen({ id });
   };
-  const shown = chosen && ("id" in chosen ? chosen.id : b.effectsOn(board, chosen.code)[0]);
+  const shown = !chosen ? [] : "id" in chosen ? [chosen.id] : b.effectsOn(board, chosen.code);
   const saveSettings = (s: Settings) => {
     setSettings(s);
     backend.setSettings(s).catch((e: Error) => say(`保存できませんでした：${e.message}`));
@@ -132,13 +134,13 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onRename={(n) => keep(b.rename(board, n))} onClear={() => keepWithUndo(b.clearKeys(board), `「${b.setNow(board).name}」のキーを、全部外しました`)}
           onDrop={() => { setChosen(null); keepWithUndo(b.dropSet(board), `「${b.setNow(board).name}」を消しました`); }} />
         <p className={wait ? "say wait" : "say"} role="status">
-          {!wait && <>絵の付いたキーを叩くと、画面に出ます。エフェクトを引っぱると、割り当てられます。{HOW_TO_HIDE[settings.toggleKey]}</>}
+          {!wait && <>絵の付いたキーを叩くと、画面に出ます。エフェクトをキーに引っぱると割り当てられ、同じキーに置くほど重なります。{HOW_TO_HIDE[settings.toggleKey]}</>}
           {wait?.for === "key" && <>「{effectOf(wait.id)?.name}」を出したいキーを、押してください（下のキーをクリックしても OK）</>}
-          {wait?.for === "effect" && <>「{name(wait.code)}」のキーに{wait.add ? "重ねる" : "入れる"}エフェクトを、下の一覧から選んでください</>}
+          {wait?.for === "effect" && <>「{name(wait.code)}」のキーに{wait.swap ? "入れる" : "重ねる"}エフェクトを、下の一覧から選んでください</>}
           {wait && <button className="small" onClick={() => setWait(null)}>やめる</button>}
         </p>
         <Keyboard board={board} labels={labels} thumbs={thumbs} lit={lit} chosen={chosen && "code" in chosen ? chosen.code : null} stopped={engine.why === "stopped"}
-          onPick={pickKey} onDropEffect={put} onDropKey={(from, to) => { setWait(null); setChosen({ code: to }); keep(b.swap(board, from, to)); }} />
+          onPick={pickKey} onDropEffect={(code, id) => void put(code, id)} onDropKey={(from, to) => { setWait(null); setChosen({ code: to }); keep(b.swap(board, from, to)); }} />
       </section>
       <main className="list" aria-label="エフェクト">
         <h2>見本</h2>
@@ -158,10 +160,10 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         </div>
       </main>
       <aside className="side">
-        <Monitor ref={monitor} page={backend.boxes} effects={EFFECTS} shown={shown ?? null} onReady={makeThumbs} />
+        <Monitor ref={monitor} page={backend.boxes} effects={EFFECTS} shown={shown} onReady={makeThumbs} />
         <Detail board={board} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
           onAskKey={(id) => { (document.activeElement as HTMLElement | null)?.blur(); setWait({ for: "key", id }); }}
-          onAskEffect={(code, add) => setWait({ for: "effect", code, add })}
+          onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}

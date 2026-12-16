@@ -6,6 +6,7 @@ import workerCode from "./worker.ts?bundle";
 
 type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number };
 const boxes = new Map<string, Box>();
+let front = 0;
 let size = { width: 1, height: 1 };
 const tell = (m: FromBoxes, move: Transferable[] = []) => parent.postMessage(m, "*", move);
 // data: の住所で作ると、Worker ごとに別の持ち主の扱いになり、互いに話せない（blob: だと話せてしまう）
@@ -65,7 +66,10 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
   if (m.t === "mouse") return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
   const b = boxes.get(m.id);
   if (!b) return m.t === "press" ? tell({ t: "off", id: m.id }) : undefined;
-  if (m.t === "press") b.on = true;
+  if (m.t === "press") {
+    b.on = true;
+    b.canvas.style.zIndex = String(++front); // あとから叩かれたものほど手前。1つのキーに重ねたものは、重ねた順に届く
+  }
   b.worker.postMessage((m.t === "press" ? { t: "press", mouse: m.mouse, at: m.at } : { t: m.t }) satisfies ToWorker);
 });
 

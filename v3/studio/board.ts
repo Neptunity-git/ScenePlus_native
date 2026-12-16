@@ -11,6 +11,8 @@ export function assign(b: Board, code: string, ids: string[]): Board {
   const { [code]: _, ...rest } = setNow(b).keys;
   return change(b, { keys: ids.length ? { ...rest, [code]: [...new Set(ids)] } : rest });
 }
+/** 重ねる。あとから重ねたものほど、手前に出る。もう入っているものは、そのまま */
+export const stack = (b: Board, code: string, id: string) => (effectsOn(b, code).includes(id) ? b : assign(b, code, [...effectsOn(b, code), id]));
 /** 2つのキーの中身を入れ替える */
 export const swap = (b: Board, from: string, to: string) => assign(assign(b, to, effectsOn(b, from)), from, effectsOn(b, to));
 export const clearKeys = (b: Board) => change(b, { keys: {} });

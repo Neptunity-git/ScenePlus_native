@@ -12,8 +12,8 @@ type Props = {
   onTry: (ids: string[]) => void;
   /** 次に押したキーに割り当てる */
   onAskKey: (id: string) => void;
-  /** 次に選んだエフェクトを、このキーに入れる */
-  onAskEffect: (code: string, add: boolean) => void;
+  /** 次に選んだエフェクトを、このキーに入れる。swap なら、いまのものと替える */
+  onAskEffect: (code: string, swap: boolean) => void;
   onRemove: (code: string, id: string) => void;
 };
 export function Detail({ board, chosen, name, stopped, onTry, onAskKey, onAskEffect, onRemove }: Props) {
@@ -41,15 +41,16 @@ export function Detail({ board, chosen, name, stopped, onTry, onAskKey, onAskEff
       <h1>「{name(code)}」のキー</h1>
       {!ids.length ? <>
         <p>まだ何も割り当てていません。このキーは、ほかのアプリにふつうに届きます。</p>
-        <button className="yellow big" onClick={() => onAskEffect(code, false)}>エフェクトを選ぶ</button>
+        <button className="yellow big" onClick={() => onAskEffect(code, true)}>エフェクトを選ぶ</button>
       </> : <>
         {tryButton(ids)}
         {ids.map((id) => (
           <div key={id} className="on"><b>{effectOf(id)?.name ?? "見つからないエフェクト"}</b><button className="small magenta" onClick={() => onRemove(code, id)}>外す</button></div>
         ))}
+        {ids.length > 1 && <p className="order">全部が一緒に出ます。下のものほど、手前に見えます。</p>}
         <div className="row">
-          <button onClick={() => onAskEffect(code, false)}>ほかのものに替える</button>
-          <button onClick={() => onAskEffect(code, true)}>＋ 重ねて出す</button>
+          <button onClick={() => onAskEffect(code, true)}>ほかのものに替える</button>
+          <button onClick={() => onAskEffect(code, false)}>＋ 重ねて出す</button>
         </div>
       </>}
     </div>

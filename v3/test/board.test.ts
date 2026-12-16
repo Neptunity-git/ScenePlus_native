@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addSet, assign, clearKeys, dropSet, effectsOn, goSet, keysOf, rename, setNow, swap } from "../studio/board";
+import { addSet, assign, clearKeys, dropSet, effectsOn, goSet, keysOf, rename, setNow, stack, swap } from "../studio/board";
 import type { Board } from "../studio/backend";
 
 const first: Board = { version: 1, now: 0, sets: [{ name: "セット 1", keys: { KeyA: ["a"], KeyB: ["b", "c"] } }] };
@@ -9,6 +9,11 @@ test("割り当てる・重ねる・外す", () => {
   expect(effectsOn(assign(first, "KeyA", ["a", "b", "a"]), "KeyA")).toEqual(["a", "b"]);
   expect(setNow(assign(first, "KeyA", [])).keys).toEqual({ KeyB: ["b", "c"] });
   expect(effectsOn(first, "KeyA"), "元のものは変わらない").toEqual(["a"]);
+});
+test("置くと重なる。同じものは2つ入らない", () => {
+  expect(effectsOn(stack(first, "KeyA", "x"), "KeyA"), "あとのものが後ろ").toEqual(["a", "x"]);
+  expect(effectsOn(stack(first, "KeyZ", "x"), "KeyZ")).toEqual(["x"]);
+  expect(stack(first, "KeyB", "b")).toBe(first);
 });
 test("入れ替える。空のキーへは、移る", () => {
   expect(setNow(swap(first, "KeyA", "KeyB")).keys).toEqual({ KeyA: ["b", "c"], KeyB: ["a"] });

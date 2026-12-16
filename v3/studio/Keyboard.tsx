@@ -46,7 +46,8 @@ function Key({ code, board, labels, thumbs, lit, chosen, onPick, onDropEffect, o
       draggable={!!first} onClick={() => onPick(code)} onDragStart={(e) => e.dataTransfer.setData("text/x-key", code)}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <b>{labels.get(code)}</b>
-      <span>{first?.name}{list.length > 1 && ` ＋${list.length - 1}`}</span>
+      {list.length > 1 && <i className="count">{list.length}</i>}
+      <span>{first?.name}</span>
     </button>
   );
 }
