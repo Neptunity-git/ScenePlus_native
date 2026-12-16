@@ -1,7 +1,7 @@
 # 0011: JavaScript のエフェクトの書き方と、HTML への書き出しの形
 
 - 日付: 2026-12-15
-- 状態: 採用中（エフェクトの終わり方と、`draw` の引数 `close`・`endTime` は [ADR 0012](0012-effect-ending-and-whole-html.md) で足した）
+- 状態: 採用中（エフェクトの終わり方と、`draw` の引数 `close`・`endTime` は [ADR 0012](0012-effect-ending-and-whole-html.md) で足した。書き出した HTML を人に渡すファイルにして、箱に戻せるようにすることは [ADR 0014](0014-package-format.md) で決めた）
 - 補うもの：[ADR 0009](0009-purpose-entrance-to-technology.md) 判断3（JavaScript の出口は Web）で「まだ試していない」としたことの答え。
   [ADR 0010](0010-node-and-code-view.md) 判断3（箱は関数1つ）の、JavaScript の箱のくわしい決まり
 
