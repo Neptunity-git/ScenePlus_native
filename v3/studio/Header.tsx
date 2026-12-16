@@ -7,6 +7,7 @@ const WHY: Record<EngineState["why"], string> = {
   typing: "いまキーは、ふつうに文字を打てます",
   unknown: "いまキーは、ふつうに文字を打てます（アプリを見分けています）",
   picking: "割り当てるキーを待っています",
+  making: "いまキーを叩くと、MONITOR で動きます",
 };
 type Props = { backend: Backend; engine: EngineState; full: boolean; toggleKey: Settings["toggleKey"]; onSettings: () => void };
 export function Header({ backend, engine: { on, why, app }, full, toggleKey, onSettings }: Props) {

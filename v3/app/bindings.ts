@@ -15,6 +15,9 @@ export const commands = {
 	setBoard: (board: Board, options?: InvokeOptions) => typedError<Board, string>(__TAURI_INVOKE("set_board", { board }, options)),
 	/** 初めて開いたときの割り当て */
 	firstBoard: (options?: InvokeOptions) => __TAURI_INVOKE<Board>("first_board", undefined, options),
+	/** 作ったエフェクトをしまう。同じ番号のものは、入れ替える */
+	saveEffect: (effect: Effect, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("save_effect", { effect }, options)),
+	removeEffect: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_effect", { id }, options)),
 	setSettings: (settings: Settings, options?: InvokeOptions) => typedError<Settings, string>(__TAURI_INVOKE("set_settings", { settings }, options)),
 	screens: (options?: InvokeOptions) => __TAURI_INVOKE<Screen[]>("screens", undefined, options),
 	/** エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る */
@@ -36,6 +39,8 @@ export const commands = {
 /** Events */
 export const events = {
 	clearAll: makeEvent<ClearAll, ClearAll>("clear-all"),
+	effectRemoved: makeEvent<EffectRemoved, EffectRemoved>("effect-removed"),
+	effectSaved: makeEvent<EffectSaved, EffectSaved>("effect-saved"),
 	engineState: makeEvent<EngineState, EngineState>("engine-state"),
 	fullScreenChanged: makeEvent<FullScreenChanged, FullScreenChanged>("full-screen-changed"),
 	keyHit: makeEvent<KeyHit, KeyHit>("key-hit"),
@@ -101,10 +106,34 @@ export type Busy = "no" |
 /**  文字の欄にいる */
 "typing" | 
 /**  割り当てるキーが押されるのを待っている */
-"picking";
+"picking" | 
+/**  作る画面にいる。キーは、見本の絵（MONITOR）だけを動かす */
+"making";
 
 /**  エンジンを止めた。出ているものを、全部すぐに消す */
 export type ClearAll = Record<string, never>;
+
+export type Effect = {
+	version: number,
+	/**  フォルダの名前にもなる番号。画面の側が、作った順に並ぶように付ける */
+	id: string,
+	name: string,
+	code: string,
+	show: Show,
+	/**  コードに書いてある初めの値から、変えたものだけ */
+	values: { [key in string]: Value },
+	/**  一覧の絵にする時刻（秒） */
+	shot: number,
+};
+
+export type EffectRemoved = {
+	id: string,
+};
+
+/**  使う人が作ったエフェクトを、しまった（新しいもの・中身を変えたもの） */
+export type EffectSaved = {
+	effect: Effect,
+};
 
 export type EngineState = {
 	on: boolean,
@@ -139,12 +168,17 @@ export type KeySet = {
 	keys: { [key in string]: string[] },
 };
 
+export type Mode = "once" | "hold" | "toggle" | "self";
+
 export type MouseMoved = {
 	mouse: [number, number],
 };
 
 export type OverlayStart = {
+	/**  いまのセットで使うもの */
 	effects: string[],
+	/**  使う人が作ったもの */
+	mine: Effect[],
 	perf: boolean,
 };
 
@@ -153,6 +187,7 @@ export type PanelAct = "hide" | "toggleFullScreen" | "close";
 export type PanelStart = {
 	board: Board,
 	settings: Settings,
+	effects: Effect[],
 	labels: KeyLabel[],
 	state: EngineState,
 };
@@ -186,6 +221,13 @@ export type Settings = {
 	fullScreen: boolean,
 };
 
+/**  使う人が選んだ出し方（ADR 0012 判断1）。null のものは、コードを見て決める */
+export type Show = {
+	mode?: Mode | null,
+	seconds?: number | null,
+	out?: number | null,
+};
+
 /**  パネルを出し入れするキー */
 export type ToggleKey = 
 /**  左右どちらかの Ctrl を2回 */
@@ -197,11 +239,13 @@ export type ToggleKey =
 /**  使わない（タスクバーから出す） */
 "none";
 
+export type Value = number | string;
+
 export type Why = 
 /**  エフェクトが出る */
 "ready" | 
 /**  レバーで止めている */
-"stopped" | "typing" | "picking" | 
+"stopped" | "typing" | "picking" | "making" | 
 /**  見分けられないので、文字が打てるほうにしている */
 "unknown";
 

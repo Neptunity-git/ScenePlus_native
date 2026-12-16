@@ -1,10 +1,10 @@
-// 叩くと、マンガのように文字がとび出す。下の " " の中を、好きなことばに変えられる
-const word = "ドン！";
+// 叩くと、マンガのように文字がとび出す
 let last = 0, tiltNow = 0;
 let spikes = [], lines = [];
 
 function draw(
   ctx, w, h, keyTime, keyCount,
+  word,    // 文字 = "ドン！"：とび出すことば
   color,   // 色 = #ff2e63：文字の色
   back,    // うしろの色 = #ffe14d：うしろのギザギザの色
   size,    // 大きさ 60..420 = 230：文字の大きさ

@@ -1,6 +1,6 @@
 // エフェクトを並べて動かす側。箱専用の小窓を1枚持ち、出す・止める・片付けるを頼む（ADR 0012 判断2）。
 // 透明な画面と、パネルの中の見本（MONITOR・一覧の絵）の両方で使う。Tauri の機能は使わない。
-import type { Effect } from "./effect";
+import { onlyValuesDiffer, type Effect } from "./effect";
 import type { At, FromBoxes, Stat, ToBoxes } from "./messages";
 
 /** 同時に出せる数。超えたら、古いものから急いで消す */
@@ -74,10 +74,15 @@ export class Stage {
     if (this.loaded.delete(id)) this.send({ t: "unload", id });
   }
 
-  /** 使うエフェクトを決めて、用意しておく。中身が変わったものは作り直す */
+  /** 使うエフェクトを決めて、用意しておく。中身が変わったものは作り直す。値だけなら、動かしたまま変える */
   prepare(list: Effect[]) {
     const next = new Map(list.map((e) => [e.id, e]));
-    for (const [id, old] of this.effects) if (next.get(id) !== old) this.unload(id);
+    for (const [id, old] of this.effects) {
+      const now = next.get(id);
+      if (now === old) continue;
+      if (!now || !onlyValuesDiffer(old, now)) this.unload(id);
+      else if (this.loaded.has(id)) this.send({ t: "tune", effect: now });
+    }
     this.effects = next;
     for (const e of list.slice(0, MAX_READY)) this.use(e.id);
   }
@@ -95,6 +100,9 @@ export class Stage {
   release(id: string, key: string) {
     const keys = this.on.get(id);
     if (keys?.delete(key) && !keys.size) this.send({ t: "release", id });
+  }
+  isOn(id: string) {
+    return this.on.has(id);
   }
   mouse(mouse: At) {
     if (this.on.size) this.send({ t: "mouse", mouse });

@@ -12,7 +12,7 @@ class Painter {
   private last = 0;
   count = 0;
   closed = false;
-  constructor(private effect: Effect, private args: Arg[], private ctx: OffscreenCanvasRenderingContext2D) {}
+  constructor(public effect: Effect, private args: Arg[], private ctx: OffscreenCanvasRenderingContext2D) {}
   /** 最初からにする。コードの外がわの変数（粒の場所など）も作り直す */
   restart() {
     this.draw = new Function(`"use strict";\n${this.effect.code}\nreturn draw;`)() as Draw;
@@ -115,6 +115,9 @@ function hear(m: ToWorker) {
       return void shoot(m.effect, m.size).catch((e) => tell(problemOf(e)));
     case "size":
       size = { width: m.width, height: m.height };
+      return;
+    case "tune":
+      if (painter) painter.effect = { ...painter.effect, values: m.values };
       return;
     case "press": {
       if (!turn || !painter) return tell({ t: "off", stat });

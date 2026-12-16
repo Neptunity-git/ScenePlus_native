@@ -1,13 +1,16 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Effect } from "../engine/effect";
 import { SAMPLES } from "../engine/samples";
-import type { Backend, Board, Busy, PanelStart, Settings } from "./backend";
+import type { Backend, Board, Busy, Mine, PanelStart, Settings } from "./backend";
 import * as b from "./board";
 import { Detail } from "./Detail";
+import { copyOf, EffectOf, freeName, isMine, useMine } from "./effects";
 import { Header } from "./Header";
+import { begin, change, redo, undo, type History } from "./history";
 import { Keyboard } from "./Keyboard";
 import { nameOf, ORDER } from "./keys";
+import { MakeBar, Values } from "./Make";
 import { Monitor, type MonitorHandle } from "./Monitor";
 import { SetBar } from "./SetBar";
 import { SettingsDialog } from "./SettingsDialog";
@@ -17,9 +20,8 @@ import { Toast, type Note } from "./Toast";
 export type Wait = { for: "key"; id: string } | { for: "effect"; code: string; swap: boolean } | null;
 /** 右の欄に出しているもの */
 export type Chosen = { code: string } | { id: string } | null;
-
-const EFFECTS: Effect[] = SAMPLES;
-export const effectOf = (id: string) => EFFECTS.find((e) => e.id === id);
+/** 作る画面で開いているもの。from：開いたもの（見本なら、変えるまでは何も残らない） / code：どのキーから開いたか */
+type Making = { from: string; code: string | null; kept: boolean; h: History<Mine> };
 
 export function App({ backend, start }: { backend: Backend; start: PanelStart }) {
   const [board, setBoard] = useState(start.board);
@@ -31,11 +33,25 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const [lit, setLit] = useState<ReadonlySet<string>>(new Set());
   const [thumbs, setThumbs] = useState<ReadonlyMap<string, string>>(new Map());
   const [dialog, setDialog] = useState(false);
+  const [making, setMaking] = useState<Making | null>(null);
   const monitor = useRef<MonitorHandle>(null);
 
   const labels = useMemo(() => new Map(start.labels.map((l) => [l.code, l.label])), [start.labels]);
   const name = useCallback((code: string) => nameOf(code, labels.get(code) ?? code), [labels]);
   const say = useCallback((text: string, undo?: () => void) => setNote({ text, undo, n: Date.now() }), []);
+
+  // ───── エフェクト：作ったもの（新しいものから）と、見本 ─────
+  /** 一覧の小さな絵は、隔離した小窓の中で1枚ずつ作る */
+  const makeThumb = useCallback(async (e: Effect) => {
+    const png = await monitor.current?.shot(e);
+    if (png) setThumbs((t) => new Map(t).set(e.id, URL.createObjectURL(new Blob([png], { type: "image/png" }))));
+  }, []);
+  const mine = useMine(backend, start.effects, makeThumb, (why) => say(`保存できませんでした：${why}`));
+  const own = useMemo(() => [...mine.list].reverse(), [mine.list]), draft = making?.h.now;
+  const effects = useMemo<Effect[]>(() => [...(draft && !own.some((e) => e.id === draft.id) ? [draft] : []), ...own, ...SAMPLES], [own, draft]);
+  const effectOf = useCallback((id: string) => effects.find((e) => e.id === id), [effects]);
+  const nameOfEffect = useRef<(id: string) => string>(() => "");
+  nameOfEffect.current = (id) => effectOf(id)?.name ?? id;
 
   // ───── 割り当てを変える。変えるたびに保存される ─────
   const keep = useCallback((next: Board) => {
@@ -72,14 +88,57 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       if (down) next.add(code); else next.delete(code);
       return next;
     }),
-    problem: (p) => say(`「${effectOf(p.id)?.name ?? p.id}」が止まりました：${p.line ? `${p.line}行目 ` : ""}${p.text}`),
+    problem: (p) => say(`「${nameOfEffect.current(p.id)}」が止まりました：${p.line ? `${p.line}行目 ` : ""}${p.text}`),
     full: (fullScreen) => setSettings((s) => ({ ...s, fullScreen })),
   }), [backend, say]);
+
+  // ───── 作る画面（ADR 0018 判断1）。変えるたびに、自動で残る ─────
+  const openMake = (id: string, code: string | null) => {
+    const e = effectOf(id);
+    if (!e) return;
+    setWait(null);
+    setNote(null);
+    setMaking({ from: id, code, kept: isMine(e), h: begin(isMine(e) ? e : copyOf(e, own.map((x) => x.name))) });
+  };
+  const edit = (h: History<Mine>) => {
+    if (!making || h === making.h) return;
+    const { id, name: title } = h.now;
+    setMaking({ ...making, kept: true, h });
+    mine.keep(h.now);
+    if (making.kept) return;
+    void mine.flush();
+    const { code, from } = making;
+    if (code) keep(b.replace(board, code, from, id)); // キーから開いたなら、そのキーも、変えたほうに替わる
+    say(`あなたの「${title}」ができました（見本はそのまま）${code ? `。「${name(code)}」のキーも替わりました` : ""}`);
+  };
+  const editNow = (next: Mine, mark: string) => making && edit(change(making.h, next, mark, Date.now()));
+  const goHome = (askKey: boolean) => {
+    if (!making) return;
+    void mine.flush();
+    const id = making.kept ? making.h.now.id : making.from;
+    setNote(null);
+    setMaking(null);
+    setChosen(making.code && !askKey ? { code: making.code } : { id });
+    if (askKey) askKeyFor(id);
+  };
+  const askKeyFor = (id: string) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    setWait({ for: "key", id });
+  };
+  const deleteMine = (id: string) => {
+    const e = mine.list.find((x) => x.id === id), before = board;
+    if (!e) return;
+    mine.remove(id).then(() => {
+      setChosen(null);
+      keep(b.forget(board, id));
+      say(`「${e.name}」を消しました`, () => { mine.keep(e); void mine.flush(); keep(before); });
+    }, (why: Error) => say(`消せませんでした：${why.message}`));
+  };
 
   // ───── パネルの中でキーを使うときは、本体に知らせて、エフェクトを出さないようにする ─────
   const [typing, setTyping] = useState(false);
   useEffect(() => {
-    const look = () => setTyping(!!document.activeElement?.matches("input, select, textarea"));
+    const look = () => setTyping(!!document.activeElement?.matches("input:not([type=range], [type=color]), select, textarea"));
     const later = () => setTimeout(look);
     document.addEventListener("focusin", look);
     document.addEventListener("focusout", later);
@@ -88,7 +147,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       document.removeEventListener("focusout", later);
     };
   }, []);
-  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog ? "typing" : "no";
+  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog ? "typing" : making ? "making" : "no";
   useEffect(() => backend.setBusy(busy), [backend, busy]);
   useEffect(() => {
     if (!wait) return;
@@ -102,13 +161,39 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     return () => removeEventListener("keydown", onKey, true);
   });
 
-  // 一覧の小さな絵は、隔離した小窓の中で1枚ずつ作る
-  const makeThumbs = useCallback(async (m: MonitorHandle) => {
-    for (const e of EFFECTS) {
-      const png = await m.shot(e);
-      if (png) setThumbs((t) => new Map(t).set(e.id, URL.createObjectURL(new Blob([png], { type: "image/png" }))));
-    }
-  }, []);
+  // 作る画面では、キーは MONITOR だけを動かす
+  const pressed = useRef(new Set<string>());
+  useEffect(() => {
+    const letGo = (code: string) => { if (pressed.current.delete(code)) monitor.current?.release(code); };
+    const onDown = (e: KeyboardEvent) => {
+      if (!making || busy !== "making" || e.altKey) return;
+      const at = document.activeElement;
+      if (e.ctrlKey || e.metaKey) {
+        const back = e.code === "KeyZ" && !e.shiftKey, again = e.code === "KeyY" || (e.code === "KeyZ" && e.shiftKey);
+        if (back || again) { e.preventDefault(); edit((back ? undo : redo)(making.h)); }
+        return;
+      }
+      // スライダーは矢印キーで、ボタンはスペースで動かせるように、じゃまをしない
+      if (!labels.has(e.code) || (at?.matches("input") && e.code.startsWith("Arrow")) || (at?.matches("button, input") && e.code === "Space")) return;
+      e.preventDefault();
+      if (e.repeat) return;
+      pressed.current.add(e.code);
+      monitor.current?.press(e.code);
+    };
+    const onUp = (e: KeyboardEvent) => letGo(e.code), onBlur = () => [...pressed.current].forEach(letGo);
+    addEventListener("keydown", onDown);
+    addEventListener("keyup", onUp);
+    addEventListener("blur", onBlur);
+    return () => {
+      removeEventListener("keydown", onDown);
+      removeEventListener("keyup", onUp);
+      removeEventListener("blur", onBlur);
+    };
+  });
+
+  const makeThumbs = useCallback(async () => {
+    for (const e of [...SAMPLES, ...start.effects]) await makeThumb(e);
+  }, [makeThumb, start.effects]);
 
   const pickKey = (code: string) => {
     if (wait?.for === "key") return void put(code, wait.id);
@@ -120,15 +205,36 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setWait(null);
     setChosen({ id });
   };
-  const shown = !chosen ? [] : "id" in chosen ? [chosen.id] : b.effectsOn(board, chosen.code);
+  const shown = draft ? [draft.id] : !chosen ? [] : "id" in chosen ? [chosen.id] : b.effectsOn(board, chosen.code);
   const saveSettings = (s: Settings) => {
     setSettings(s);
     backend.setSettings(s).catch((e: Error) => say(`保存できませんでした：${e.message}`));
   };
 
+  const card = (e: Effect) => {
+    const keys = b.keysOf(board, e.id, ORDER).map((c) => labels.get(c) ?? c);
+    return (
+      <button key={e.id} className={chosen && "id" in chosen && chosen.id === e.id ? "card chosen" : "card"} draggable onClick={() => pickEffect(e.id)}
+        onDragStart={(ev) => ev.dataTransfer.setData("text/x-effect", e.id)}>
+        <span className="face" style={{ backgroundImage: thumbs.has(e.id) ? `url(${thumbs.get(e.id)})` : undefined }}>
+          {keys.length > 0 && <span className="keys">{keys.slice(0, 5).join(" ")}{keys.length > 5 && " …"}</span>}
+        </span>
+        <span className="name">{e.name}</span>
+      </button>
+    );
+  };
+  const { past = [], future = [] } = making?.h ?? {};
+
   return (
-    <div className="panel">
+    <EffectOf value={effectOf}>
+    <div className={making ? "panel making" : "panel"}>
       <Header backend={backend} engine={engine} full={settings.fullScreen} toggleKey={settings.toggleKey} onSettings={() => setDialog(true)} />
+      {making && draft ? (
+        <MakeBar key={draft.id} name={draft.name} untouched={!making.kept} saving={mine.saving} stopped={engine.why === "stopped"} onHome={() => goHome(false)}
+          onName={(n) => editNow({ ...draft, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }, "名前")}
+          onUndo={past.length ? () => edit(undo(making.h)) : undefined} onRedo={future.length ? () => edit(redo(making.h)) : undefined}
+          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onAskKey={() => goHome(true)} />
+      ) : <Fragment>
       <section className="desk">
         <SetBar board={board} onGo={(i) => { setWait(null); setChosen(null); keep(b.goSet(board, i)); }} onAdd={() => { setWait(null); setChosen(null); keep(b.addSet(board)); }}
           onRename={(n) => keep(b.rename(board, n))} onClear={() => keepWithUndo(b.clearKeys(board), `「${b.setNow(board).name}」のキーを、全部外しました`)}
@@ -143,34 +249,24 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onPick={pickKey} onDropEffect={(code, id) => void put(code, id)} onDropKey={(from, to) => { setWait(null); setChosen({ code: to }); keep(b.swap(board, from, to)); }} />
       </section>
       <main className="list" aria-label="エフェクト">
+        {own.length > 0 && <><h2>わたしのエフェクト</h2><div className="cards mine">{own.map(card)}</div></>}
         <h2>見本</h2>
-        <div className="cards">
-          {EFFECTS.map((e) => {
-            const keys = b.keysOf(board, e.id, ORDER).map((c) => labels.get(c) ?? c);
-            return (
-              <button key={e.id} className={chosen && "id" in chosen && chosen.id === e.id ? "card chosen" : "card"} draggable onClick={() => pickEffect(e.id)}
-                onDragStart={(ev) => ev.dataTransfer.setData("text/x-effect", e.id)}>
-                <span className="face" style={{ backgroundImage: thumbs.has(e.id) ? `url(${thumbs.get(e.id)})` : undefined }}>
-                  {keys.length > 0 && <span className="keys">{keys.slice(0, 5).join(" ")}{keys.length > 5 && " …"}</span>}
-                </span>
-                <span className="name">{e.name}</span>
-              </button>
-            );
-          })}
-        </div>
+        <div className="cards samples">{SAMPLES.map(card)}</div>
       </main>
+      </Fragment>}
       <aside className="side">
-        <Monitor ref={monitor} page={backend.boxes} effects={EFFECTS} shown={shown} onReady={makeThumbs} />
-        <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
-          onAskKey={(id) => { (document.activeElement as HTMLElement | null)?.blur(); setWait({ for: "key", id }); }}
+        <Monitor ref={monitor} page={backend.boxes} effects={effects} shown={shown} nudge={past.length || future.length ? making?.h : null} onReady={makeThumbs} />
+        {draft ? <Values effect={draft} onChange={editNow} /> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
+          onAskKey={askKeyFor} onMake={openMake} onDelete={deleteMine}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
-          onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />
+          onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />}
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
       <Toast note={note} onClose={() => setNote(null)} />
     </div>
+    </EffectOf>
   );
 }
 

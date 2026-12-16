@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addSet, assign, clearKeys, dropSet, effectsOn, goSet, keysOf, layersOn, rename, setLayers, setNow, stack, swap } from "../studio/board";
+import { addSet, assign, clearKeys, dropSet, effectsOn, forget, goSet, keysOf, layersOn, rename, replace, setLayers, setNow, stack, swap } from "../studio/board";
 import type { Board } from "../studio/backend";
 
 const first: Board = { version: 1, now: 0, sets: [{ name: "セット 1", keys: { KeyA: ["a"], KeyB: ["b", "c"] } }] };
@@ -36,4 +36,12 @@ test("セットを足す・消す・名前を変える", () => {
   expect(setNow(rename(first, " 本番 ")).name).toBe("本番");
   expect(rename(first, "  ")).toBe(first);
   expect(setNow(clearKeys(two))).toEqual(setNow(two));
+});
+test("1つを、重なりの順のまま、別のものに替える", () => {
+  expect(effectsOn(replace(first, "KeyB", "b", "x"), "KeyB")).toEqual(["x", "c"]);
+  expect(replace(first, "KeyB", "a", "x"), "無いものは、そのまま").toEqual(first);
+});
+test("消したエフェクトは、全部のセットから外れる", () => {
+  const two = assign(addSet(first), "KeyZ", ["b"]);
+  expect(forget(two, "b").sets.map((s) => s.keys)).toEqual([{ KeyA: ["a"], KeyB: ["c"] }, {}]);
 });

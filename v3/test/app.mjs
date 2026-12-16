@@ -47,6 +47,23 @@ try {
   await panel.getByRole("button", { name: "外す", exact: true }).click();
   await wait(300);
   check("外すと、ファイルからも消える", !saved().sets[0].keys.Space);
+
+  // 見本を変えると、コピーがファイルに残り、キーが替わり、透明な画面に出る
+  const mine = () => (fs.existsSync(path.join(dir, "effects")) ? fs.readdirSync(path.join(dir, "effects")) : []);
+  await panel.locator("[data-key=KeyF]").click();
+  await panel.getByRole("button", { name: "中身を変える" }).click();
+  await wait(500);
+  check("開いただけでは、何も残らない", mine().length === 0, mine());
+  await panel.getByRole("slider", { name: "大きさ", exact: true }).fill("300");
+  await panel.getByLabel("文字", { exact: true }).fill("できた");
+  await wait(900);
+  const [id] = mine(), file = () => JSON.parse(fs.readFileSync(path.join(dir, "effects", id, "effect.json"), "utf8"));
+  check("変えると、コピーがファイルに残る", mine().length === 1 && file().name === "わたしのドン！" && file().values.size === 300 && file().values.word === "できた", id && file());
+  check("開いたキーが、コピーに替わる", saved().sets[0].keys.KeyF?.[0] === id, saved());
+  await panel.screenshot({ path: path.join(root, "test/out/app-make.png") });
+  await panel.getByRole("button", { name: "画面に出してみる" }).click();
+  await wait(600);
+  await panel.getByRole("button", { name: "◀ コントロールパネル" }).click();
   await panel.getByRole("button", { name: "設定" }).click();
   await panel.waitForFunction(() => document.querySelectorAll("dialog option").length >= 6);
   console.log("　画面：" + (await panel.locator("dialog label").first().locator("option").allInnerTexts()).join(" / "));
@@ -104,6 +121,7 @@ const code = await Promise.race([ended, wait(40000).then(() => "終わらない"
 check("見本を全部出して、自分で終わる", code === 0, code);
 const perf = fs.readdirSync(path.join(dir, "perf")).flatMap((f) => fs.readFileSync(path.join(dir, "perf", f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).v));
 check("エフェクトのエラーが無い", !perf.some((v) => v.problem), perf.filter((v) => v.problem));
+check("作ったものが、透明な画面に出た", perf.some((v) => v.frames && v.id?.startsWith("my-")), perf.map((v) => v.id));
 const runs = perf.filter((v) => v.frames), late = runs.flatMap((v) => v.late).sort((a, b) => a - b);
 // 拡大率によっては、2px 大きくなる
 check("描く面が、画面と同じ大きさ（つぶれていない）", runs.length > 0 && runs.every((v) => [v.width, v.height].every((n, i) => Math.abs(n - screenSize[i]) <= 2)), [runs.map((v) => [v.width, v.height]), screenSize]);

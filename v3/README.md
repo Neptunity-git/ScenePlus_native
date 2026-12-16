@@ -1,7 +1,7 @@
 # ScenePlus+ v3（作っている途中）
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは1段め（骨組み・見本5つ）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面の初めの部分（見本を開いて値を変え、自分のエフェクトとして残す）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -13,7 +13,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 ```
 
 できあがるのは `app/target/release/sceneplus.exe`。次からは、これを直接開いてもよい。終わるときは、パネルの × を押す。
-`sceneplus.exe --perf` で起動すると、速さの記録が `%APPDATA%\com.sceneplus.desktop\perf\` に残る。設定（`settings.json`）と割り当て（`keys.json`）も同じフォルダにある。
+`sceneplus.exe --perf` で起動すると、速さの記録が `%APPDATA%\com.sceneplus.desktop\perf\` に残る。設定（`settings.json`）・割り当て（`keys.json`）・作ったエフェクト（`effects/<番号>/effect.json`）も、`com.sceneplus.desktop` の中にある。
 
 ## 中の分け方
 
@@ -30,7 +30,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 ```
 npm run types            型
-npm test                 割り当て・出番・引数の読み取り
+npm test                 割り当て・出番・引数の読み取り・値の変え方・戻す
 npm run web              画面をまとめて dist/ に置く（下の3つの前に要る）
 npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断
