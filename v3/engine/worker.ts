@@ -84,7 +84,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-/** 一覧に出す小さな絵を、1枚だけ作る。乱数を決めておくので、いつも同じ絵になる */
+/** 一覧に出す小さな絵を、1枚だけ作る。背景は透明。乱数を決めておくので、いつも同じ絵になる */
 async function shoot(effect: Effect, { at, width, height }: { at: number; width: number; height: number }) {
   let seed = 7;
   Math.random = () => {
@@ -97,11 +97,6 @@ async function shoot(effect: Effect, { at, width, height }: { at: number; width:
   p.restart();
   p.count = 1;
   for (let t = 0; t <= at; t += 1 / 60) p.paint({ time: t, keyTime: t, endTime: 0, opacity: 1 }, true, [0.5, 0.5]);
-  ctx.resetTransform();
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = "destination-over";
-  ctx.fillStyle = "#0b1626";
-  ctx.fillRect(0, 0, width, height);
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
 }

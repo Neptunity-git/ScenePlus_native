@@ -2,7 +2,7 @@
 import { useState, type DragEvent } from "react";
 import { effectOf } from "./App";
 import type { Board } from "./backend";
-import { effectsOn } from "./board";
+import { layersOn } from "./board";
 import { MAIN, NUMPAD } from "./keys";
 
 type Props = {
@@ -31,8 +31,9 @@ export function Keyboard(p: Props) {
 
 function Key({ code, board, labels, thumbs, lit, chosen, onPick, onDropEffect, onDropKey }: Props & { code: string }) {
   const [over, setOver] = useState(false);
-  const list = effectsOn(board, code).flatMap((id) => effectOf(id) ?? []), first = list[0];
-  const thumb = first && thumbs.get(first.id);
+  // 手前のものから順。小さな絵は背景が透明なので、同じ順に重ねると、本番と同じ重なりに見える
+  const list = layersOn(board, code).flatMap((id) => effectOf(id) ?? []), [first, second] = list;
+  const pics = list.flatMap((e) => (thumbs.has(e.id) ? `url(${thumbs.get(e.id)})` : []));
   const drop = (e: DragEvent) => {
     e.preventDefault();
     setOver(false);
@@ -42,12 +43,15 @@ function Key({ code, board, labels, thumbs, lit, chosen, onPick, onDropEffect, o
   };
   const look = ["k", code, !first && "empty", code === chosen && "chosen", lit.has(code) && "hit", over && "over"].filter(Boolean).join(" ");
   return (
-    <button className={look} data-key={code} title={list.map((e) => e.name).join(" ＋ ")} style={{ backgroundImage: thumb ? `linear-gradient(#0006, #0006), url(${thumb})` : undefined }}
+    <button className={look} data-key={code} title={list.map((e) => e.name).join(" ＋ ")} style={{ backgroundImage: pics.length ? ["linear-gradient(#0006, #0006)", ...pics].join() : undefined }}
       draggable={!!first} onClick={() => onPick(code)} onDragStart={(e) => e.dataTransfer.setData("text/x-key", code)}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <b>{labels.get(code)}</b>
       {list.length > 1 && <i className="count">{list.length}</i>}
-      <span>{first?.name}</span>
+      <span className="names">
+        <span>{first?.name}</span>
+        {second && <span>＋{list.length > 2 ? `ほか${list.length - 1}つ` : second.name}</span>}
+      </span>
     </button>
   );
 }

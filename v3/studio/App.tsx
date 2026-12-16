@@ -161,9 +161,10 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </main>
       <aside className="side">
         <Monitor ref={monitor} page={backend.boxes} effects={EFFECTS} shown={shown} onReady={makeThumbs} />
-        <Detail board={board} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
+        <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
           onAskKey={(id) => { (document.activeElement as HTMLElement | null)?.blur(); setWait({ for: "key", id }); }}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
+          onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}

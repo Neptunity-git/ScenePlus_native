@@ -1,11 +1,13 @@
 // 右下の欄：選んだキー、または選んだエフェクトについて、できること。
 import { effectOf, type Chosen } from "./App";
 import type { Board } from "./backend";
-import { effectsOn, keysOf } from "./board";
+import { effectsOn, keysOf, layersOn } from "./board";
 import { ORDER } from "./keys";
+import { Layers } from "./Layers";
 
 type Props = {
   board: Board;
+  thumbs: ReadonlyMap<string, string>;
   chosen: Chosen;
   name: (code: string) => string;
   stopped: boolean;
@@ -14,9 +16,11 @@ type Props = {
   onAskKey: (id: string) => void;
   /** 次に選んだエフェクトを、このキーに入れる。swap なら、いまのものと替える */
   onAskEffect: (code: string, swap: boolean) => void;
+  /** 重なりの順番を変える。ids は、手前のものから順 */
+  onOrder: (code: string, ids: string[]) => void;
   onRemove: (code: string, id: string) => void;
 };
-export function Detail({ board, chosen, name, stopped, onTry, onAskKey, onAskEffect, onRemove }: Props) {
+export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove }: Props) {
   if (!chosen) return (
     <div className="detail">
       <h1>キーか、エフェクトを選んでください</h1>
@@ -44,10 +48,8 @@ export function Detail({ board, chosen, name, stopped, onTry, onAskKey, onAskEff
         <button className="yellow big" onClick={() => onAskEffect(code, true)}>エフェクトを選ぶ</button>
       </> : <>
         {tryButton(ids)}
-        {ids.map((id) => (
-          <div key={id} className="on"><b>{effectOf(id)?.name ?? "見つからないエフェクト"}</b><button className="small magenta" onClick={() => onRemove(code, id)}>外す</button></div>
-        ))}
-        {ids.length > 1 && <p className="order">全部が一緒に出ます。下のものほど、手前に見えます。</p>}
+        {ids.length > 1 && <p className="order">全部が一緒に出ます。上のものほど手前です。つかんで動かすと、順番が変わります。</p>}
+        <Layers key={code} ids={layersOn(board, code)} thumbs={thumbs} onOrder={(next) => onOrder(code, next)} onRemove={(id) => onRemove(code, id)} />
         <div className="row">
           <button onClick={() => onAskEffect(code, true)}>ほかのものに替える</button>
           <button onClick={() => onAskEffect(code, false)}>＋ 重ねて出す</button>

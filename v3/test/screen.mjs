@@ -71,33 +71,64 @@ try {
   check("キーからキーへ引っぱると、入れ替わる", (await text("[data-key=Space]")).includes("花火") && (await text("[data-key=KeyA]")).includes("落雷"));
   const onA = () => key("KeyA").getAttribute("title"), undo = page.locator(".toast").getByRole("button", { name: "元に戻す" });
   await page.locator(".card").nth(3).dragTo(key("KeyA"));
-  check("入っているキーに引っぱると、重なる", (await onA()) === "落雷 ＋ ドン！" && (await text("[data-key=KeyA] .count")) === "2", await onA());
+  check("入っているキーに引っぱると、重なる", (await onA()) === "ドン！ ＋ 落雷" && (await text("[data-key=KeyA] .count")) === "2", await onA());
   const boxes = page.frames().find((f) => f.parentFrame());
   const fronts = () => boxes.evaluate(() => [...document.querySelectorAll("canvas")].map((c) => Number(c.style.zIndex)));
   await page.waitForTimeout(150);
   const z = await fronts(); // 並びは見本の順：花火・落雷・割れる・ドン！・ためて放つ
   check("MONITOR では、あとから重ねたものが一番手前に、全部出る", z[3] === Math.max(...z) && z[1] === z[3] - 1, z);
+  check("キーに、両方の名前と絵が出る", (await text("[data-key=KeyA] .names > span")) === "ドン！|＋落雷" && (await key("KeyA").evaluate((k) => k.style.backgroundImage.split("blob:").length)) === 3, await text("[data-key=KeyA] .names > span"));
   await shot("2-stacked");
+  const row = (i) => page.locator(".layers .on").nth(i), names = () => text(".layers .on b");
+  /** 行をつかんで、ほかの行の所まで動かす */
+  async function pull(from, to, half) {
+    const [a, b] = [await row(from).boundingBox(), await row(to).boundingBox()];
+    await page.mouse.move(a.x + 130, a.y + a.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + 130, b.y + b.height / 2, { steps: 8 });
+    await half?.();
+    await page.mouse.up();
+  }
+  await page.setViewportSize({ width: 1180, height: 1000 });
+  check("一覧は、上が手前", (await names()) === "ドン！|落雷", await names());
+  await pull(1, 0, async () => {
+    await page.waitForTimeout(250);
+    const [a, b] = [await row(0).boundingBox(), await row(1).boundingBox()];
+    check("つかんでいる間に、ほかの行がよける", b.y < a.y, [a, b]);
+    await shot("2-moving");
+  });
+  check("つかんで動かすと、順番が変わる", (await names()) === "落雷|ドン！" && (await onA()) === "落雷 ＋ ドン！", [await names(), await onA()]);
+  await page.waitForTimeout(150);
+  const z2 = await fronts();
+  check("並べ替えたとおりに、手前に出る", z2[1] === Math.max(...z2) && z2[3] === z2[1] - 1, z2);
+  await page.locator(".layers .grip").nth(0).press("ArrowDown");
+  check("矢印キーでも、順番が変わる", (await names()) === "ドン！|落雷", await names());
+  await undo.click();
+  check("並べ替えを、元に戻す", (await names()) === "落雷|ドン！", await names());
+  await pull(0, 1);
+  check("上から下へも動かせる", (await names()) === "ドン！|落雷", await names());
+  await page.setViewportSize({ width: 1180, height: 780 });
   await page.locator(".card").nth(3).dragTo(key("KeyA"));
-  check("同じものは、2つ入らない", (await onA()) === "落雷 ＋ ドン！" && (await text(".toast")).includes("もう"), await text(".toast"));
+  check("同じものは、2つ入らない", (await onA()) === "ドン！ ＋ 落雷" && (await text(".toast")).includes("もう"), await text(".toast"));
   await page.getByRole("button", { name: "＋ 重ねて出す" }).click();
   await page.locator(".card").nth(0).click();
-  check("ボタンから重ねる", (await onA()) === "落雷 ＋ ドン！ ＋ 打ち上げ花火", await onA());
+  check("ボタンから重ねる", (await onA()) === "打ち上げ花火 ＋ ドン！ ＋ 落雷", await onA());
   await undo.click();
-  check("重ねたのを、元に戻す", (await onA()) === "落雷 ＋ ドン！", await onA());
+  check("重ねたのを、元に戻す", (await onA()) === "ドン！ ＋ 落雷", await onA());
   await page.locator(".card").nth(2).click();
   await page.getByRole("button", { name: "キーに割り当てる", exact: true }).click();
   await page.keyboard.press("KeyA");
-  check("本物のキーで選んでも、重なる", (await onA()) === "落雷 ＋ ドン！ ＋ 画面が割れる", await onA());
+  check("本物のキーで選んでも、重なる", (await onA()) === "画面が割れる ＋ ドン！ ＋ 落雷", await onA());
   await page.getByRole("button", { name: "ほかのものに替える" }).click();
   await page.locator(".card").nth(4).click();
   check("ほかのものに替える", (await onA()) === "ためて放つ", await onA());
   await undo.click();
-  await page.getByRole("button", { name: "外す", exact: true }).first().click();
-  check("外す", (await onA()) === "ドン！ ＋ 画面が割れる", await onA());
+  await page.getByRole("button", { name: "外す", exact: true }).last().click();
+  check("外す", (await onA()) === "画面が割れる ＋ ドン！", await onA());
   await undo.click();
-  check("元に戻す", (await onA()) === "落雷 ＋ ドン！ ＋ 画面が割れる", await onA());
+  check("元に戻す", (await onA()) === "画面が割れる ＋ ドン！ ＋ 落雷", await onA());
 
+  await key("KeyA").screenshot({ path: path.join(out, "2-key3.png") });
   await page.getByRole("button", { name: "セットを足す" }).click();
   check("足したセットは空", (await page.locator(".k:not(.empty)").count()) === 0);
   await page.getByRole("button", { name: "名前を変える" }).click();
