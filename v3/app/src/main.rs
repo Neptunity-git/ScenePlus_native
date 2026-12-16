@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod board;
+mod effects;
 mod engine;
 mod fit;
 mod focus;
@@ -17,6 +18,7 @@ mod store;
 mod tap;
 
 use board::{Board, Settings};
+use effects::Effect;
 use engine::{Busy, EngineState};
 use panel::PanelAct;
 use serde::{Deserialize, Serialize};
@@ -41,6 +43,8 @@ struct Saved {
     dir: PathBuf,
     board: Mutex<Board>,
     settings: Mutex<Settings>,
+    /// 使う人が作ったもの。番号の順
+    effects: Mutex<Vec<Effect>>,
     perf: Option<Mutex<std::fs::File>>,
 }
 impl Saved {
@@ -76,6 +80,15 @@ struct MouseMoved {
 struct Prepare {
     effects: Vec<String>,
 }
+/// 使う人が作ったエフェクトを、しまった（新しいもの・中身を変えたもの）
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct EffectSaved {
+    effect: Effect,
+}
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct EffectRemoved {
+    id: String,
+}
 /// エンジンを止めた。出ているものを、全部すぐに消す
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
 struct ClearAll {}
@@ -101,13 +114,15 @@ pub fn play(app: &AppHandle, code: &str, down: bool, effects: Vec<String>, at: f
 struct PanelStart {
     board: Board,
     settings: Settings,
+    effects: Vec<Effect>,
     labels: Vec<keys::KeyLabel>,
     state: EngineState,
 }
 #[tauri::command]
 fn start_panel(saved: State<Saved>) -> PanelStart {
     let (board, settings) = (saved.board.lock().unwrap().clone(), saved.settings.lock().unwrap().clone());
-    PanelStart { board, settings, labels: keys::labels(), state: engine::look(|e| e.state()) }
+    let effects = saved.effects.lock().unwrap().clone();
+    PanelStart { board, settings, effects, labels: keys::labels(), state: engine::look(|e| e.state()) }
 }
 /// いまキーがどこへ行くか
 #[tauri::command]
@@ -128,6 +143,26 @@ fn set_board(app: AppHandle, saved: State<Saved>, board: Board) -> Result<Board,
 #[tauri::command]
 fn first_board() -> Board {
     Board::default()
+}
+/// 作ったエフェクトをしまう。同じ番号のものは、入れ替える
+#[tauri::command]
+fn save_effect(app: AppHandle, saved: State<Saved>, effect: Effect) -> Result<(), String> {
+    let effect = Effect { version: store::VERSION, ..effect };
+    effects::save(&saved.dir, &effect)?;
+    let mut all = saved.effects.lock().unwrap();
+    match all.binary_search_by(|e| e.id.cmp(&effect.id)) {
+        Ok(i) => all[i] = effect.clone(),
+        Err(i) => all.insert(i, effect.clone()),
+    }
+    let _ = EffectSaved { effect }.emit(&app);
+    Ok(())
+}
+#[tauri::command]
+fn remove_effect(app: AppHandle, saved: State<Saved>, id: String) -> Result<(), String> {
+    effects::remove(&saved.dir, &id)?;
+    saved.effects.lock().unwrap().retain(|e| e.id != id);
+    let _ = EffectRemoved { id }.emit(&app);
+    Ok(())
 }
 #[tauri::command]
 fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, String> {
@@ -188,13 +223,17 @@ fn try_out(app: AppHandle, effects: Vec<String>, down: bool) {
 
 #[derive(Serialize, Type)]
 struct OverlayStart {
+    /// いまのセットで使うもの
     effects: Vec<String>,
+    /// 使う人が作ったもの
+    mine: Vec<Effect>,
     perf: bool,
 }
 #[tauri::command]
 fn start_overlay(saved: State<Saved>) -> OverlayStart {
     let effects = saved.board.lock().unwrap().effects();
-    OverlayStart { effects, perf: saved.perf.is_some() }
+    let mine = saved.effects.lock().unwrap().clone();
+    OverlayStart { effects, mine, perf: saved.perf.is_some() }
 }
 static MOVING: AtomicBool = AtomicBool::new(false);
 /// 何か出ている間だけ、マウスの場所を知らせる
@@ -238,6 +277,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             engine_state,
             set_board,
             first_board,
+            save_effect,
+            remove_effect,
             set_settings,
             screens,
             set_stopped,
@@ -250,7 +291,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             report_problem,
             perf_note
         ])
-        .events(collect_events![KeyHit, MouseMoved, Prepare, ClearAll, Problem, FullScreenChanged, EngineState])
+        .events(collect_events![KeyHit, MouseMoved, Prepare, EffectSaved, EffectRemoved, ClearAll, Problem, FullScreenChanged, EngineState])
 }
 
 // ───── はじめ ─────
@@ -309,6 +350,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     };
     let board = store::load::<Board>(&dir.join("keys.json")).tidy();
     let settings: Settings = store::load(&dir.join("settings.json"));
+    let effects = effects::load_all(&dir);
     let mut perf = None;
     if is_demo || std::env::args().any(|a| a == "--perf") {
         std::fs::create_dir_all(dir.join("perf"))?;
@@ -317,7 +359,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
-    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), perf });
+    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), perf });
 
     open_overlay(app, args, &web, screen)?;
     let panel = open_panel(app, args, &web, full, !is_demo)?;

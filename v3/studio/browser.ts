@@ -1,4 +1,4 @@
-// 本体が無いとき（ふつうのブラウザで開いたとき）の代わり。割り当ては、ページを閉じると消える。
+// 本体が無いとき（ふつうのブラウザで開いたとき）の代わり。割り当てと作ったものは、ページを閉じると消える。
 import csp from "../engine/csp.txt?raw";
 import { SAMPLES } from "../engine/samples";
 import type { Backend, Board, EngineState, Heard, PanelStart, Settings } from "./backend";
@@ -15,16 +15,18 @@ export async function openBrowser(): Promise<Backend> {
   let heard: Heard | null = null, stopped = false, busy = "no";
   let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
   const state = (): EngineState => {
-    const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : "ready";
+    const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : busy === "making" ? "making" : "ready";
     return { on: why === "ready", why, app: { name: "メモ帳", on: false, fixed: false } };
   };
   const tell = () => heard?.state(state());
-  const start: PanelStart = { board: firstBoard(), settings, labels, state: state() };
+  const start: PanelStart = { board: firstBoard(), settings, effects: [], labels, state: state() };
   return {
     boxes: { srcdoc: `<!DOCTYPE html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${csp}"><body><script>${code}</script>` },
     start: async () => start,
     setBoard: async (b) => b,
     firstBoard: async () => firstBoard(),
+    saveEffect: async () => {},
+    removeEffect: async () => {},
     setSettings: async (s) => (settings = s),
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],
     setStopped: (s) => { stopped = s; tell(); },

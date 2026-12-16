@@ -4,10 +4,9 @@ import type { Effect } from "../engine/effect";
 import { SAMPLES } from "../engine/samples";
 import { Stage } from "../engine/stage";
 
-const known = new Map<string, Effect>(SAMPLES.map((s) => [s.id, s]));
-const pick = (ids: string[]) => ids.flatMap((id) => known.get(id) ?? []);
-
 const start = await commands.startOverlay();
+const known = new Map<string, Effect>([...SAMPLES, ...start.mine].map((e) => [e.id, e]));
+let using = start.effects;
 let active = false;
 const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, {
   onCount(count) {
@@ -19,12 +18,23 @@ const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, {
   onStat: (id, stat) => void (start.perf && commands.perfNote(JSON.stringify({ id, ...stat }))),
 });
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
-const prepare = (ids: string[]) => stage.prepare([...pick(ids), ...SAMPLES.filter((s) => !ids.includes(s.id))]);
-prepare(start.effects);
+const prepare = () => stage.prepare([...using.flatMap((id) => known.get(id) ?? []), ...[...known.values()].filter((e) => !using.includes(e.id))]);
+prepare();
 
 await events.keyHit.listen(({ payload: { code, down, effects, mouse, at } }) => {
   for (const id of effects) down ? stage.press(id, code, mouse, at) : stage.release(id, code);
 });
 await events.mouseMoved.listen(({ payload }) => stage.mouse(payload.mouse));
-await events.prepare.listen(({ payload }) => prepare(payload.effects));
+await events.prepare.listen(({ payload }) => {
+  using = payload.effects;
+  prepare();
+});
+await events.effectSaved.listen(({ payload: { effect } }) => {
+  known.set(effect.id, effect);
+  prepare();
+});
+await events.effectRemoved.listen(({ payload }) => {
+  known.delete(payload.id);
+  prepare();
+});
 await events.clearAll.listen(() => stage.clear());

@@ -3,7 +3,7 @@
 /** 出し方。once：数秒で消える / hold：押している間 / toggle：もう一度叩くまで / self：コードが close() で自分で終わる */
 export type Mode = "once" | "hold" | "toggle" | "self";
 /** 使う人が選んだ出し方。書いていないものは、コードを見て決める */
-export type Show = { mode?: Mode; seconds?: number; out?: number };
+export type Show = { mode?: Mode | null; seconds?: number | null; out?: number | null };
 export type Value = number | string;
 export type Effect = { id: string; name: string; code: string; show?: Show; values?: Record<string, Value>; /** 一覧の絵にする時刻（秒） */ shot?: number };
 
@@ -44,6 +44,10 @@ export function readArgs(code: string): Arg[] | null {
 }
 
 export type How = { mode: Mode; seconds: number; outSeconds: number; usesEnd: boolean; usesClose: boolean };
+/** 違いは、変えられる値だけか。そうなら、動かしたまま変えられる */
+export const onlyValuesDiffer = (a: Effect, b: Effect) =>
+  a.code === b.code && (["mode", "seconds", "out"] as const).every((k) => (a.show?.[k] ?? null) === (b.show?.[k] ?? null));
+
 /** 出し方を決める。選んでいなければ、close を使うなら self、使わないなら once */
 export function howOf(args: Arg[], show: Show = {}): How {
   const uses = (name: Given) => args.some((a) => a.given && a.name === name);

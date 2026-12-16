@@ -45,6 +45,13 @@ function unload(id: string) {
   boxes.delete(id);
   if (b.on) tell({ t: "off", id });
 }
+/** 動かしたまま、変えられる値だけを入れ替える */
+function tune(effect: Effect) {
+  const b = boxes.get(effect.id);
+  if (!b) return;
+  b.effect = effect;
+  b.worker.postMessage({ t: "tune", values: effect.values ?? {} } satisfies ToWorker);
+}
 function shoot(n: number, effect: Effect, size: { at: number; width: number; height: number }) {
   const worker = newWorker();
   const done = (png: ArrayBuffer | null) => {
@@ -62,6 +69,7 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
   if (source !== parent) return;
   if (m.t === "load") return load(m.effect);
   if (m.t === "unload") return unload(m.id);
+  if (m.t === "tune") return tune(m.effect);
   if (m.t === "shot") return shoot(m.n, m.effect, m.size);
   if (m.t === "mouse") return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
   const b = boxes.get(m.id);

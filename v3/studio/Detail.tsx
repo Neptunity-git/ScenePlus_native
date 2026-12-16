@@ -1,7 +1,9 @@
 // 右下の欄：選んだキー、または選んだエフェクトについて、できること。
-import { effectOf, type Chosen } from "./App";
+import { useContext } from "react";
+import type { Chosen } from "./App";
 import type { Board } from "./backend";
 import { effectsOn, keysOf, layersOn } from "./board";
+import { EffectOf, isMine } from "./effects";
 import { ORDER } from "./keys";
 import { Layers } from "./Layers";
 
@@ -19,8 +21,13 @@ type Props = {
   /** 重なりの順番を変える。ids は、手前のものから順 */
   onOrder: (code: string, ids: string[]) => void;
   onRemove: (code: string, id: string) => void;
+  /** 作る画面で開く。キーから開いたら、変えたときに、そのキーも変えたほうに替わる */
+  onMake: (id: string, code: string | null) => void;
+  /** 作ったものを消す */
+  onDelete: (id: string) => void;
 };
-export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove }: Props) {
+export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onDelete }: Props) {
+  const effectOf = useContext(EffectOf);
   if (!chosen) return (
     <div className="detail">
       <h1>キーか、エフェクトを選んでください</h1>
@@ -29,13 +36,16 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
   );
   const tryButton = (ids: string[]) => <button className="big" disabled={stopped} onClick={() => onTry(ids)}>画面に出してみる</button>;
   if ("id" in chosen) {
-    const keys = keysOf(board, chosen.id, ORDER);
+    const keys = keysOf(board, chosen.id, ORDER), effect = effectOf(chosen.id);
+    if (!effect) return null;
     return (
       <div className="detail">
-        <h1>{effectOf(chosen.id)?.name}</h1>
+        <h1>{effect.name}</h1>
         <p>{keys.length ? `出るキー：${keys.map(name).join("・")}` : "まだ、どのキーにも割り当てていません。"}</p>
         <button className="yellow big" onClick={() => onAskKey(chosen.id)}>キーに割り当てる</button>
+        <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
+        {isMine(effect) && <button className="small magenta" onClick={() => onDelete(chosen.id)}>このエフェクトを消す</button>}
       </div>
     );
   }
@@ -47,9 +57,9 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <p>まだ何も割り当てていません。このキーは、ほかのアプリにふつうに届きます。</p>
         <button className="yellow big" onClick={() => onAskEffect(code, true)}>エフェクトを選ぶ</button>
       </> : <>
-        {tryButton(ids)}
         {ids.length > 1 && <p className="order">全部が一緒に出ます。上のものほど手前です。つかんで動かすと、順番が変わります。</p>}
-        <Layers key={code} ids={layersOn(board, code)} thumbs={thumbs} onOrder={(next) => onOrder(code, next)} onRemove={(id) => onRemove(code, id)} />
+        <Layers key={code} ids={layersOn(board, code)} thumbs={thumbs} onOrder={(next) => onOrder(code, next)} onMake={(id) => onMake(id, code)} onRemove={(id) => onRemove(code, id)} />
+        {tryButton(ids)}
         <div className="row">
           <button onClick={() => onAskEffect(code, true)}>ほかのものに替える</button>
           <button onClick={() => onAskEffect(code, false)}>＋ 重ねて出す</button>

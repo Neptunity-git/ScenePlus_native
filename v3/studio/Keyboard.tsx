@@ -1,8 +1,8 @@
 // 上のキーボード。キーごとに、出るものの絵と名前を見せる。引っぱって割り当て・入れ替えができる。
-import { useState, type DragEvent } from "react";
-import { effectOf } from "./App";
+import { useContext, useState, type DragEvent } from "react";
 import type { Board } from "./backend";
 import { layersOn } from "./board";
+import { EffectOf } from "./effects";
 import { MAIN, NUMPAD } from "./keys";
 
 type Props = {
@@ -30,7 +30,7 @@ export function Keyboard(p: Props) {
 }
 
 function Key({ code, board, labels, thumbs, lit, chosen, onPick, onDropEffect, onDropKey }: Props & { code: string }) {
-  const [over, setOver] = useState(false);
+  const [over, setOver] = useState(false), effectOf = useContext(EffectOf);
   // 手前のものから順。小さな絵は背景が透明なので、同じ順に重ねると、本番と同じ重なりに見える
   const list = layersOn(board, code).flatMap((id) => effectOf(id) ?? []), [first, second] = list;
   const pics = list.flatMap((e) => (thumbs.has(e.id) ? `url(${thumbs.get(e.id)})` : []));

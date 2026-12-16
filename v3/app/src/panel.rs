@@ -53,6 +53,7 @@ pub fn show_state(app: &AppHandle, why: Why) {
         Why::Ready => ("キーでエフェクトが出ます", [0x14, 0xfa, 0xc8]),
         Why::Stopped => ("止めています", [0xff, 0x4d, 0x4d]),
         Why::Picking => ("割り当てるキーを待っています", [0xff, 0xff, 0x00]),
+        Why::Making => ("キーで MONITOR が動きます", [0xff, 0xff, 0x00]),
         Why::Typing | Why::Unknown => ("キーは文字になります", [0x9a, 0xa8, 0xb0]),
     };
     let _ = w.set_title(&format!("ScenePlus+ ― {text}"));

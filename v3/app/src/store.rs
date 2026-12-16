@@ -21,10 +21,13 @@ fn read<T: DeserializeOwned>(path: &Path) -> Result<T, String> {
 }
 /// 読めなければ、よけてから、前の1つを試す。それも無ければ、初めの値
 pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
+    read_or_old(path).unwrap_or_default()
+}
+pub fn read_or_old<T: DeserializeOwned>(path: &Path) -> Option<T> {
     let old = beside(path, ".old");
     if path.exists() {
         match read(path) {
-            Ok(v) => return v,
+            Ok(v) => return Some(v),
             Err(e) => {
                 eprintln!("{} を読めません: {e}", path.display());
                 let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -32,7 +35,7 @@ pub fn load<T: DeserializeOwned + Default>(path: &Path) -> T {
             }
         }
     }
-    read(&old).unwrap_or_default()
+    read(&old).ok()
 }
 pub fn save<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let write = || -> std::io::Result<()> {

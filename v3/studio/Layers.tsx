@@ -1,19 +1,20 @@
 // キーに重ねたものの一覧。上のものほど手前。行をつかんで上下に動かすと、ほかの行がよけて、順番が変わる。
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { effectOf } from "./App";
+import { useContext, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { EffectOf } from "./effects";
 
 type Props = {
   /** 手前のものから順 */
   ids: string[];
   thumbs: ReadonlyMap<string, string>;
   onOrder: (ids: string[]) => void;
+  onMake: (id: string) => void;
   onRemove: (id: string) => void;
 };
 /** つかんでいる行。from：元の場所 / y：動かした分 / step：1行分の高さ */
 type Drag = { from: number; startY: number; y: number; step: number };
 
-export function Layers({ ids, thumbs, onOrder, onRemove }: Props) {
-  const [drag, setDrag] = useState<Drag | null>(null);
+export function Layers({ ids, thumbs, onOrder, onMake, onRemove }: Props) {
+  const [drag, setDrag] = useState<Drag | null>(null), effectOf = useContext(EffectOf);
   const many = ids.length > 1;
   const inside = (i: number) => Math.min(Math.max(i, 0), ids.length - 1);
   const to = drag && inside(drag.from + Math.round(drag.y / drag.step));
@@ -24,7 +25,7 @@ export function Layers({ ids, thumbs, onOrder, onRemove }: Props) {
   };
 
   const grab = (e: PointerEvent<HTMLElement>, from: number) => {
-    if (!many || e.button || (e.target as Element).closest(".magenta")) return;
+    if (!many || e.button || (e.target as Element).closest("button:not(.grip)")) return;
     const [a, b] = e.currentTarget.parentElement!.children as unknown as HTMLElement[];
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag({ from, startY: e.clientY, y: 0, step: b!.offsetTop - a!.offsetTop });
@@ -61,14 +62,17 @@ export function Layers({ ids, thumbs, onOrder, onRemove }: Props) {
   return (
     <div className={drag ? "layers moving" : "layers"}>
       {ids.map((id, i) => {
-        const name = effectOf(id)?.name ?? "見つからないエフェクト";
+        const effect = effectOf(id), name = effect?.name ?? "見つからないエフェクト";
         return (
           <div key={id} className={["on", many && "grab", drag?.from === i && "held"].filter(Boolean).join(" ")} style={{ transform: shift(i) }}
             onPointerDown={(e) => grab(e, i)} onPointerMove={pull} onPointerUp={letGo} onPointerCancel={() => setDrag(null)}>
             {many && <button className="grip" aria-label={`${name}の順番を変える（上下の矢印キーでも動きます）`} onKeyDown={(e) => onKey(e, i)}>≡</button>}
             <span className="pic" style={{ backgroundImage: thumbs.has(id) ? `url(${thumbs.get(id)})` : undefined }} />
-            <b>{name}</b>
-            <button className="small magenta" onClick={() => onRemove(id)}>外す</button>
+            <div className="what">
+              <b>{name}</b>
+              {effect && <button className="small yellow" onClick={() => onMake(id)}>中身を変える</button>}
+              <button className="small magenta" onClick={() => onRemove(id)}>外す</button>
+            </div>
           </div>
         );
       })}

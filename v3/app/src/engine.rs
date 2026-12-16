@@ -24,6 +24,8 @@ pub enum Busy {
     Typing,
     /// 割り当てるキーが押されるのを待っている
     Picking,
+    /// 作る画面にいる。キーは、見本の絵（MONITOR）だけを動かす
+    Making,
 }
 #[derive(Serialize, Deserialize, Type, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -34,6 +36,7 @@ pub enum Why {
     Stopped,
     Typing,
     Picking,
+    Making,
     /// 見分けられないので、文字が打てるほうにしている
     Unknown,
 }
@@ -87,6 +90,7 @@ impl Engine {
                 Busy::No => Why::Ready,
                 Busy::Typing => Why::Typing,
                 Busy::Picking => Why::Picking,
+                Busy::Making => Why::Making,
             },
             Front::App { exe, verdict } => match (self.fix_of(exe), verdict) {
                 (Some(true), _) | (None, Verdict::NotTyping) => Why::Ready,

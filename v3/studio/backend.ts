@@ -1,9 +1,11 @@
 // パネルから本体への入り口。Tauri の機能は、ここからだけ呼ぶ（ADR 0016 判断1）。
 // ふつうのブラウザで開いたときは browser.ts が代わりをするので、自動の確認や、あとでブラウザ版（backlog D2）に使える。
-import { commands, events, type Board, type Busy, type EngineState, type PanelAct, type PanelStart, type Problem, type Screen, type Settings } from "../app/bindings";
+import { commands, events, type Board, type Busy, type Effect, type EngineState, type PanelAct, type PanelStart, type Problem, type Screen, type Settings } from "../app/bindings";
 import type { BoxesPage } from "../engine/stage";
 
 export type { AppJudge, Board, Busy, EngineState, KeyLabel, KeySet, PanelAct, PanelStart, Problem, Screen, Settings, ToggleKey } from "../app/bindings";
+/** 使う人が作ったエフェクト。しまう形 */
+export type Mine = Effect;
 export type Heard = {
   state: (s: EngineState) => void;
   key: (code: string, down: boolean) => void;
@@ -16,6 +18,8 @@ export interface Backend {
   /** 保存できなければ、理由の付いた例外を投げる */
   setBoard(board: Board): Promise<Board>;
   firstBoard(): Promise<Board>;
+  saveEffect(effect: Mine): Promise<void>;
+  removeEffect(id: string): Promise<void>;
   setSettings(settings: Settings): Promise<Settings>;
   screens(): Promise<Screen[]>;
   setStopped(stopped: boolean): void;
@@ -36,6 +40,8 @@ const app: Backend = {
   start: () => commands.startPanel(),
   setBoard: async (b) => orThrow(await commands.setBoard(b)),
   firstBoard: () => commands.firstBoard(),
+  saveEffect: async (e) => void orThrow(await commands.saveEffect(e)),
+  removeEffect: async (id) => void orThrow(await commands.removeEffect(id)),
   setSettings: async (s) => orThrow(await commands.setSettings(s)),
   screens: () => commands.screens(),
   setStopped: (s) => void commands.setStopped(s),

@@ -18,6 +18,13 @@ export const layersOn = (b: Board, code: string) => [...effectsOn(b, code)].reve
 export const setLayers = (b: Board, code: string, layers: string[]) => assign(b, code, [...layers].reverse());
 /** 2つのキーの中身を入れ替える */
 export const swap = (b: Board, from: string, to: string) => assign(assign(b, to, effectsOn(b, from)), from, effectsOn(b, to));
+/** そのキーの中の1つを、別のものに替える。重なりの順は変わらない */
+export const replace = (b: Board, code: string, from: string, to: string) => assign(b, code, effectsOn(b, code).map((id) => (id === from ? to : id)));
+/** 消したエフェクトを、全部のセットのキーから外す */
+export const forget = (b: Board, id: string): Board => ({
+  ...b,
+  sets: b.sets.map((s) => ({ ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([k, ids]) => [k, ids.filter((x) => x !== id)] as const).filter(([, ids]) => ids.length)) })),
+});
 export const clearKeys = (b: Board) => change(b, { keys: {} });
 export const rename = (b: Board, name: string) => (name.trim() ? change(b, { name: name.trim().slice(0, 40) }) : b);
 export const goSet = (b: Board, i: number): Board => ({ ...b, now: Math.min(Math.max(i, 0), b.sets.length - 1) });

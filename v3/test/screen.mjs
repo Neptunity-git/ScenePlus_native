@@ -69,7 +69,7 @@ try {
   check("引っぱって割り当てる", (await text("[data-key=Space]")).includes("落雷"));
   await key("Space").dragTo(key("KeyA"));
   check("キーからキーへ引っぱると、入れ替わる", (await text("[data-key=Space]")).includes("花火") && (await text("[data-key=KeyA]")).includes("落雷"));
-  const onA = () => key("KeyA").getAttribute("title"), undo = page.locator(".toast").getByRole("button", { name: "元に戻す" });
+  const onKey = (code) => key(code).getAttribute("title"), onA = () => onKey("KeyA"), undo = page.locator(".toast").getByRole("button", { name: "元に戻す" });
   await page.locator(".card").nth(3).dragTo(key("KeyA"));
   check("入っているキーに引っぱると、重なる", (await onA()) === "ドン！ ＋ 落雷" && (await text("[data-key=KeyA] .count")) === "2", await onA());
   const boxes = page.frames().find((f) => f.parentFrame());
@@ -83,9 +83,9 @@ try {
   /** 行をつかんで、ほかの行の所まで動かす */
   async function pull(from, to, half) {
     const [a, b] = [await row(from).boundingBox(), await row(to).boundingBox()];
-    await page.mouse.move(a.x + 130, a.y + a.height / 2);
+    await page.mouse.move(a.x + 130, a.y + 18);
     await page.mouse.down();
-    await page.mouse.move(b.x + 130, b.y + b.height / 2, { steps: 8 });
+    await page.mouse.move(b.x + 130, b.y + 18, { steps: 8 });
     await half?.();
     await page.mouse.up();
   }
@@ -160,6 +160,84 @@ try {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await page.waitForTimeout(200);
   await shot("6-full");
+
+  // 作る画面：見本を開いて値を変えると、自分のエフェクトとして残る
+  await page.setViewportSize({ width: 1180, height: 780 });
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), slide = (name, v) => page.getByRole("slider", { name, exact: true }).fill(String(v));
+  await key("KeyF").click();
+  await open("中身を変える");
+  await page.waitForTimeout(400);
+  await shot("7-make");
+  check("作る画面で、見本が動く", (await painted()) > 0.02, await painted());
+  check("キーは、MONITOR で動く", await until(() => document.querySelector(".status").textContent.includes("MONITOR で動きます")), await text(".status"));
+  check("変える前は、見本のまま", (await text(".saving")).startsWith("見本です") && (await page.getByRole("button", { name: "戻す", exact: true }).isDisabled()), await text(".saving"));
+  await open("◀ コントロールパネル");
+  check("変えずに戻ると、何も残らない", (await page.locator(".cards.mine").count()) === 0 && (await onKey("KeyF")) === "ドン！", await onKey("KeyF"));
+
+  await open("中身を変える");
+  await page.waitForTimeout(2600);
+  check("叩かなければ、消えている", (await painted()) < 0.003, await painted()); // 上の境目の線が、0.002 ほど写る
+  await page.keyboard.press("KeyQ");
+  await page.waitForTimeout(350);
+  const yellow = await painted();
+  check("作る画面でキーを叩くと、MONITOR に出る", yellow > 0.02, yellow);
+  await page.waitForTimeout(2600);
+  await slide("大きさ", 120);
+  await page.waitForTimeout(420);
+  const small = await painted();
+  check("値を変えると、変わったものが MONITOR に出る", small > 0.005 && small < yellow * 0.8, [small, yellow]);
+  check("コピーができ、元のキーが替わったと知らせる", (await text(".toast")).includes("わたしのドン！") && (await text(".toast")).includes("「F」のキーも"), await text(".toast"));
+  await page.getByLabel("うしろの色", { exact: true }).fill("#00aaff");
+  await page.getByLabel("文字", { exact: true }).fill("やった");
+  await page.waitForTimeout(700);
+  await shot("8-changed");
+  check("自動で保存される", (await text(".saving")).startsWith("保存してあります"), await text(".saving"));
+  const value = (name) => page.getByLabel(name, { exact: true }).inputValue();
+  await page.locator("body").click({ position: { x: 5, y: 300 } });
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Control+z");
+  check("戻す（Ctrl+Z）", (await value("文字")) === "ドン！" && (await value("うしろの色")) === "#00aaff", [await value("文字"), await value("うしろの色")]);
+  await page.keyboard.press("Control+y");
+  check("やり直す（Ctrl+Y）", (await value("文字")) === "やった", await value("文字"));
+  await page.getByRole("button", { name: "大きさを、初めの値に戻す" }).click();
+  check("1つだけ、初めの値に戻す", (await value("大きさ")) === "230" && (await page.getByRole("button", { name: "大きさを、初めの値に戻す" }).count()) === 0, await value("大きさ"));
+  await page.getByLabel("エフェクトの名前").fill("やったー");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("出し方", { exact: true }).selectOption("toggle");
+  await page.waitForTimeout(4500);
+  check("「もう一度叩くまで」にすると、秒の欄が消える", (await page.getByRole("slider", { name: "消えるまでの秒" }).count()) === 0);
+  await page.locator(".monitor .view").click();
+  const still = await page.evaluate(() => document.querySelector("iframe") !== null);
+  check("MONITOR は、作り直さずに使い続ける", still && page.frames().filter((f) => f.parentFrame()).length === 1);
+  await page.getByLabel("出し方", { exact: true }).selectOption("once");
+  await shot("9-mode");
+  await open("◀ コントロールパネル");
+  await page.waitForTimeout(400);
+  check("開いたキーが、変えたほうに替わる", (await onKey("KeyF")) === "やったー" && (await key("KeyF").evaluate((k) => k.style.backgroundImage.includes("blob:"))), await onKey("KeyF"));
+  check("一覧に、自分のエフェクトと見本が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 5, await text(".cards .name"));
+  await shot("10-mine");
+
+  await page.locator(".cards.samples .card").nth(1).click();
+  await open("中身を変えて、自分のものにする");
+  await page.locator(".values input[type=range]").first().focus();
+  const before = await page.locator(".values output").first().innerText();
+  await page.keyboard.press("ArrowRight");
+  check("スライダーは、矢印キーで動く", (await page.locator(".values output").first().innerText()) !== before, before);
+  await open("キーに割り当てる");
+  await page.keyboard.press("KeyQ");
+  check("作ったものを、キーに割り当てる", (await onKey("KeyQ")) === "わたしの落雷" && (await onKey("KeyS")) === "落雷", [await onKey("KeyQ"), await onKey("KeyS")]);
+  await page.locator(".cards.mine .card").nth(0).click();
+  await open("このエフェクトを消す");
+  check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "やったー" && (await onKey("KeyQ")) === "", await text(".cards.mine .name"));
+  await undo.click();
+  check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの落雷|やったー" && (await onKey("KeyQ")) === "わたしの落雷", [await text(".cards.mine .name"), await onKey("KeyQ")]);
+  for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
+    await page.setViewportSize({ width: w, height: h });
+    if (w === 860) { await key("KeyQ").click(); await open("中身を変える"); }
+    await page.waitForTimeout(250);
+    await shot(n);
+    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= innerWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight));
+  }
   check("エラーが無い", errors.length === 0, errors);
 } catch (e) {
   failed++;
