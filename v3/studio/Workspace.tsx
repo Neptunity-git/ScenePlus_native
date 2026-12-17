@@ -1,8 +1,9 @@
 // エディターの枠（ADR 0022）。境目を引っぱると大きさが、見出しを引っぱると置き場所が変わる。計算は dock.ts。
 // 中身は、どこへ動かしても作り直さない（MONITOR の小窓は、置き場所の要素が替わると読み込み直しになるため）。だから、位置だけを渡す。
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { layout, move, PANES, pushBar, readTree, spotAt, standard, STRIP, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
+import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { kindOf, kindPane, layout, move, openKind, PANES, panesIn, pushBar, readTree, spotAt, standard, STRIP, take, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
 import { drag } from "./drag";
+import { GROUPS, type Group } from "./kinds";
 
 /** 上の2本の帯の高さ（style.css の .panel と合わせる） */
 const TOP = 108;
@@ -11,6 +12,11 @@ const load = (): Tree | null => { try { return readTree(JSON.parse(localStorage.
 const save = (t: Tree | null) => { try { if (t) localStorage.setItem(KEPT, JSON.stringify(t)); else localStorage.removeItem(KEPT); } catch { /* しまえなくても、いまの並べ方で使える */ } };
 const box = ({ x, y, w, h }: Rect): CSSProperties => ({ left: x, top: y, width: w, height: h });
 const inside = ({ x, y, w, h }: Rect): Rect => ({ x, y: y + STRIP, w, h: h - STRIP });
+/** 見出しの左右の端。閉じるボタンがあれば、それも含める */
+function tabAt(p: Pane): [number, number] {
+  const tab = document.querySelector(`.strip [data-pane="${p}"]`)!, shut = tab.nextElementSibling;
+  return [tab.getBoundingClientRect().left, (shut?.matches(".shut") ? shut : tab).getBoundingClientRect().right];
+}
 
 export type Dock = {
   /** 見出しが手前に出ているか */
@@ -20,6 +26,12 @@ export type Dock = {
   show: (p: Pane) => void;
   /** 初めの並べ方から変えてあれば、戻す */
   reset?: () => void;
+  /** 道具箱から別の枠に出してある種類（ADR 0026） */
+  kinds: Group[];
+  /** 種類を、別の枠に出す。もうあれば、手前に出す */
+  openKind: (c: Group) => void;
+  /** 種類をつかんで、置く所まで引っぱる */
+  grabKind: (e: ReactPointerEvent, c: Group) => void;
   /** 見出し・境目・落とす所の印 */
   frame: ReactNode;
 };
@@ -42,22 +54,31 @@ export function useDock(): Dock {
   const show = (p: Pane) => setFront((f) => [p, ...f.filter((x) => x !== p)]);
   const onOf = ({ tabs }: Leaf) => front.find((p) => tabs.includes(p)) ?? tabs[0]!;
   const leafOf = (p: Pane) => leaves.find((l) => l.tabs.includes(p))!;
+  /** つかんで引っぱり、放した所に置く */
+  const grab = (e: ReactPointerEvent, p: Pane) => {
+    if (e.button !== 0) return;
+    drag(e, (ev) => setHeld({ pane: p, x: ev.clientX, y: ev.clientY, spot: spotAt(tree, all, p, ev.clientX, ev.clientY, tabAt) }), (ev, moved) => {
+      setHeld(null);
+      const spot = moved && spotAt(tree, all, p, ev.clientX, ev.clientY, tabAt);
+      if (!spot) return;
+      keep(move(tree, p, spot));
+      show(p);
+    });
+  };
+  const open = (p: ReturnType<typeof kindPane>) => { if (!panesIn(tree).includes(p)) keep(openKind(tree, p)); show(p); };
+  // 道具箱は、値を動かすたびに描き直さないように、いつも同じ関数を受け取る
+  const latest = useRef({ open, grab });
+  latest.current = { open, grab };
+  const openIt = useCallback((c: Group) => latest.current.open(kindPane(c)), []), grabIt = useCallback((e: ReactPointerEvent, c: Group) => latest.current.grab(e, kindPane(c)), []);
 
   const frame = <>
     {leaves.map((l) => (
       <div key={l.tabs[0]} className="strip" role="tablist" style={{ ...box(l.rect), height: STRIP }}>
         {l.tabs.map((p) => (
-          <button key={p} role="tab" aria-selected={p === onOf(l)} data-tip={`${PANES[p].title}\nつかんで引っぱると、ほかの場所へ動かせます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)}
-            onPointerDown={(e) => {
-              if (e.button !== 0) return;
-              drag(e, (ev) => setHeld({ pane: p, x: ev.clientX, y: ev.clientY, spot: spotAt(tree, all, p, ev.clientX, ev.clientY) }), (ev, moved) => {
-                setHeld(null);
-                const spot = moved && spotAt(tree, all, p, ev.clientX, ev.clientY);
-                if (!spot) return;
-                keep(move(tree, p, spot));
-                show(p);
-              });
-            }}>{PANES[p].title}</button>
+          <Fragment key={p}>
+            <button role="tab" data-pane={p} aria-selected={p === onOf(l)} data-tip={`${PANES[p].title}\nつかんで引っぱると、左右の順番を変えたり、ほかの場所へ動かしたりできます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)} onPointerDown={(e) => grab(e, p)}>{PANES[p].title}</button>
+            {kindOf(p) && <button className="shut" aria-label={`「${PANES[p].title}」の枠を閉じる`} title="この枠を閉じる（箱は、道具箱に残ります）" onClick={() => keep(take(tree, p))}>×</button>}
+          </Fragment>
         ))}
       </div>
     ))}
@@ -70,8 +91,8 @@ export function useDock(): Dock {
           drag(e, (_, dx, dy) => setOwn(to(dx, dy)), (ev, moved) => keep(moved ? to(ev.clientX - e.clientX, ev.clientY - e.clientY) : own));
         }} />
     ))}
-    {held?.spot && <div className="spot" style={box(held.spot.rect)} />}
+    {held?.spot && <div className={held.spot.rect.w > 4 ? "spot" : "spot between"} style={box(held.spot.rect)} />}
     {held && <div className="heldtab" style={{ left: held.x + 12, top: held.y + 12 }}>{PANES[held.pane].title}</div>}
   </>;
-  return { shown: (p) => onOf(leafOf(p)) === p, style: (p) => box(inside(leafOf(p).rect)), show, reset: own ? () => { keep(null); setFront([]); } : undefined, frame };
+  return { shown: (p) => onOf(leafOf(p)) === p, style: (p) => box(inside(leafOf(p).rect)), show, reset: own ? () => { keep(null); setFront([]); } : undefined, kinds: GROUPS.filter((c) => leafOf(kindPane(c))), openKind: openIt, grabKind: grabIt, frame };
 }

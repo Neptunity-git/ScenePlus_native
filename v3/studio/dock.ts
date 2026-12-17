@@ -1,7 +1,8 @@
 // エディターの枠の、大きさと置き場所の計算（ADR 0022）。描く部品は Workspace.tsx。
+import { CATS, GROUPS, type Group } from "./kinds";
 
-/** 枠の中身。title：見出し / w・h：これより小さくしない（px） */
-export const PANES = {
+/** いつもある枠。title：見出し / w・h：これより小さくしない（px） */
+const BASE = {
   tools: { title: "道具箱", w: 170, h: 120 },
   nodes: { title: "ノード", w: 250, h: 120 },
   wiring: { title: "つなぎ方のコード", w: 250, h: 120 },
@@ -9,8 +10,14 @@ export const PANES = {
   monitor: { title: "MONITOR", w: 170, h: 90 },
   values: { title: "箱の中身", w: 230, h: 110 },
 } as const;
-export type Pane = keyof typeof PANES;
-const ALL = Object.keys(PANES) as Pane[];
+/** 道具箱から別の枠に出した種類（ADR 0026）。あっても無くてもよく、閉じられる */
+export type KindPane = `tools:${Group}`;
+export type Pane = keyof typeof BASE | KindPane;
+export const kindPane = (c: Group): KindPane => `tools:${c}`;
+export const kindOf = (p: Pane): Group | null => GROUPS.find((c) => kindPane(c) === p) ?? null;
+export const PANES = { ...BASE, ...Object.fromEntries(GROUPS.map((c) => [kindPane(c), { title: CATS[c][0], w: 130, h: 90 }])) } as Record<Pane, { title: string; w: number; h: number }>;
+const ALWAYS = Object.keys(BASE) as Pane[];
+export const panesIn = (t: Tree): Pane[] => (isLeaf(t) ? t : t.parts.flatMap(panesIn));
 
 /** 並べ方。枠（中に見出しが1つ以上）か、分けたもの。row：横に並べる / sizes：大きさの比 */
 export type Tree = Pane[] | Split;
@@ -18,8 +25,8 @@ export type Split = { row: boolean; parts: Tree[]; sizes: number[] };
 export type Rect = { x: number; y: number; w: number; h: number };
 /** 落とす所。center は、同じ枠に見出しを並べる */
 export type Side = "left" | "right" | "top" | "bottom" | "center";
-/** near：この枠のそば。null なら、画面全体の端 */
-export type Spot = { side: Side; near: Pane | null; rect: Rect };
+/** near：この枠のそば。null なら、画面全体の端 / before：見出しの並びの、この見出しの前に入れる。無ければ、いちばん右 */
+export type Spot = { side: Side; near: Pane | null; before?: Pane; rect: Rect };
 
 /** 見出しの高さと、枠と枠の間の線の太さ */
 export const STRIP = 31, GAP = 1;
@@ -92,8 +99,16 @@ const EDGE = 22, NEAR = 0.28, OUTER = 0.3;
 const half = (r: Rect, side: Side, part: number): Rect => ({
   left: { ...r, w: r.w * part }, right: { ...r, x: r.x + r.w * (1 - part), w: r.w * part }, top: { ...r, h: r.h * part }, bottom: { ...r, y: r.y + r.h * (1 - part), h: r.h * part }, center: r,
 })[side];
-/** 見出し pane を (x, y) で放したら、どこに付くか。動かないなら null */
-export function spotAt(t: Tree, all: Rect, pane: Pane, x: number, y: number): Spot | null {
+/** 見出し pane を (x, y) で放したら、どこに付くか。動かないなら null。tabAt は、いま出ている見出しの、左右の端 */
+export function spotAt(t: Tree, all: Rect, pane: Pane, x: number, y: number, tabAt: (p: Pane) => [left: number, right: number]): Spot | null {
+  // 見出しの並びの上なら、見出しと見出しの間に入れる。画面の端でも、いちばん左に入れられるように、先に見る
+  const strip = layout(t, all).leaves.find(({ rect: r }) => x >= r.x && x <= r.x + r.w && y >= r.y && y < r.y + STRIP), others = strip?.tabs.filter((p) => p !== pane) ?? [];
+  if (strip && others.length) {
+    const before = others.find((p) => x < (tabAt(p)[0] + tabAt(p)[1]) / 2), old = strip.tabs.indexOf(pane);
+    if (old >= 0 && strip.tabs[old + 1] === before) return null;
+    const line = before ? tabAt(before)[0] : tabAt(others.at(-1)!)[1];
+    return { side: "center", near: others[0]!, before, rect: { x: between(strip.rect.x, line - 2, strip.rect.x + strip.rect.w - 4), y: strip.rect.y, w: 4, h: STRIP } };
+  }
   const outer: Side | null = x < all.x + EDGE ? "left" : x > all.x + all.w - EDGE ? "right" : y < all.y ? "top" : y > all.y + all.h - EDGE ? "bottom" : null;
   if (outer) return isLeaf(t) && t.length === 1 ? null : { side: outer, near: null, rect: half(all, outer, OUTER) };
   const leaf = layout(t, all).leaves.find(({ rect: r }) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h), near = leaf?.tabs.find((p) => p !== pane);
@@ -102,7 +117,8 @@ export function spotAt(t: Tree, all: Rect, pane: Pane, x: number, y: number): Sp
   const [side, d] = far.reduce((a, b) => (b[1] < a[1] ? b : a)), at: Side = fy < 0 || d > NEAR ? "center" : side;
   return at === "center" && leaf.tabs.includes(pane) ? null : { side: at, near, rect: half(r, at, 0.5) };
 }
-const take = (t: Tree, pane: Pane): Tree | null => {
+/** 見出し pane を外す。ほかに何も無ければ null */
+export const take = (t: Tree, pane: Pane): Tree | null => {
   if (isLeaf(t)) return t.includes(pane) ? (t.length > 1 ? t.filter((p) => p !== pane) : null) : t;
   const kept = t.parts.flatMap((p, i) => { const now = take(p, pane); return now ? [[now, t.sizes[i]!] as const] : []; });
   return kept.length ? split(t.row, kept.map(([p]) => p), kept.map(([, s]) => s)) : null;
@@ -111,12 +127,27 @@ const join = (t: Tree, pane: Pane, side: Side, part: number): Tree => {
   const first = side === "left" || side === "top";
   return split(side === "left" || side === "right", first ? [[pane], t] : [t, [pane]], first ? [part, 1 - part] : [1 - part, part]);
 };
-/** 見出し pane を、spot に移す */
-export function move(t: Tree, pane: Pane, { side, near }: Pick<Spot, "side" | "near">): Tree {
+/** 種類を、道具箱の下に出す。前に出したものがあれば、その下。道具箱の列の高さを、ほかのものと分け合う */
+export function openKind(t: Tree, pane: KindPane): Tree {
+  if (panesIn(t).includes(pane)) return t;
+  const isTools = (t: Tree) => isLeaf(t) && t.some((p) => p === "tools" || kindOf(p)), home = (t: Tree) => isLeaf(t) && t.includes("tools");
+  const go = (t: Tree): Tree => {
+    if (isLeaf(t)) return home(t) ? split(false, [t, [pane]], [1, 1]) : t;
+    const from = t.parts.findIndex(home);
+    if (t.row || from < 0) return split(t.row, t.parts.map(go), t.sizes);
+    let to = from + 1;
+    while (to < t.parts.length && isTools(t.parts[to]!)) to++;
+    const n = to - from, sizes = t.sizes.map((s, i) => (i >= from && i < to ? (s * n) / (n + 1) : s)), mine = sum(t.sizes.slice(from, to)) / (n + 1);
+    return split(false, [...t.parts.slice(0, to), [pane], ...t.parts.slice(to)], [...sizes.slice(0, to), mine, ...sizes.slice(to)]);
+  };
+  return go(t);
+}
+/** 見出し pane を、spot に移す。まだ無ければ、そこに出す */
+export function move(t: Tree, pane: Pane, { side, near, before }: Pick<Spot, "side" | "near" | "before">): Tree {
   const rest = take(t, pane);
   if (!rest || near === pane) return t;
   if (!near) return join(rest, pane, side, OUTER);
-  const go = (t: Tree): Tree => (!isLeaf(t) ? split(t.row, t.parts.map(go), t.sizes) : !t.includes(near) ? t : side === "center" ? [...t, pane] : join(t, pane, side, 0.5));
+  const go = (t: Tree): Tree => (!isLeaf(t) ? split(t.row, t.parts.map(go), t.sizes) : !t.includes(near) ? t : side === "center" ? (before && t.includes(before) ? t.flatMap((p) => (p === before ? [pane, p] : [p])) : [...t, pane]) : join(t, pane, side, 0.5));
   return go(rest);
 }
 
@@ -124,9 +155,9 @@ export function move(t: Tree, pane: Pane, { side, near }: Pick<Spot, "side" | "n
 export function readTree(v: unknown): Tree | null {
   const seen: Pane[] = [];
   const ok = (t: unknown): t is Tree => {
-    if (Array.isArray(t)) return t.length > 0 && t.every((p) => ALL.includes(p) && seen.push(p));
+    if (Array.isArray(t)) return t.length > 0 && t.every((p) => Object.hasOwn(PANES, p) && seen.push(p));
     const s = t as Partial<Split> | null;
     return typeof s === "object" && !!s && typeof s.row === "boolean" && Array.isArray(s.parts) && s.parts.length > 1 && Array.isArray(s.sizes) && s.sizes.length === s.parts.length && s.sizes.every((n) => Number.isFinite(n) && n > 0) && s.parts.every(ok);
   };
-  return ok(v) && seen.length === ALL.length && new Set(seen).size === ALL.length ? v : null;
+  return ok(v) && new Set(seen).size === seen.length && ALWAYS.every((p) => seen.includes(p)) ? v : null;
 }

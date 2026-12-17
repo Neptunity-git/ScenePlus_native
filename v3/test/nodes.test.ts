@@ -4,7 +4,7 @@ import { boxOf, costOf, liveWires, lookOf, MAX_COST, nodeOf, portsOf, shapeOf, s
 import { demoOf, firstCodeOf, PARTS, partOf, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { faceShader, screenShader, troublesOf } from "../engine/shader";
-import { addFree, addPart, connect, cut, fits, insertInto, place, removeNode, setCode, setNode, tidy } from "../studio/edit";
+import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/edit";
 import { allSeen, fit, heightOf, inSpot, outSpot, wireCurve, wireUnder } from "../studio/layout";
 
 const part = (name: string) => PARTS.find((p) => p.name === name)!;
@@ -37,6 +37,23 @@ test("口の形。time に掛ける値と、文字には、線をつなげない
   expect(boxOf({ kind: "hlsl", code: "float4 a(float2 uv, float4 p) { return p; }" }).problem).toContain("sampler2D");
   expect(boxOf({ kind: "hlsl", code: "void a(float x) { }" }).problem).toContain("出口");
   expect(boxOf({ kind: "js", code: "function draw(ctx, [a, (b) { }" }).problem, "おかしな書き方でも、止まらない").toBeNull();
+});
+test("線を何もない所で放したとき、つながる箱だけが選べて、足すとつながる", () => {
+  const g = starter(), names = (end: End) => PARTS.filter((p) => joinOf(end, p)).map((p) => p.name), spot = { x: 900, y: 600 };
+  const image: End = { dir: "out", id: 3, name: "out", type: "image" }, thick: End = { dir: "in", id: 3, name: "thick", type: "number" }, color: End = { dir: "in", id: 3, name: "tint", type: "color" };
+  expect(names(image)).toEqual(expect.arrayContaining(["万華鏡", "重ねる"]));
+  for (const no of ["波紋", "キー", "虹の色"]) expect(names(image)).not.toContain(no);
+  expect(names(color)).toEqual(["虹の色", "色をまぜる", "色をたどる", "叩くたび次の色"]);
+  for (const end of [image, thick]) for (const p of PARTS.filter((p) => joinOf(end, p))) {
+    const made = addJoined(g, end, p, spot);
+    if (typeof made === "string") throw new Error(`${p.name}：${made}`);
+    const n = nodeOf(made.next, made.id)!, w = made.next.wires.at(-1)!;
+    expect(liveWires(made.next).length, p.name).toBe(4);
+    expect(end.dir === "out" ? [w.from, w.out, w.to] : [w.to, w.slot, w.from]).toEqual([end.id, end.name, n.id]);
+    const port = end.dir === "out" ? inSpot(n, w.slot) : outSpot(n, w.out);
+    expect([Math.abs(port.x - spot.x) < 1, port.y >= spot.y - 1], p.name).toEqual([true, true]);
+  }
+  expect(addJoined(g, color, part("万華鏡"), spot)).toContain("形が違う");
 });
 test("見本は、JavaScript の箱1つのまま、速い描き方で動く", () => {
   for (const s of SAMPLES) {
