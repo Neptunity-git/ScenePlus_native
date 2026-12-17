@@ -35,7 +35,7 @@ export function SetBar({ board, onGo, onAdd, onRename, onClear, onDrop }: Props)
       </div>
       <button title="セットを足す" aria-label="セットを足す" onClick={onAdd}>＋</button>
       <span className="space" />
-      <button className="small" onClick={() => setName(setNow(board).name)}>名前を変える</button>
+      <button className="small" onClick={() => setName(setNow(board).name)}>セット名を変える</button>
       <button className="small magenta" onClick={onClear} disabled={!Object.keys(setNow(board).keys).length}>キーを全部外す</button>
       <button className="small magenta" onClick={onDrop} disabled={board.sets.length < 2}>セットを消す</button>
     </div>

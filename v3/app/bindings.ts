@@ -189,6 +189,8 @@ export type Node = {
 	to: { [key in string]: number },
 	x: number,
 	y: number,
+	/**  コードの見た目で、箱の上に書いたコメント。前に作ったものには無い */
+	memo?: string | null,
 };
 
 export type OverlayStart = {

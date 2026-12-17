@@ -10,10 +10,10 @@ export const isMine = (e: Effect): e is Mine => !e.id.startsWith("sample:");
 
 /** 作った順に並ぶ番号。フォルダの名前になるので、英小文字と数字だけ（Rust の effects.rs が確かめる） */
 export const newId = () => "my-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-/** ほかと重ならない名前（わたしの落雷 2 など） */
-export function freeName(name: string, taken: string[]): string {
+/** ほかと重ならない名前（わたしの落雷 2 など）。箱の名前は、コードでも書けるように、間を空けない（波紋2） */
+export function freeName(name: string, taken: string[], gap = " "): string {
   let n = 1, now = name;
-  while (taken.includes(now)) now = `${name} ${++n}`;
+  while (taken.includes(now)) now = `${name}${gap}${++n}`;
   return now;
 }
 /** 見本を、自分のエフェクトにする。見本と見分けられる名前を付ける */
@@ -63,6 +63,7 @@ export function useMine(backend: Backend, first: Mine[], onSaved: (e: Mine) => v
   }, [backend]);
   const keep = useCallback((effect: Mine) => {
     setList((l) => (l.some((e) => e.id === effect.id) ? l.map((e) => (e.id === effect.id ? effect : e)) : [...l, effect].sort((a, b) => (a.id < b.id ? -1 : 1))));
+    if (waiting.current && waiting.current.effect.id !== effect.id) void flush(); // ほかのものの書きかけを、捨てない
     clearTimeout(waiting.current?.timer);
     waiting.current = { effect, timer: window.setTimeout(() => void flush(), CALM) };
     setSaving("waiting");

@@ -1,6 +1,7 @@
 // キーに重ねたものの一覧。上のものほど手前。行をつかんで上下に動かすと、ほかの行がよけて、順番が変わる。
 import { useContext, useState, type KeyboardEvent, type PointerEvent } from "react";
-import { EffectOf } from "./effects";
+import { EffectOf, isMine } from "./effects";
+import { Name } from "./Name";
 
 type Props = {
   /** 手前のものから順 */
@@ -9,11 +10,12 @@ type Props = {
   onOrder: (ids: string[]) => void;
   onMake: (id: string) => void;
   onRemove: (id: string) => void;
+  onRename: (id: string, name: string) => void;
 };
 /** つかんでいる行。from：元の場所 / y：動かした分 / step：1行分の高さ */
 type Drag = { from: number; startY: number; y: number; step: number };
 
-export function Layers({ ids, thumbs, onOrder, onMake, onRemove }: Props) {
+export function Layers({ ids, thumbs, onOrder, onMake, onRemove, onRename }: Props) {
   const [drag, setDrag] = useState<Drag | null>(null), effectOf = useContext(EffectOf);
   const many = ids.length > 1;
   const inside = (i: number) => Math.min(Math.max(i, 0), ids.length - 1);
@@ -25,7 +27,7 @@ export function Layers({ ids, thumbs, onOrder, onMake, onRemove }: Props) {
   };
 
   const grab = (e: PointerEvent<HTMLElement>, from: number) => {
-    if (!many || e.button || (e.target as Element).closest("button:not(.grip)")) return;
+    if (!many || e.button || (e.target as Element).closest("button:not(.grip), input")) return;
     const [a, b] = e.currentTarget.parentElement!.children as unknown as HTMLElement[];
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag({ from, startY: e.clientY, y: 0, step: b!.offsetTop - a!.offsetTop });
@@ -69,7 +71,7 @@ export function Layers({ ids, thumbs, onOrder, onMake, onRemove }: Props) {
             {many && <button className="grip" aria-label={`${name}の順番を変える（上下の矢印キーでも動きます）`} onKeyDown={(e) => onKey(e, i)}>≡</button>}
             <span className="pic" style={{ backgroundImage: thumbs.has(id) ? `url(${thumbs.get(id)})` : undefined }} />
             <div className="what">
-              <b>{name}</b>
+              <b><Name name={name} onName={effect && isMine(effect) ? (n) => onRename(id, n) : undefined} /></b>
               {effect && <button className="small yellow" onClick={() => onMake(id)}>中身を変える</button>}
               <button className="small magenta" onClick={() => onRemove(id)}>外す</button>
             </div>
