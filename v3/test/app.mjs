@@ -103,9 +103,6 @@ try {
   await panel.screenshot({ path: path.join(root, "test/out/app-panel.png") });
 
   await panel.getByRole("button", { name: "閉じる", exact: true }).click();
-  const seen = await panel.locator(".fix button").waitFor({ timeout: 3000 }).then(() => true, () => false);
-  check("手前のアプリを見分ける", seen, await panel.locator("header").innerText());
-  console.log("　いまの見分け：" + (await panel.locator(".status, .fix > span").allInnerTexts()).join(" / "));
   const size = () => panel.evaluate(() => [innerWidth * devicePixelRatio, innerHeight * devicePixelRatio, screen.width * devicePixelRatio, screen.height * devicePixelRatio].map(Math.round));
   await panel.getByRole("button", { name: "全画面にする" }).click();
   await panel.getByRole("button", { name: "窓に戻す" }).waitFor();

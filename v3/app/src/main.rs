@@ -246,12 +246,6 @@ fn set_stopped(app: AppHandle, stopped: bool) {
 fn set_busy(app: AppHandle, busy: Busy) {
     engine::update(&app, |e| e.busy = busy);
 }
-/// 前に使っていたアプリの見分けを反対にして、そのアプリに戻る
-#[tauri::command]
-fn fix_last_app(app: AppHandle) {
-    engine::update(&app, |e| e.fix_last());
-    panel::hide(&app);
-}
 #[tauri::command]
 fn panel_act(app: AppHandle, saved: State<Saved>, act: PanelAct) {
     let Some(w) = panel::window(&app) else { return };
@@ -343,7 +337,6 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             screens,
             set_stopped,
             set_busy,
-            fix_last_app,
             panel_act,
             try_out,
             start_overlay,

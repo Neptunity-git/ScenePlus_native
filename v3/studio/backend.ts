@@ -3,7 +3,7 @@
 import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings } from "../app/bindings";
 import type { BoxesPage } from "../engine/stage";
 
-export type { AppJudge, Board, Busy, EngineState, Exported, Folder, Folders, KeyLabel, KeySet, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, ToggleKey } from "../app/bindings";
+export type { Board, Busy, EngineState, Exported, Folder, Folders, KeyLabel, KeySet, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, ToggleKey } from "../app/bindings";
 /** 使う人が作ったエフェクト。しまう形 */
 export type Mine = Effect;
 export type Heard = {
@@ -31,7 +31,6 @@ export interface Backend {
   screens(): Promise<Screen[]>;
   setStopped(stopped: boolean): void;
   setBusy(busy: Busy): void;
-  fixLastApp(): void;
   act(act: PanelAct): void;
   tryOut(effects: string[], down: boolean): void;
   /** 戻り値を呼ぶと、聞くのをやめる */
@@ -58,7 +57,6 @@ const app: Backend = {
   screens: () => commands.screens(),
   setStopped: (s) => void commands.setStopped(s),
   setBusy: (b) => void commands.setBusy(b),
-  fixLastApp: () => void commands.fixLastApp(),
   act: (a) => void commands.panelAct(a),
   tryOut: (effects, down) => void commands.tryOut(effects, down),
   listen(heard) {

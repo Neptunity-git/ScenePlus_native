@@ -32,8 +32,6 @@ export const commands = {
 	/** エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る */
 	setStopped: (stopped: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_stopped", { stopped }, options),
 	setBusy: (busy: Busy, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_busy", { busy }, options),
-	/** 前に使っていたアプリの見分けを反対にして、そのアプリに戻る */
-	fixLastApp: (options?: InvokeOptions) => __TAURI_INVOKE<void>("fix_last_app", undefined, options),
 	panelAct: (act: PanelAct, options?: InvokeOptions) => __TAURI_INVOKE<void>("panel_act", { act }, options),
 	/** パネルから、画面に出してみる */
 	tryOut: (effects: string[], down: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("try_out", { effects, down }, options),
@@ -95,14 +93,6 @@ export const tauriEvents = {
 };
 
 /* Types */
-/**  パネルの前に使っていたアプリの見分け */
-export type AppJudge = {
-	name: string,
-	on: boolean,
-	/**  使う人が直した答えか */
-	fixed: boolean,
-};
-
 export type Board = {
 	version: number,
 	/**  いま使っているセット */
@@ -146,7 +136,6 @@ export type EffectSaved = {
 export type EngineState = {
 	on: boolean,
 	why: Why,
-	app?: AppJudge | null,
 };
 
 /**  置いた場所。画面に見せるだけの名前 */

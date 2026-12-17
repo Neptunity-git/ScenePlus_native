@@ -16,7 +16,7 @@ export async function openBrowser(): Promise<Backend> {
   let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
   const state = (): EngineState => {
     const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : busy === "making" ? "making" : "ready";
-    return { on: why === "ready", why, app: { name: "メモ帳", on: false, fixed: false } };
+    return { on: why === "ready", why };
   };
   const tell = () => heard?.state(state());
   const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], folders: { version: 1, list: [] }, labels, state: state() };
@@ -42,7 +42,6 @@ export async function openBrowser(): Promise<Backend> {
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],
     setStopped: (s) => { stopped = s; tell(); },
     setBusy: (b) => { busy = b; tell(); },
-    fixLastApp: () => {},
     act: (a) => { if (a === "toggleFullScreen") heard?.full((settings = { ...settings, fullScreen: !settings.fullScreen }).fullScreen); },
     tryOut: () => {},
     listen: (h) => { heard = h; return () => { heard = null; }; },

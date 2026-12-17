@@ -1,17 +1,12 @@
 // 手前のアプリで、文字の入力欄にカーソルがあるかを見分ける（backlog R5）。
 // UI Automation（画面の読み上げソフトなどが使う、画面の部品を調べる仕組み）で、フォーカスのある部品を短い間隔で調べる。
-// 見るのは、アプリの名前と部品の種類だけ。部品の中の文字や、押したキーは読まないし、記録しない。
-use crate::engine::{self, Front, LastApp, Verdict};
-use std::collections::HashMap;
+// 見るのは、部品の種類だけ。部品の中の文字や、押したキーは読まないし、記録しない。
+use crate::engine::{self, Front, Verdict};
 use std::time::Duration;
 use tauri::AppHandle;
-use windows::core::{w, Interface, HSTRING, PCWSTR, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND};
-use windows::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+use windows::core::Interface;
+use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
-use windows::Win32::System::Threading::{
-    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-};
 use windows::Win32::UI::Accessibility::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -22,38 +17,6 @@ fn class_of(h: HWND) -> String {
     let n = unsafe { GetClassNameW(h, &mut b) };
     String::from_utf16_lossy(&b[..n as usize])
 }
-/// 窓の持ち主の exe の場所
-fn exe_of(h: HWND) -> Option<String> {
-    unsafe {
-        let mut pid = 0;
-        GetWindowThreadProcessId(h, Some(&mut pid));
-        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let (mut b, mut n) = ([0u16; 1024], 1024);
-        let r = QueryFullProcessImageNameW(p, PROCESS_NAME_WIN32, PWSTR(b.as_mut_ptr()), &mut n);
-        let _ = CloseHandle(p);
-        r.ok().map(|_| String::from_utf16_lossy(&b[..n as usize]))
-    }
-}
-/// 人に見せるアプリの名前（「Google Chrome」など）。分からなければ exe の名前
-fn name_of(exe: &str) -> String {
-    let described = || unsafe {
-        let path = HSTRING::from(exe);
-        let mut data = vec![0u8; GetFileVersionInfoSizeW(&path, None) as usize];
-        GetFileVersionInfoW(&path, None, data.len() as u32, data.as_mut_ptr() as _).ok()?;
-        let find = |what: PCWSTR| {
-            let (mut p, mut n) = (std::ptr::null_mut(), 0);
-            (VerQueryValueW(data.as_ptr() as _, what, &mut p, &mut n).as_bool() && n > 0).then_some((p, n as usize))
-        };
-        let (lang, _) = find(w!("\\VarFileInfo\\Translation"))?;
-        let [lang, page] = *(lang as *const [u16; 2]);
-        let what = HSTRING::from(format!("\\StringFileInfo\\{lang:04x}{page:04x}\\FileDescription"));
-        let (text, n) = find(PCWSTR(what.as_ptr()))?;
-        let text = String::from_utf16_lossy(std::slice::from_raw_parts(text as *const u16, n));
-        Some(text.trim_matches(['\0', ' ']).to_string()).filter(|t| !t.is_empty())
-    };
-    described().unwrap_or_else(|| exe.rsplit('\\').next().unwrap_or(exe).trim_end_matches(".exe").to_string())
-}
-
 struct Watcher {
     uia: IUIAutomation,
     cache: IUIAutomationCacheRequest,
@@ -122,7 +85,7 @@ impl Watcher {
     }
 }
 
-/// 通り過ぎるだけの窓（タスクバー・窓の切り替えなど）。「前に使っていたアプリ」には数えない
+/// 通り過ぎるだけの窓（タスクバー・窓の切り替えなど）。パネルを隠したときに戻る先には、数えない
 fn passing(class: &str) -> bool {
     [
         "Shell_TrayWnd",
@@ -140,8 +103,7 @@ fn passing(class: &str) -> bool {
 pub fn start(app: AppHandle, panel: isize) {
     std::thread::spawn(move || {
         let watcher = Watcher::new().map_err(|e| eprintln!("入力欄を見分けられません: {e}")).ok();
-        let (mut before, mut exe, mut pass) = (0isize, String::new(), true);
-        let mut names: HashMap<String, String> = HashMap::new();
+        let (mut before, mut pass) = (0isize, true);
         loop {
             std::thread::sleep(POLL);
             let front = unsafe { GetForegroundWindow() };
@@ -156,13 +118,8 @@ pub fn start(app: AppHandle, panel: isize) {
             if before != window {
                 before = window;
                 pass = front.is_invalid() || passing(&class_of(front));
-                exe = exe_of(front).unwrap_or_default();
-                if !pass && !names.contains_key(&exe) {
-                    let name = if exe.is_empty() { "このアプリ".into() } else { name_of(&exe) };
-                    names.insert(exe.clone(), name);
-                }
                 // アプリが切り替わったら、見分けが済むまでは、文字が打てるほうにしておく
-                engine::update(&app, |e| e.front = Front::App { exe: exe.clone(), verdict: Verdict::Unknown });
+                engine::update(&app, |e| e.front = Front::App(Verdict::Unknown));
             }
             if engine::look(|e| e.stopped) {
                 continue; // 止めている間は、ほかのアプリを調べない
@@ -172,9 +129,9 @@ pub fn start(app: AppHandle, panel: isize) {
                 continue; // 調べている間に切り替わった
             }
             engine::update(&app, |e| {
-                e.front = Front::App { exe: exe.clone(), verdict };
+                e.front = Front::App(verdict);
                 if !pass {
-                    e.last = Some(LastApp { exe: exe.clone(), name: names[&exe].clone(), window, verdict });
+                    e.last = Some(window);
                 }
             });
         }
