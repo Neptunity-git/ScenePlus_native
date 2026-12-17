@@ -2,7 +2,7 @@
 //   const 波紋 = 箱.波紋({ 色: 虹の色, 輪の数: 4 });
 //   画面(波紋);
 // 正（もと）のデータは、いつも箱とつながり。くり返しや計算は、箱の中のコードに書く。
-import { boxOf, costOf, liveWires, MARK, MAX_COST, nodeOf, screenOf, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Box, type Graph, type Kind, type Node, type PortType, type Value, type Wire } from "../engine/graph";
+import { boxOf, costOf, liveWires, MARK, MAX_COST, nodeOf, screenOf, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Box, type Graph, type Kind, type Node, type Out, type PortType, type Value, type Wire } from "../engine/graph";
 import { PARTS, partOf } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { reaches } from "./edit";
@@ -14,10 +14,10 @@ export type Names = ReadonlyMap<string, number>;
 
 const KEYWORDS = "return for if else while do break continue const let var function new true false null void in of typeof switch case default class extends super this import export try catch finally throw delete yield await enum with".split(" ");
 /** 箱の名前に使えない言葉 */
-const RESERVED = new Set([...KEYWORDS, "箱", "画面", "lerp"]);
+export const RESERVED = new Set([...KEYWORDS, "箱", "画面", "lerp"]);
 /** もとにした箱が分からない箱（前の版で作ったものなど）の種類 */
 const OWN = "自作";
-const isWord = (s: string) => /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(s);
+export const isWord = (s: string) => /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(s);
 /** コードで書ける言葉にする（からの箱（HLSL） → からの箱_HLSL） */
 export function toWord(s: string): string {
   const t = s.replace(/[^\p{ID_Continue}$]+/gu, "_").replace(/^_+|_+$/g, "") || "箱";
@@ -26,15 +26,30 @@ export function toWord(s: string): string {
 
 type Origin = { base: string; name: string; kind: Kind; code: string };
 /** 「箱.◯◯」の ◯◯ から、箱を引く。見本も、箱として使える */
-const KINDS = new Map<string, Origin>([...SAMPLES.map((s) => ({ ...s.nodes[0]!, base: s.id, name: s.name })), ...PARTS.map((p) => ({ ...p, base: p.id }))].map((o) => [toWord(o.name), o]));
-const kindOf = (n: Node) => toWord((partOf(n.base) ?? SAMPLES.find((s) => s.id === n.base))?.name ?? OWN);
+export const KINDS = new Map<string, Origin>([...SAMPLES.map((s) => ({ ...s.nodes[0]!, base: s.id, name: s.name })), ...PARTS.map((p) => ({ ...p, base: p.id }))].map((o) => [toWord(o.name), o]));
+export const kindOf = (n: Node) => toWord((partOf(n.base) ?? SAMPLES.find((s) => s.id === n.base))?.name ?? OWN);
 
 type Named = { name: string; label: string };
 /** コードに書く、口や値の名前。同じ名前が2つあるときは、箱のコードの中の名前を使う */
-const keyOf = (list: Named[], a: Named) => (list.some((x) => x !== a && x.label === a.label) ? a.name : a.label);
+export const keyOf = (list: Named[], a: Named) => (list.some((x) => x !== a && x.label === a.label) ? a.name : a.label);
 export const named = <T extends Named>(list: T[], key: string) => list.find((a) => keyOf(list, a) === key) ?? list.find((a) => a.label === key || a.name === key || toWord(a.label) === key);
 
 // ───── データ → 文字 ─────
+/** 口や値の名前の書き方。言葉として書けなければ、" " で囲む */
+export const keyText = (list: Named[], a: Named) => { const key = keyOf(list, a); return isWord(key) ? key : JSON.stringify(key); };
+/** 箱の出口の書き方。出口が1つなら、箱の名前だけ */
+export function refText(name: string, outputs: Out[], o: Out): string {
+  const key = keyOf(outputs, o);
+  return name + (outputs.length < 2 ? "" : isWord(key) ? `.${key}` : `[${JSON.stringify(key)}]`);
+}
+/** つないでいない絵の入口 */
+export const emptyImage = (key: string) => `// ${key}: ここに、絵を出す箱の名前`;
+/** 「箱.波紋({ … });」の行。短ければ1行にする */
+export function boxLines(kind: string, args: string[], note = ""): string[] {
+  const head = `箱.${kind}(`;
+  if (args.length < 3 && args.join().length < 30 && !args.some((a) => a.startsWith("//"))) return [`${head}${args.length ? `{ ${args.join(", ")} }` : ""});${note}`];
+  return [`${head}{${note}`, ...args.map((a) => (a.startsWith("//") ? `  ${a}` : `  ${a},`)), "});"];
+}
 /** 変えられる値は、初めの値のままでも全部書く。何を変えられるかが、見て分かるように */
 export function toCode(g: Graph): { text: string; names: Names } {
   const wires = liveWires(g), screen = screenOf(g), into = (id: number, slot: string) => wires.find((w) => w.to === id && w.slot === slot);
@@ -50,20 +65,19 @@ export function toCode(g: Graph): { text: string; names: Names } {
     words.set(id, name);
   }
   const ref = (w: Wire) => {
-    const { outputs } = boxOf(nodeOf(g, w.from)!), key = keyOf(outputs, outputs.find((o) => o.name === w.out)!);
-    return words.get(w.from)! + (outputs.length < 2 ? "" : isWord(key) ? `.${key}` : `[${JSON.stringify(key)}]`);
+    const { outputs } = boxOf(nodeOf(g, w.from)!);
+    return refText(words.get(w.from)!, outputs, outputs.find((o) => o.name === w.out)!);
   };
   const memo = (n: Node | undefined) => void (n?.memo && out.push(...n.memo.split("\n").map((l) => `// ${l}`.trimEnd())));
   for (const id of ids) {
     const n = nodeOf(g, id)!, { inputs } = boxOf(n), args = inputs.flatMap((a) => {
-      const w = into(id, a.name), word = keyOf(inputs, a), key = isWord(word) ? word : JSON.stringify(word), v = valueOf(n, a);
-      if (!w) return a.type === "image" ? [`// ${key}: ここに、絵を出す箱の名前`] : [`${key}: ${JSON.stringify(v)}`];
+      const w = into(id, a.name), key = keyText(inputs, a), v = valueOf(n, a);
+      if (!w) return a.type === "image" ? [emptyImage(key)] : [`${key}: ${JSON.stringify(v)}`];
       return [`${key}: ${a.type !== "number" || (v === 0 && toOf(n, a) === 1) ? ref(w) : `lerp(${v}, ${toOf(n, a)}, ${ref(w)})`}`];
     });
     memo(n);
-    const head = `const ${words.get(id)} = 箱.${kindOf(n)}(`, changed = KINDS.has(kindOf(n)) && KINDS.get(kindOf(n))!.code !== n.code ? "  // 中身を改造した箱" : "";
-    if (args.length < 3 && args.join().length < 30 && !args.some((a) => a.startsWith("//"))) out.push(`${head}${args.length ? `{ ${args.join(", ")} }` : ""});${changed}`, "");
-    else out.push(`${head}{${changed}`, ...args.map((a) => (a.startsWith("//") ? `  ${a}` : `  ${a},`)), "});", "");
+    const [first, ...rest] = boxLines(kindOf(n), args, KINDS.has(kindOf(n)) && KINDS.get(kindOf(n))!.code !== n.code ? "  // 中身を改造した箱" : "");
+    out.push(`const ${words.get(id)} = ${first}`, ...rest, "");
   }
   const last = screen && into(screen.id, "picture");
   memo(screen);
@@ -78,7 +92,8 @@ export type Token = { text: string; type: Type; line: number };
 const TYPES: Type[] = ["comment", "string", "number", "word", "space", "mark"];
 export const tokensOf = (line: string, at = 1): Token[] => [...line.matchAll(TOKEN)].map((m) => ({ text: m[0], type: TYPES[m.slice(1).findIndex((x) => x !== undefined)]!, line: at }));
 
-const HALF: Record<string, string> = { "（": "(", "）": ")", "｛": "{", "｝": "}", "，": ",", "、": ",", "：": ":", "；": ";", "＝": "=", "．": ".", "。": ".", "“": '"', "”": '"', "＂": '"', "［": "[", "］": "]", "－": "-" };
+/** 全角で打ってしまった記号の、半角 */
+export const HALF: Record<string, string> = { "（": "(", "）": ")", "｛": "{", "｝": "}", "，": ",", "、": ",", "：": ":", "；": ";", "＝": "=", "．": ".", "。": ".", "“": '"', "”": '"', "＂": '"', "［": "[", "］": "]", "－": "-" };
 type Ref = { ref: string; out: string; from?: number; to?: number };
 type Written = Ref | { value: Value };
 type Item = { name: string; kind: string; line: number; last: number; memo: string; args: { key: string; line: number; value: Written }[] };

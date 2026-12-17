@@ -269,6 +269,7 @@ async function script() {
   await page.keyboard.press("Control+z");
   check("コードで変えたことも、戻せる", (await line()) === 3, await line());
   await tab("コード");
+  await complete(area, now);
   await area.click();
   await area.press("Control+End");
   await page.keyboard.type("// めも");
@@ -285,6 +286,55 @@ async function script() {
   await page.locator(".cards.mine .card").first().click();
   await tab("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
+}
+
+/** 補完。終わったら、打つ前の文字に戻す */
+async function complete(area, now) {
+  const list = page.getByRole("listbox", { name: "書けるもの" }), options = async () => (await list.locator("b").allInnerTexts()).join("|"), picked = () => list.locator("[aria-selected=true] b").innerText();
+  const put = (a, s, at) => a.evaluate((el, [s, at]) => { el.focus(); const i = el.value.indexOf(s) + at; el.setSelectionRange(i, i); }, [s, at]);
+  const old = await now(), code = page.getByLabel("箱のコード");
+  await put(area, "画面(", 0);
+  await page.keyboard.type("rip");
+  check("打つと、書けるものが出る", (await options()).startsWith("波紋") && (await picked()) === "波紋", await options());
+  const gap = await page.evaluate(() => { const l = document.querySelector(".suggest").getBoundingClientRect(), a = document.querySelector(".script .paper").getBoundingClientRect(); return [l.left - a.left, l.top - a.top, l.right <= innerWidth && l.bottom <= innerHeight]; });
+  check("カーソルのそばに出る", Math.abs(gap[0]) < 12 && gap[1] > 100 && gap[2], gap);
+  await shot("34-suggest");
+  await page.keyboard.press("Enter");
+  check("Enter で、箱の行がまるごと入る", (await now()).includes("const 波紋2 = 箱.波紋({\n  色: \"#14fac8\",") && (await list.count()) === 0, await now());
+  await put(area, "画面(", 3);
+  await page.keyboard.press("Control+Space");
+  check("Ctrl+スペースで、つなげる箱が出る", (await options()).startsWith("波紋2|"), await options());
+  const same = await now();
+  await page.keyboard.press("Escape");
+  check("Esc で閉じて、文字は変わらない", (await list.count()) === 0 && (await now()) === same);
+  await put(area, "輪の数: ", 4);
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.type(" ");
+  await page.keyboard.press("ArrowDown");
+  check("矢印で選べる", (await picked()) === "ゆらぎ.なめらか", await options());
+  await shot("35-suggest-value");
+  await list.getByRole("option").filter({ hasText: "lerp" }).click();
+  await page.keyboard.press("Tab");
+  check("候補を押しても入り、続けて次の候補が出る", (await now()).includes("輪の数: lerp(1, 12, ゆらぎ.なめらか),"), await now());
+  await page.waitForTimeout(550);
+  check("補完で書いたものが、そのまま動く", (await page.locator(".below .trouble").count()) === 0 && (await page.locator(".wires .line").count()) === 0, await text(".below"));
+  await put(code, ") {", 3);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("float far = smo");
+  check("箱の中身のコードでも、説明と一緒に出る", (await picked()) === "smoothstep" && (await text(".suggest p")).includes("なめらかに変わる"), [await options(), await text(".suggest p")]);
+  await shot("36-suggest-inside");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("0.0, 1.0, uv.");
+  check("「.」のあとにも出る", (await options()) === "x|y|xy|yx", await options());
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(");");
+  check("カッコは閉じてあり、字下げもそろう", (await code.inputValue()).includes("\n  float far = smoothstep(0.0, 1.0, uv.x);\n"), (await code.inputValue()).slice(0, 400));
+  for (let i = 0; i < 40 && (await code.inputValue()).includes("float far"); i++) await page.keyboard.press("Control+z");
+  check("Ctrl+Z で、打つ前に戻る", !(await code.inputValue()).includes("float far"));
+  await page.waitForTimeout(550); // 箱のコードが読まれて、つなぎ方のコードに写るまで
+  await area.fill(old);
+  await page.waitForTimeout(550);
+  check("ほかの所を選ぶと、候補は消える", (await list.count()) === 0);
 }
 
 try {

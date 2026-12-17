@@ -6,6 +6,7 @@ import type { Mine } from "./backend";
 import { named, readCode, readText, toCode, type Mistake, type Names } from "./code";
 import { CodeArea, isKeyword, type Paint } from "./CodeArea";
 import type { Picked } from "./Nodes";
+import { suggestWiring } from "./suggest";
 
 /** 打った文字。箱とつながりがほかの所で変わるまで、整え直さずに残す。canon：いまの箱とつながりを、文字にしたもの / read：最後に読んだ文字 */
 type Draft = { text: string; read: string; canon: string; names: Names; mistakes: Mistake[] };
@@ -71,11 +72,11 @@ export function Script({ effect, picked, drafts, troubles, onPick, onChange, onS
   };
   return (
     <section className="script" aria-label="コード：箱のつなぎ方を、文字で書く">
-      <CodeArea label="つなぎ方のコード" text={draft.text} bad={bad} mark={picked && "node" in picked ? linesOf(picked.node) : null} paint={paint} onType={type} onCalm={read}
+      <CodeArea label="つなぎ方のコード" text={draft.text} bad={bad} mark={picked && "node" in picked ? linesOf(picked.node) : null} paint={paint} suggest={(text, at, asked) => suggestWiring(text, at, effect, draft.names, asked)} onType={type} onCalm={read}
         onLine={(line) => { const id = idAt(line); if (id !== undefined && !(picked && "node" in picked && picked.node === id)) onPick({ node: id }); }} />
       <div className="below" role="status">
         {draft.mistakes.map((m, i) => <p key={i} className="trouble">{m.line}行目：{m.text}</p>)}
-        <p className="about">{draft.mistakes.length ? "直すまでは、前に読めたときのまま動きます。" : "行を選ぶと、その箱の中身が右に出ます。左の道具箱をクリックすると、箱の行が増えます。"}</p>
+        <p className="about">{draft.mistakes.length ? "直すまでは、前に読めたときのまま動きます。" : "行を選ぶと、その箱の中身が右に出ます。左の道具箱をクリックすると、箱の行が増えます。Ctrl+スペースで、そこに書けるものが出ます。"}</p>
       </div>
     </section>
   );
