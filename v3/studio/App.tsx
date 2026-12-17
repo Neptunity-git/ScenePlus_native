@@ -23,7 +23,8 @@ import { begin, change, redo, undo, type History } from "./history";
 import { Keyboard } from "./Keyboard";
 import { nameOf, ORDER } from "./keys";
 import { Lab, openLine } from "./lab";
-import { Library, MINE_DATA, type View } from "./Library";
+import { MINE_DATA } from "./FolderTabs";
+import { Library, type View } from "./Library";
 import { BoxPanel, Hints, MakeBar, ShowPanel, type Edit } from "./Make";
 import { Monitor, type MonitorHandle } from "./Monitor";
 import { Name } from "./Name";
@@ -86,7 +87,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 道具箱に入れた、自分の箱 */
   const shelf = useShelf(backend, start.boxes, say);
   const folders = F.useFolders(backend, start.folders, say);
-  const [view, setView] = useState<View>({ folder: null, query: "" });
+  const [view, setView] = useState<View>(() => ({ folder: F.lastFolder(start.folders), query: "" }));
+  useEffect(() => F.keepFolder(view.folder), [view.folder]);
   const own = useMemo(() => [...mine.list].reverse(), [mine.list]), draft = making?.h.now;
   const effects = useMemo<Effect[]>(() => [...(draft && !own.some((e) => e.id === draft.id) ? [draft] : []), ...own, ...SAMPLES], [own, draft]);
   const effectOf = useCallback((id: string) => effects.find((e) => e.id === id), [effects]);
@@ -321,6 +323,12 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setView({ folder: null, query: "" });
     say(`フォルダ「${old.name}」を消しました（中のエフェクトは、「全部」に残っています）`, () => folders.change((f) => F.putFolder(f, old, at)));
   };
+  const placeFolder = (id: string, at: number) => {
+    const from = folders.all.list.findIndex((f) => f.id === id);
+    if (from === at) return;
+    folders.change((f) => F.placeFolder(f, id, at));
+    say(`フォルダ「${folders.all.list[from]!.name}」を動かしました`, () => folders.change((f) => F.placeFolder(f, id, from)));
+  };
   const askKeyFor = (id: string) => {
     (document.activeElement as HTMLElement | null)?.blur();
     setWait({ for: "key", id });
@@ -466,7 +474,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </section>
       <main ref={list} className="list" aria-label="エフェクト" onScroll={(e) => { listTop.current = e.currentTarget.scrollTop; }}>
         <Library own={own} folders={folders.all} view={view} onView={setView} card={card} onNew={() => openNew()} onAskAi={() => ask("all")}
-          onAdd={addFolder} onRename={(id, n) => folders.change((f) => F.renameFolder(f, id, n))} onDrop={dropFolder} onMove={moveEffect} />
+          onAdd={addFolder} onRename={(id, n) => folders.change((f) => F.renameFolder(f, id, n))} onDrop={dropFolder} onMove={moveEffect} onPlace={placeFolder} />
       </main>
       </Fragment>}
       {draft && <Fragment>

@@ -120,11 +120,90 @@ async function frames() {
   await open("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
 }
+/** フォルダが多いとき：横に動かす・並べ替える・開いていたものを覚える。「配信用」が1つある所から始めて、そこに戻す */
+async function manyFolders() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), undo = () => page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
+  const order = async () => (await page.locator(".folderstrip .tab span").allInnerTexts()).join("|"), tab = (name) => page.locator(".folderstrip .tab", { has: page.locator("span", { hasText: new RegExp(`^${name}$`) }) });
+  const at = () => page.locator(".folderstrip").evaluate((s) => s.scrollLeft), kept = () => page.evaluate(() => localStorage.getItem("sceneplus.folder"));
+  const seen = (name) => tab(name).evaluate((t) => { const r = t.getBoundingClientRect(), s = t.closest(".folderstrip").getBoundingClientRect(); return r.left >= s.left - 1 && r.right <= s.right + 1; });
+  const fits = () => page.evaluate(() => { const l = document.querySelector(".list"), f = document.querySelector(".folders").getBoundingClientRect(); return l.scrollWidth <= l.clientWidth && [...document.querySelectorAll(".folders > *, .foldertabs > *")].every((x) => { const r = x.getBoundingClientRect(); return r.left >= f.left - 1 && r.right <= f.right + 1; }); });
+  check("フォルダが少ないうちは、‹ › が出ない", (await page.locator(".folders .arrow").count()) === 0);
+  for (let i = 1; i <= 12; i++) {
+    await open("＋ フォルダ");
+    await page.keyboard.type(`棚その${i}`);
+    if (i === 12) check("足したフォルダの名前を打つ欄が、見えている", await page.locator(".folderstrip input").evaluate((t) => { const r = t.getBoundingClientRect(), s = t.closest(".folderstrip").getBoundingClientRect(); return r.left >= s.left && r.right <= s.right + 1; }));
+    await page.keyboard.press("Enter");
+  }
+  await page.waitForTimeout(100);
+  for (const [w, h, name] of [[860, 600, "76-many-small"], [1180, 780, ""], [1440, 900, "77-many"]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.waitForTimeout(150);
+    if (name) await shot(name);
+    check(`フォルダが13個でも、${w}×${h} で、「全部」と「＋ フォルダ」が見えて、はみ出さない`, await fits());
+  }
+  await page.locator(".folderstrip").hover();
+  await page.mouse.wheel(0, -5000);
+  await page.waitForTimeout(150);
+  const top = await page.locator(".list").evaluate((l) => l.scrollTop);
+  check("ホイールで左の端まで動き、› だけが出る", (await at()) === 0 && (await page.locator(".arrow.left").count()) === 0 && (await page.locator(".arrow.right").count()) === 1, await at());
+  await page.mouse.wheel(0, 200);
+  await page.waitForTimeout(150);
+  check("ホイールで右へ動き、両方の ‹ › が出る。一覧は縦に動かない", (await at()) === 200 && (await page.locator(".folders .arrow").count()) === 2 && (await page.locator(".list").evaluate((l) => l.scrollTop)) === top, await at());
+  await page.mouse.wheel(0, -5000);
+  await page.waitForTimeout(100);
+  await page.getByRole("button", { name: "右のフォルダを見る" }).click();
+  await page.waitForTimeout(700);
+  check("› を押すと、右へ動く", (await at()) > 100, await at());
+  await page.locator(".folderstrip").hover();
+  await page.mouse.wheel(0, -5000);
+  await page.waitForTimeout(100);
+
+  const first = await order();
+  const a = await tab("棚その2").boundingBox();
+  await tab("配信用").hover();
+  await page.mouse.down();
+  await page.mouse.move(a.x + a.width * 0.6, a.y + 10, { steps: 4 });
+  await page.mouse.move(a.x + a.width * 0.8, a.y + 10, { steps: 2 });
+  await shot("78-reorder");
+  check("引っぱっている間、入る所に印が出る", (await page.locator(".folderstrip .before span").innerText()) === "棚その3");
+  await page.mouse.up();
+  check("フォルダをつかんで、並べ替える", (await order()).startsWith("棚その1|棚その2|配信用|棚その3|") && (await page.locator(".folderstrip .before, .folderstrip .after").count()) === 0, await order());
+  await undo();
+  check("並べ替えたのを、元に戻す", (await order()) === first, await order());
+  await tab("棚その2").dragTo(tab("配信用"), { targetPosition: { x: 4, y: 10 } });
+  check("左へも動かせる", (await order()).startsWith("棚その2|配信用|棚その1|"), await order());
+  await undo();
+  const b = await page.locator(".arrow.right").boundingBox();
+  await tab("配信用").hover();
+  await page.mouse.down();
+  await page.mouse.move(b.x + 10, b.y + 10, { steps: 4 });
+  for (let i = 0; i < 90; i++) await page.mouse.move(b.x + 10 + (i % 2), b.y + 12);
+  const far = await at();
+  await page.mouse.move(b.x + 20, b.y + 12, { steps: 3 });
+  await page.mouse.up();
+  check("引っぱったまま › に重ねると、見えていない所まで動き、右の端に置ける", far > 200 && (await order()).endsWith("棚その12|配信用"), [far, await order()]);
+  await undo();
+
+  await tab("棚その12").click();
+  check("開いたフォルダは、見切れない", await seen("棚その12"));
+  check("開いたフォルダを覚える", !!(await kept()) && (await page.locator(".folderstrip .tab[aria-pressed=true] span").innerText()) === "棚その12");
+  await open("＋ 箱をつないで、新しく作る");
+  await open("パネル");
+  check("作る画面から戻っても、開いていたフォルダが見えている", (await page.locator(".folderstrip .tab[aria-pressed=true] span").innerText()) === "棚その12" && await seen("棚その12"));
+  await page.locator(".cards.mine .card").first().click();
+  await open("このエフェクトを消す");
+  await until(() => !document.querySelector(".cards.mine"));
+  for (let i = 12; i >= 1; i--) {
+    await tab(`棚その${i}`).click();
+    await open("フォルダを消す");
+  }
+  check("フォルダを消すと、覚えていたものも忘れる", (await kept()) === null && (await order()) === "配信用", [await kept(), await order()]);
+}
 /** 一覧の整理：コピー・フォルダ・さがす。始めと同じ状態に戻して終わる */
 async function folders() {
   const open = (name) => page.getByRole("button", { name, exact: true }).click(), undo = () => page.locator(".toast").getByRole("button", { name: "元に戻す" }).click(), toast = () => text(".toast");
-  const cards = () => text(".cards.mine .name"), tabs = async () => (await page.locator(".folders > button").allInnerTexts()).map((t) => t.replace(/\s+/g, "")).join("|");
-  const tab = (name) => page.locator(".folders > button", { hasText: name }), card = (name) => page.locator(".cards.mine .card", { has: page.getByText(name, { exact: true }) }), find = page.getByLabel("エフェクトをさがす"), title = page.getByLabel("フォルダの名前");
+  const cards = () => text(".cards.mine .name"), tabs = async () => (await page.locator(".foldertabs button:not(.arrow)").allInnerTexts()).map((t) => t.replace(/\s+/g, "")).join("|");
+  const tab = (name) => page.locator(".folders .tab", { hasText: name }), card = (name) => page.locator(".cards.mine .card", { has: page.getByText(name, { exact: true }) }), find = page.getByLabel("エフェクトをさがす"), title = page.getByLabel("フォルダの名前");
   await page.setViewportSize({ width: 1440, height: 900 });
   const first = await cards();
   await card("やったー").click();
@@ -175,7 +254,7 @@ async function folders() {
   await open("このエフェクトを消す");
   await until(() => document.querySelectorAll(".cards.mine .card").length === 1);
 
-  await tab("フォルダ0").or(page.locator(".folders > button", { hasText: /^フォルダ/ })).first().click();
+  await tab("フォルダ0").or(page.locator(".folders .tab", { hasText: /^フォルダ/ })).first().click();
   check("空のフォルダでは、入れ方を教える", (await text(".list .none")).startsWith("まだ空です") && (await page.locator(".cards.mine").count()) === 0, await text(".list .none"));
   await shot("72-empty-folder");
   await open("フォルダ名を変える");
@@ -215,6 +294,7 @@ async function folders() {
   check("フォルダを消しても、中のエフェクトは残る", (await page.locator(".cards.mine .card").count()) === n && (await tabs()) === `全部${n}|＋フォルダ`, await tabs());
   await undo();
   check("消したフォルダを、中身ごと戻す", (await tabs()).includes("配信用1"), await tabs());
+  await manyFolders();
   await tab("配信用").click();
   await open("フォルダを消す");
   await card("やったー 2").click();

@@ -24,6 +24,20 @@ export function putFolder(f: Folders, folder: Folder, at = f.list.length): Folde
   return { ...f, list };
 }
 
+/** 並べ替える。at：動かしたあと、左から何番目か */
+export function placeFolder(f: Folders, id: string, at: number): Folders {
+  const from = f.list.findIndex((x) => x.id === id);
+  if (from < 0 || from === at) return f;
+  const list = [...f.list];
+  list.splice(at, 0, ...list.splice(from, 1));
+  return { ...f, list };
+}
+
+/** 開いていたフォルダは、次に開いたときのために、この PC の画面の側に残す（枠の並べ方と同じ。Workspace.tsx） */
+const OPEN = "sceneplus.folder";
+export const lastFolder = (f: Folders): string | null => { try { const id = localStorage.getItem(OPEN); return f.list.some((x) => x.id === id) ? id : null; } catch { return null; } };
+export const keepFolder = (id: string | null) => { try { if (id) localStorage.setItem(OPEN, id); else localStorage.removeItem(OPEN); } catch { /* 残せなくても、次は「全部」から始まるだけ */ } };
+
 /** さがす言葉に合うか。名前かフォルダの名前で合えば ""、中の箱で合えば箱の名前、合わなければ null */
 export function found(e: Effect, query: string, folder = ""): string | null {
   const q = query.trim().toLowerCase(), has = (s: string) => s.toLowerCase().includes(q);

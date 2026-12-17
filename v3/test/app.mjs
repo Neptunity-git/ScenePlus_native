@@ -60,6 +60,12 @@ try {
   await wait(300);
   const folders = JSON.parse(fs.readFileSync(path.join(dir, "folders.json"), "utf8")).list;
   check("フォルダが、ファイルに残る", folders.length === 1 && folders[0].name === "配信用" && folders[0].effects.join() === "my-a2glow", folders);
+  await panel.locator(".folderstrip .tab").click();
+  await panel.reload();
+  await panel.locator(".folderstrip .tab").waitFor();
+  check("開いていたフォルダから始まる", (await panel.locator(".folderstrip .tab").getAttribute("aria-pressed")) === "true" && (await panel.locator(".cards.mine .name").allInnerTexts()).join() === "光る波紋");
+  await panel.locator(".folders .tab", { hasText: "全部" }).click();
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 7, null, { timeout: 15000 });
   await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();

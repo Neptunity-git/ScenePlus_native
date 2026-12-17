@@ -20,7 +20,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 | フォルダ | 中身 |
 |---|---|
 | `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。見本のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts` |
-| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `folders.ts`（フォルダとさがし方）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
+| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
 | `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`） |
 
