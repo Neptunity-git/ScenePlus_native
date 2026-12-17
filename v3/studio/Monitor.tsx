@@ -1,5 +1,5 @@
 // 選んだエフェクトを、小さく動かして見せる。クリックで叩ける。描くのは、透明な画面と同じ engine。
-import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type CSSProperties, type PointerEvent, type Ref } from "react";
 import { howOf, type Effect } from "../engine/effect";
 import type { At, FromLab } from "../engine/messages";
 import { Stage, type BoxesPage } from "../engine/stage";
@@ -15,6 +15,8 @@ type Props = {
   nudge: string | null;
   onLab: (m: FromLab) => void;
   onReady: () => void;
+  /** エディターでの置き場所。見えなくするときも、描く小窓は動かしておく（箱の小さな絵も、そこで描くため） */
+  place?: CSSProperties;
   ref: Ref<MonitorHandle>;
 };
 /** 自分で叩いて見せるときの、叩く場所 */
@@ -22,7 +24,7 @@ const CENTER: At = [0.5, 0.55];
 /** 値を変え続けている間、叩き直す間隔（ミリ秒） */
 const AGAIN = 500;
 
-export function Monitor({ page, effects, shown, nudge, onLab, onReady, ref }: Props) {
+export function Monitor({ page, effects, shown, nudge, onLab, onReady, place, ref }: Props) {
   const box = useRef<HTMLDivElement>(null), stage = useRef<Stage>(null), playedAt = useRef(0), letGo = useRef(0);
   // 箱ごとの小さな絵も、同じように叩く（作る画面を開いていなければ、何も起きない）
   const press = (key: string, at: At) => { shown.forEach((id) => stage.current!.press(id, key, at)); stage.current!.lab({ t: "press", key, mouse: at }); };
@@ -72,8 +74,8 @@ export function Monitor({ page, effects, shown, nudge, onLab, onReady, ref }: Pr
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
   return (
-    <figure className="monitor">
-      <figcaption>MONITOR</figcaption>
+    <figure className={place ? "monitor pane" : "monitor"} style={place}>
+      {!place && <figcaption>MONITOR</figcaption>}
       <div ref={box} className={shown.length ? "view" : "view empty"}
         onPointerDown={(e) => { if (shown.length) { e.currentTarget.setPointerCapture(e.pointerId); press("mouse", at(e)); } }}
         onPointerMove={(e) => { stage.current!.mouse(at(e)); stage.current!.lab({ t: "mouse", mouse: at(e) }); }}

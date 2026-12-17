@@ -4,7 +4,7 @@ import { boxOf, liveWires, nodeOf, type Graph } from "../engine/graph";
 import { demoOf, PARTS, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { readCode, toCode } from "../studio/code";
-import { askText, GUIDE, onlyCode, readDraft, toDraft } from "../studio/draft";
+import { askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/draft";
 import { setCode, setValue } from "../studio/edit";
 
 const wires = (g: Graph) => liveWires(g).map((w) => `${nodeOf(g, w.from)!.name}.${w.out}>${nodeOf(g, w.to)!.name}.${w.slot}`).sort();
@@ -172,4 +172,18 @@ test("頼む文には、箱の一覧・点滅の注意・お願いが入る", ()
   expect(GUIDE).toContain("点滅させない");
   expect(askText("ハートがほしい")).toMatch(/# お願い\nハートがほしい\n$/);
   expect(askText("ゆっくり", { name: "あ", ...starter() })).toContain("# いまのエフェクト\n```\n// 名前: あ\n// 箱: ゆらぎ");
+});
+test("箱1つだけを頼むとき、答えがどの形でも、その箱のコードだけを取り出す", () => {
+  const g = { name: "あ", ...starter() }, ripple = g.nodes.find((n) => n.name === "波紋")!, code = "float4 f(float2 uv) {\n  return 0.0;\n}";
+  const ask = askBoxText("ゆっくり", g, ripple, [{ line: 3, text: "だめ", raw: "bad" }]);
+  for (const part of ["# いまのエフェクト", "箱「波紋」だけを", "ゆっくり", ripple.code.trim(), "- 3行目：だめ（bad）"]) expect(ask).toContain(part);
+  expect(askBoxText("", g, ripple)).not.toContain("うまく動かないところ");
+  expect(readBox("はい。\n```hlsl\n" + code + "\n```", "波紋")).toEqual({ kind: "hlsl", code });
+  // 頼んだのと違って、エフェクトの全部が返ってきたとき
+  const all = "```\n// 箱: ゆらぎ\n// 箱: 波 紋 2\n" + code + "\n// つなぐ: 波 紋 2 -> 画面\n```";
+  expect(readBox(all.replaceAll("波 紋 2", "波_紋_2"), "波 紋 2")).toEqual({ kind: "hlsl", code });
+  expect(readBox(all, "虹の色")).toBeNull();
+  expect(readBox("できません", "波紋")).toBeNull();
+  expect(lostWires(g, setCode(g, ripple.id, ripple.code.replace("float speed", "float pace")))).toEqual([]);
+  expect(lostWires(g, setCode(g, ripple.id, code))).toEqual(["「虹の色」から「波紋」への線が、外れます"]);
 });

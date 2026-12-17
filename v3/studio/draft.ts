@@ -24,9 +24,16 @@ export function askText(want: string, now?: Drawn): string {
   if (!now) return `${GUIDE}\n\n# お願い\n${wish || "作りたいものは、次に伝えます。"}\n`;
   return `${GUIDE}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nいまのエフェクトを、次のように変えてください。変えない箱も含めて、変えたあとの全部を、同じ書き方で答えてください。\n${wish || "変えたいところは、次に伝えます。"}\n`;
 }
+type Wrong = { line: number; text: string; raw: string };
+const wrongText = (troubles: Wrong[]) => `うまく動かないところ：\n${troubles.map((t) => `- ${t.line ? `${t.line}行目：` : ""}${t.text}${t.raw && t.raw !== t.text ? `（${t.raw}）` : ""}`).join("\n")}\n`;
+/** 箱1つだけを変えてもらう文。前後の箱が分かるように、エフェクトの全部も渡す */
+export function askBoxText(want: string, now: Drawn, n: Node, troubles: Wrong[] = []): string {
+  const name = plainName(n.name), wish = want.trim() || (troubles.length ? "うまく動かないところを直してください。見た目は、なるべく変えないでください。" : "変えたいところは、次に伝えます。");
+  return `${GUIDE}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nこの中の箱「${name}」だけを、次のように変えてください。ほかの箱とつなぎ方は、変えません。\n答えは、変えたあとの箱「${name}」1つ分のコードだけを、コードブロック1つで書いてください（「// 箱:」や「// つなぐ:」の行は要りません）。線がつながっている口（関数の引数）の名前と種類は、変えないでください。\n\n変えたいところ：\n${wish}\n\n箱「${name}」の、いまのコード：\n${fence(n.code)}\n${troubles.length ? "\n" + wrongText(troubles) : ""}`;
+}
 /** 箱のコードが動かないとき、直してもらう文 */
-export const fixText = (n: Node, troubles: { line: number; text: string; raw: string }[]) =>
-  `${GUIDE}\n\n# お願い\n次の箱「${n.name}」が、うまく動きません。直した箱1つ分のコードだけを、コードブロックで答えてください（「// 箱:」や「// つなぐ:」の行は要りません）。見た目は、なるべく変えないでください。\n${fence(n.code)}\n\nうまく動かないところ：\n${troubles.map((t) => `- ${t.line ? `${t.line}行目：` : ""}${t.text}${t.raw && t.raw !== t.text ? `（${t.raw}）` : ""}`).join("\n")}\n`;
+export const fixText = (n: Node, troubles: Wrong[]) =>
+  `${GUIDE}\n\n# お願い\n次の箱「${n.name}」が、うまく動きません。直した箱1つ分のコードだけを、コードブロックで答えてください（「// 箱:」や「// つなぐ:」の行は要りません）。見た目は、なるべく変えないでください。\n${fence(n.code)}\n\n${wrongText(troubles)}`;
 
 const MODES: Record<Mode, string> = { once: "叩くと", hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" };
 /** 書き方の記号とまぎれる字だけを、箱の名前から除く */
@@ -68,6 +75,17 @@ export function onlyCode(text: string): { kind: Kind; code: string } | null {
   if (/\bfunction\s+draw\s*\(/.test(code)) return { kind: "js", code };
   return boxOf({ kind: "hlsl", code }).fn && /\b(uv|out)\b/.test(code) ? { kind: "hlsl", code } : null;
 }
+/** 箱1つを変えてもらった答えから、その箱のコードを取り出す。頼んだのと違って、エフェクトの全部が返ってきても、その箱だけを使う */
+export function readBox(text: string, name: string): { kind: Kind; code: string } | null {
+  if (!text.split("\n").some((l) => l.match(HEAD)?.[1] === "箱")) return onlyCode(text);
+  const boxes = readDraft(text)?.graph.nodes.filter((n) => n.kind !== "screen") ?? [], hit = boxes.length === 1 ? boxes[0] : boxes.find((n) => n.name === plainName(name));
+  return hit?.code ? { kind: hit.kind, code: hit.code } : null;
+}
+/** 箱のコードを替えると、外れる線 */
+export const lostWires = (before: Graph, after: Graph) => {
+  const left = liveWires(after);
+  return liveWires(before).filter((w) => !left.includes(w)).map((w) => `「${nodeOf(before, w.from)!.name}」から「${nodeOf(before, w.to)!.name}」への線が、外れます`);
+};
 function readShow(s: string): Show {
   const mode = (Object.keys(MODES) as Mode[]).find((m) => s.includes(MODES[m])), num = (r: RegExp) => { const m = s.match(r); return m ? Number(m[1]) : null; };
   const inside = (v: number | null, min: number, max: number) => (v === null ? null : Math.min(Math.max(v, min), max));

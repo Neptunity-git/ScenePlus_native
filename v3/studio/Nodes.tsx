@@ -1,9 +1,11 @@
 // ノードの画面：箱を線でつなぐ（ADR 0010 判断1）。変え方は edit.ts、置き場所の計算は layout.ts。
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { howOf } from "../engine/effect";
 import { boxOf, liveWires, mainType, MARK, nodeOf, portsOf, typeOf, type Node, type PortType, type Wire } from "../engine/graph";
 import { firstCodeOf, type Part } from "../engine/parts";
 import type { Trouble } from "../engine/shader";
 import type { Mine } from "./backend";
+import { drag } from "./drag";
 import { addPart, connect, cut, fits, place, removeNode, sameWire, setNode, tidy, wireOf, type End } from "./edit";
 import { Lab } from "./lab";
 import { allSeen, curve, faceHeight, fit, heightOf, inSpot, NODE_W, outSpot, pathOf, portY, wireCurve, wireUnder, type Spot, type View } from "./layout";
@@ -24,24 +26,8 @@ type Props = {
 /** 線を引いている途中。spot は、線の先 */
 type Pull = { end: End; spot: Spot; without: Wire | null };
 
-/** マウスで引っぱる。4px 動くまでは、クリックと見る */
-function drag(e: ReactPointerEvent, onMove: (e: PointerEvent, dx: number, dy: number) => void, onEnd: (e: PointerEvent, moved: boolean) => void) {
-  const x = e.clientX, y = e.clientY;
-  let moved = false;
-  const move = (ev: PointerEvent) => {
-    moved ||= Math.hypot(ev.clientX - x, ev.clientY - y) >= 4;
-    if (moved) onMove(ev, ev.clientX - x, ev.clientY - y);
-  };
-  const end = (ev: PointerEvent) => {
-    removeEventListener("pointermove", move);
-    removeEventListener("pointerup", end);
-    removeEventListener("pointercancel", end);
-    onEnd(ev, moved && ev.type === "pointerup");
-  };
-  addEventListener("pointermove", move);
-  addEventListener("pointerup", end);
-  addEventListener("pointercancel", end);
-}
+/** 「画面」の箱に出す、いまの出し方 */
+const shortHow = (e: Mine) => { const h = howOf(e, e.show); return { once: `${h.seconds}秒で消える`, hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" }[h.mode]; };
 
 export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay }: Props) {
   const board = useRef<HTMLDivElement>(null), lab = useContext(Lab);
@@ -69,6 +55,21 @@ export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay
     if (count.current !== effect.nodes.length && !allSeen(effect, view, ...size())) setView(fit(effect, ...size()));
     count.current = effect.nodes.length;
   }, [effect.nodes.length]);
+  // 枠や窓の大きさを変えて、見えていた箱がはみ出したら、また全部見えるようにする
+  const latest = useRef({ effect, view });
+  latest.current = { effect, view };
+  useEffect(() => {
+    let old = size();
+    const watch = new ResizeObserver(() => {
+      const { effect, view } = latest.current, next = size();
+      if (next[0] === old[0] && next[1] === old[1]) return;
+      if (allSeen(effect, view, ...old) && !allSeen(effect, view, ...next)) setView(fit(effect, ...next));
+      else views.set(effect.id, { ...view, size: [...next, effect.nodes.length].join() });
+      old = next;
+    });
+    watch.observe(board.current!);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     const el = board.current!;
     const onWheel = (e: WheelEvent) => {
@@ -187,7 +188,7 @@ export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay
           })}
         </svg>
         {g.nodes.map((n) => (
-          <NodeBox key={n.id} node={n} picked={!!picked && "node" in picked && picked.node === n.id} held={held?.id === n.id} bad={troubles.some((t) => t.box === n.id)}
+          <NodeBox key={n.id} node={n} how={n.kind === "screen" ? shortHow(effect) : undefined} picked={!!picked && "node" in picked && picked.node === n.id} held={held?.id === n.id} bad={troubles.some((t) => t.box === n.id)}
             wired={wires.filter((w) => w.to === n.id && !(pull?.without && sameWire(pull.without, w))).map((w) => w.slot).join(" ")} fits={pull ? (pull.end.id === n.id ? `${pull.end.dir} ${pull.end.name}` : fits(effect, pull.end, n.id).map((s) => `${pull.end.dir === "out" ? "in" : "out"} ${s}`).join("\n")) : null}
             faces={faces.current} onRemove={() => { onPick(null); onChange(removeNode(effect, n.id), "箱を外す"); }} />
         ))}
@@ -202,8 +203,8 @@ export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay
   );
 }
 
-type BoxProps = { node: Node; picked: boolean; held: boolean; bad: boolean; /** 線が入っている入口 */ wired: string; /** 線を引いている間の、つながる口。引いていなければ null */ fits: string | null; faces: Map<number, HTMLCanvasElement>; onRemove: () => void };
-function NodeBox({ node: n, picked, held, bad, wired, fits, faces, onRemove }: BoxProps) {
+type BoxProps = { node: Node; how?: string; picked: boolean; held: boolean; bad: boolean; /** 線が入っている入口 */ wired: string; /** 線を引いている間の、つながる口。引いていなければ null */ fits: string | null; faces: Map<number, HTMLCanvasElement>; onRemove: () => void };
+function NodeBox({ node: n, how, picked, held, bad, wired, fits, faces, onRemove }: BoxProps) {
   const box = boxOf(n), can = fits?.split("\n"), first = firstCodeOf(n), slots = wired.split(" ");
   const port = (dir: "in" | "out", a: { name: string; label: string; tip: string; type: string }, i: number) => (
     <div key={`${dir} ${a.name}`} className={`port ${dir} ${a.type}${can?.includes(`${dir} ${a.name}`) ? " fits" : ""}`} data-dir={dir} data-name={a.name} data-type={a.type} style={{ top: portY(n, i) }}
@@ -215,6 +216,7 @@ function NodeBox({ node: n, picked, held, bad, wired, fits, faces, onRemove }: B
     <div className={`node ${mainType(n)}${picked ? " picked" : ""}${held ? " held" : ""}${bad ? " bad" : ""}${can && !can[0] ? " nofit" : ""}`} data-id={n.id} style={{ left: n.x, top: n.y, height: heightOf(n) }}>
       <div className="head" data-tip={`${n.name}\n${box.about}`}>
         <b>{n.name}</b>
+        {how && <span className="how">{how}</span>}
         {first && first.code !== n.code && <span className="badge">改造</span>}
         {n.kind !== "screen" && <button aria-label={`${n.name} を外す`} title="外す" onClick={onRemove}>×</button>}
       </div>

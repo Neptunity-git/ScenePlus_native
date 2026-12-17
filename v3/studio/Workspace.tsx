@@ -1,0 +1,77 @@
+// エディターの枠（ADR 0022）。境目を引っぱると大きさが、見出しを引っぱると置き場所が変わる。計算は dock.ts。
+// 中身は、どこへ動かしても作り直さない（MONITOR の小窓は、置き場所の要素が替わると読み込み直しになるため）。だから、位置だけを渡す。
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { layout, move, PANES, pushBar, readTree, spotAt, standard, STRIP, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
+import { drag } from "./drag";
+
+/** 上の2本の帯の高さ（style.css の .panel と合わせる） */
+const TOP = 108;
+const KEPT = "sceneplus.layout";
+const load = (): Tree | null => { try { return readTree(JSON.parse(localStorage.getItem(KEPT) ?? "null")); } catch { return null; } };
+const save = (t: Tree | null) => { try { if (t) localStorage.setItem(KEPT, JSON.stringify(t)); else localStorage.removeItem(KEPT); } catch { /* しまえなくても、いまの並べ方で使える */ } };
+const box = ({ x, y, w, h }: Rect): CSSProperties => ({ left: x, top: y, width: w, height: h });
+const inside = ({ x, y, w, h }: Rect): Rect => ({ x, y: y + STRIP, w, h: h - STRIP });
+
+export type Dock = {
+  /** 見出しが手前に出ているか */
+  shown: (p: Pane) => boolean;
+  style: (p: Pane) => CSSProperties;
+  /** 見出しを手前に出す */
+  show: (p: Pane) => void;
+  /** 初めの並べ方から変えてあれば、戻す */
+  reset?: () => void;
+  /** 見出し・境目・落とす所の印 */
+  frame: ReactNode;
+};
+export function useDock(): Dock {
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
+  /** 変えた並べ方。変えていなければ null（窓の大きさに合わせて、初めの並べ方を作り直す） */
+  const [own, setOwn] = useState(load);
+  /** 手前に出した見出し。新しいものから */
+  const [front, setFront] = useState<Pane[]>([]);
+  const [held, setHeld] = useState<{ pane: Pane; x: number; y: number; spot: Spot | null } | null>(null);
+  useEffect(() => {
+    const look = () => setSize({ w: innerWidth, h: innerHeight });
+    look();
+    addEventListener("resize", look);
+    return () => removeEventListener("resize", look);
+  }, []);
+
+  const all: Rect = { x: 0, y: TOP, w: size.w, h: Math.max(size.h - TOP, 1) }, tree = own ?? standard(all.w, all.h), { leaves, bars } = layout(tree, all);
+  const keep = (t: Tree | null) => { setOwn(t); save(t); };
+  const show = (p: Pane) => setFront((f) => [p, ...f.filter((x) => x !== p)]);
+  const onOf = ({ tabs }: Leaf) => front.find((p) => tabs.includes(p)) ?? tabs[0]!;
+  const leafOf = (p: Pane) => leaves.find((l) => l.tabs.includes(p))!;
+
+  const frame = <>
+    {leaves.map((l) => (
+      <div key={l.tabs[0]} className="strip" role="tablist" style={{ ...box(l.rect), height: STRIP }}>
+        {l.tabs.map((p) => (
+          <button key={p} role="tab" aria-selected={p === onOf(l)} data-tip={`${PANES[p].title}\nつかんで引っぱると、ほかの場所へ動かせます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              drag(e, (ev) => setHeld({ pane: p, x: ev.clientX, y: ev.clientY, spot: spotAt(tree, all, p, ev.clientX, ev.clientY) }), (ev, moved) => {
+                setHeld(null);
+                const spot = moved && spotAt(tree, all, p, ev.clientX, ev.clientY);
+                if (!spot) return;
+                keep(move(tree, p, spot));
+                show(p);
+              });
+            }}>{PANES[p].title}</button>
+        ))}
+      </div>
+    ))}
+    {bars.map((b: Bar) => (
+      <div key={[...b.path, b.at].join()} className={b.row ? "bar upright" : "bar"} role="separator" aria-orientation={b.row ? "vertical" : "horizontal"} aria-label="枠の大きさを変える" style={box(b.rect)}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          const to = (dx: number, dy: number) => pushBar(tree, b, b.row ? dx : dy);
+          drag(e, (_, dx, dy) => setOwn(to(dx, dy)), (ev, moved) => keep(moved ? to(ev.clientX - e.clientX, ev.clientY - e.clientY) : own));
+        }} />
+    ))}
+    {held?.spot && <div className="spot" style={box(held.spot.rect)} />}
+    {held && <div className="heldtab" style={{ left: held.x + 12, top: held.y + 12 }}>{PANES[held.pane].title}</div>}
+  </>;
+  return { shown: (p) => onOf(leafOf(p)) === p, style: (p) => box(inside(leafOf(p).rect)), show, reset: own ? () => { keep(null); setFront([]); } : undefined, frame };
+}

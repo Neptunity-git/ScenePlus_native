@@ -1,16 +1,11 @@
 // 作る画面の、上の帯と右の欄（ADR 0010・ADR 0018 判断1）。真ん中のノードは Nodes.tsx。
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { howOf, type Mode } from "../engine/effect";
-import { boxOf, liveWires, mainType, nodeOf, toOf, valueOf, type Arg, type Box, type Kind, type Node, type Value } from "../engine/graph";
-import { firstCodeOf } from "../engine/parts";
-import type { Trouble } from "../engine/shader";
+import { boxOf, liveWires, nodeOf, toOf, valueOf, type Arg, type Node, type Value } from "../engine/graph";
 import type { Mine } from "./backend";
-import { CodeArea, isKeyword, type Paint } from "./CodeArea";
-import { fixText, onlyCode } from "./draft";
-import { cut, setCode, setNode, setTo, setValue } from "./edit";
+import { cut, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "./effects";
 import { NameInput } from "./Name";
-import { suggestInside } from "./suggest";
 
 type BarProps = {
   name: string;
@@ -25,15 +20,18 @@ type BarProps = {
   onAskAi: () => void;
   onTry: () => void;
   onAskKey: () => void;
+  /** 枠の並べ方を変えてあれば、戻す */
+  onResetLayout?: () => void;
 };
-export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey }: BarProps) {
+export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey, onResetLayout }: BarProps) {
   const state = untouched ? "見本です。どこかを変えると、あなたのコピーとして残ります（見本はそのまま）"
     : { saved: "保存してあります（変えると、自動で保存されます）", waiting: "保存しています…", failed: "まだ保存できていません" }[saving];
   return (
-    <section className="makebar" aria-label="作る画面">
+    <section className="band makebar" aria-label="作る画面">
       <NameInput label="エフェクトの名前" name={name} onName={onName} />
       <span className={saving === "failed" ? "saving bad" : "saving"} role="status">{state}</span>
       <span className="space" />
+      {onResetLayout && <button className="quiet" title="枠の大きさと置き場所を、初めの並べ方に戻す" onClick={onResetLayout}>並べ方を戻す</button>}
       <button title="戻す（Ctrl+Z）" aria-label="戻す" disabled={!onUndo} onClick={onUndo}>↶</button>
       <button title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled={!onRedo} onClick={onRedo}>↷</button>
       <button title="いまのエフェクトを、生成AI に変えてもらう" onClick={onAskAi}>AI に頼む</button>
@@ -48,9 +46,9 @@ const MODES: Record<Mode, string> = { once: "叩くと出て、数秒で消え�
 /** 変え方。いまの中身を受け取って、変えたあとのものを返す。mark は、どこを変えたか（続けて変えたぶんを、1回で戻せるようにまとめる印） */
 export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 
-/** 選んだ箱の、名前・変えられる値・コード */
-export function BoxPanel({ effect, node: n, troubles, onEdit, onPick, onCopy }: { effect: Mine; node: Node; troubles: Trouble[]; onEdit: Edit; onPick: (id: number) => void; onCopy: (text: string, then: string) => void }) {
-  const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), first = firstCodeOf(n), mark = (s: string) => `${n.id} ${s}`;
+/** 選んだ箱の、名前と変えられる値。コードは BoxCode.tsx */
+export function BoxPanel({ effect, node: n, onEdit, onPick }: { effect: Mine; node: Node; onEdit: Edit; onPick: (id: number) => void }) {
+  const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
   const rename = (name: string) => onEdit((e) => setNode(e, n.id, { name: freeName(name, e.nodes.filter((x) => x.id !== n.id).map((x) => x.name), "") }), mark("名前"));
   return (
@@ -76,11 +74,6 @@ export function BoxPanel({ effect, node: n, troubles, onEdit, onPick, onCopy }: 
         if (a.type === "image") return <Row key={a.name} arg={a}><div className="from none">（つながっていません）</div></Row>;
         return <Row key={a.name} arg={a} onReset={now === a.def ? undefined : () => set(a, a.def, `${a.name} を戻す`)}><Input arg={a} value={now} onChange={(v) => set(a, v)} /></Row>;
       })}
-      <h2 className="codehead">コード<span>{n.kind === "js" ? "JavaScript：絵を1枚描く" : mainType(n) === "image" ? "HLSL：点ごとに色を決める" : "HLSL：数や色を決める"}</span></h2>
-      {troubles.map((t, i) => <p key={i} className="trouble">{t.line > 0 && `${t.line}行目：`}{t.text}{t.raw && t.raw !== t.text && <small>{t.raw}</small>}</p>).slice(0, 2)}
-      {troubles.length > 0 && <p className="about">直るまで、小さな絵は前のまま動きます。<button className="small" onClick={() => onCopy(fixText(n, troubles), "コピーしました。いつもの生成AI に貼って送り、返ってきた答えを、このコードの欄に貼ってください")}>AI に直してもらう文をコピー</button></p>}
-      <CodeInput key={n.id} kind={n.kind} code={n.code} box={box} bad={troubles.map((t) => t.line)} onCode={(code) => onEdit((e) => (nodeOf(e, n.id) ? setCode(e, n.id, code) : e), mark("コード"))} />
-      {first && first.code !== n.code && <button className="small" onClick={() => onEdit((e) => setCode(e, n.id, first.code, first.kind), mark("コードを元に戻す"))}>コードを元に戻す</button>}
     </div>
   );
 }
@@ -90,18 +83,22 @@ export const Hints = () => (
     <h1>改造してみよう</h1>
     <ol>
       <li>箱をクリックして、スライダーを動かす</li>
-      <li>左の「万華鏡」を引っぱって、太い線の上に落とす</li>
+      <li>道具箱の「万華鏡」を引っぱって、太い線の上に落とす</li>
       <li>「キー」を足し、● はじけ を、ほかの箱の ● につないで、キーを叩く</li>
     </ol>
+    <p className="about">「画面」の箱を選ぶと、いつ消えるか（出し方）を変えられます。</p>
     <p className="about">分からない言葉は、マウスを乗せると説明が出ます。</p>
+    <p className="about">枠の境目を引っぱると大きさが、「箱のコード」などの見出しを引っぱると置き場所が変わります。</p>
   </div>
 );
 
-/** 出し方（ADR 0012 判断1） */
+/** 出し方（ADR 0012 判断1）。「画面」の箱を選んだときに出す（ADR 0022） */
 export function ShowPanel({ effect, onEdit }: { effect: Mine; onEdit: Edit }) {
   const how = howOf(effect, effect.show), show = (part: Partial<Mine["show"]>, mark: string) => onEdit((e) => ({ ...e, show: { ...e.show, ...part } }), mark);
   return (
     <div className="box">
+      <h1>画面</h1>
+      <p className="about">できあがった絵が、ここから画面に出ます。</p>
       <h2>出し方</h2>
       <select aria-label="出し方" value={how.mode} onChange={(e) => show({ mode: e.target.value as Mode }, "出し方")}>
         {(Object.keys(MODES) as Mode[]).filter((m) => m !== "self" || how.usesClose).map((m) => <option key={m} value={m}>{MODES[m]}</option>)}
@@ -112,23 +109,6 @@ export function ShowPanel({ effect, onEdit }: { effect: Mine; onEdit: Edit }) {
   );
 }
 
-/** 箱のコードの欄。口になる言葉には、口と同じ色が付く */
-function CodeInput({ kind, code, box, bad, onCode }: { kind: Kind; code: string; box: Box; bad: number[]; onCode: (code: string) => void }) {
-  const [text, setText] = useState(code), sent = useRef(code);
-  // 「戻す」などで外から変わったら、合わせる
-  useEffect(() => { if (code !== sent.current) { sent.current = code; setText(code); } }, [code]);
-  const send = () => {
-    if (text === sent.current) return;
-    sent.current = text;
-    onCode(text);
-  };
-  const paint: Paint = (t, before) => {
-    const a = t.type === "word" && before !== "." ? box.args.find((x) => x.name === t.text) : undefined;
-    return a && a.type !== "text" && (a.role === "in" || a.role === "out") ? a.type : a ? "given" : isKeyword(t.text) ? "word" : undefined;
-  };
-  return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} suggest={(text, at, asked) => suggestInside(kind, text, at, asked)} rows={text.split("\n").length + 1} onType={setText} onCalm={send}
-    onPaste={(s) => (s.includes("```") ? onlyCode(s)?.code ?? null : null) /* AI の答えをまるごと貼ったら、コードだけを取り出す */} />;
-}
 function Row({ arg: a, onReset, children }: { arg: { name: string; label: string; tip: string; type?: Arg["type"] }; onReset?: () => void; children: ReactNode }) {
   return (
     <div className="value">

@@ -76,7 +76,7 @@ export function Script({ effect, picked, drafts, troubles, onPick, onChange, onS
         onLine={(line) => { const id = idAt(line); if (id !== undefined && !(picked && "node" in picked && picked.node === id)) onPick({ node: id }); }} />
       <div className="below" role="status">
         {draft.mistakes.map((m, i) => <p key={i} className="trouble">{m.line}行目：{m.text}</p>)}
-        <p className="about">{draft.mistakes.length ? "直すまでは、前に読めたときのまま動きます。" : "行を選ぶと、その箱の中身が右に出ます。左の道具箱をクリックすると、箱の行が増えます。Ctrl+スペースで、そこに書けるものが出ます。"}</p>
+        <p className="about">{draft.mistakes.length ? "直すまでは、前に読めたときのまま動きます。" : "行を選ぶと、その箱の中身とコードが出ます。道具箱をクリックすると、箱の行が増えます。Ctrl+スペースで、そこに書けるものが出ます。"}</p>
       </div>
     </section>
   );
