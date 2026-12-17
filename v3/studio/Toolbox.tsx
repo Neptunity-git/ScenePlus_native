@@ -1,5 +1,5 @@
-// 道具箱：箱の一覧。箱ごとに、何が起きるかが分かる小さな絵を付ける。自分で入れた箱（ADR 0023）は、一番上に並ぶ。
-import { memo, useContext, useEffect, useRef, useState } from "react";
+// 道具箱：箱の一覧。左で選んだ種類だけを並べる（ADR 0025）。箱ごとに、何が起きるかが分かる小さな絵を付ける。
+import { memo, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { boxOf, mainType, MARK, TYPE_NAME } from "../engine/graph";
 import type { Tile as Demo } from "../engine/messages";
 import { demoOf, PARTS, type Cat, type Part } from "../engine/parts";
@@ -14,6 +14,8 @@ const CATS: Record<Group, [name: string, short: string, color: string]> = {
   make: ["絵を出す", "出す", "image"], change: ["絵を変える", "変える", "image"], mix: ["絵をまぜる", "まぜる", "image"],
   number: ["数を出す・変える", "数", "number"], color: ["色を作る", "色", "color"], own: ["自分で書く", "自作", "own"],
 };
+/** 最後に見ていた種類。道具箱が隠れたり、作る画面を閉じたりしても覚えておく */
+let last: Group = "make";
 /** 「わたしの箱」を、しぼらずに並べる数。これより多いものは「全部見る」で出す */
 const FEW = 6;
 /** 引っぱっている箱の番号を入れる名前 */
@@ -40,7 +42,7 @@ type Props = {
   onRemove: (b: MyBox) => void;
 };
 export const Toolbox = memo(function Toolbox({ mine, onAdd, onKeep, onRemove }: Props) {
-  const [query, setQuery] = useState(""), [now, setNow] = useState<Group | null>(null), list = useRef<HTMLDivElement>(null), lab = useContext(Lab);
+  const [query, setQuery] = useState(""), [now, setNow] = useState(last), lab = useContext(Lab);
   /** 自分の箱を、全部見ている。cat：種類でしぼっている */
   const [all, setAll] = useState(false), [cat, setCat] = useState<Cat | null>(null);
   // 使うたびに並びが動くと押しまちがえるので、使った時刻は、道具箱を開いたときのものを使う
@@ -52,35 +54,43 @@ export const Toolbox = memo(function Toolbox({ mine, onAdd, onKeep, onRemove }: 
   const short = !q && !all, kinds = (Object.keys(CATS) as Group[]).filter((c): c is Cat => own.some((o) => o.part.cat === c)), only = !q && all && cat && kinds.includes(cat) ? cat : null;
   // ★ を付けたものは、数が多くても、いつも出す
   const ownShown = short ? ownFound.filter((o, i) => i < FEW || o.box.star) : ownFound.filter((o) => !only || o.part.cat === only);
-  const cats = (Object.keys(CATS) as Group[]).filter((c) => (c === "mine" ? ownFound.length > 0 : found.some((p) => p.cat === c))), at = now && cats.includes(now) ? now : cats[0];
+  const groups = (Object.keys(CATS) as Group[]).filter((c) => c !== "mine" || own.length > 0), at = groups.includes(now) ? now : "make";
+  // さがしている間は、種類をまたいで、見つかったものを全部並べる
+  const shown = q ? groups.filter((c) => (c === "mine" ? ownFound.length > 0 : found.some((p) => p.cat === c))) : [at];
+  const go = (c: Group) => { last = c; setNow(c); setQuery(""); };
+  // 箱を入れたら、入った所を見せる
+  const had = useRef(mine.length);
+  useLayoutEffect(() => {
+    if (mine.length > had.current) go("mine");
+    had.current = mine.length;
+  }, [mine.length]);
 
+  // 絵は、いま並んでいない種類の分も届くので、ここでまとめて受け取る
+  useEffect(() => lab.hear((m) => {
+    if (m.t !== "tile") return;
+    pictures.get(m.key)?.close();
+    pictures.set(m.key, m.face);
+  }), [lab]);
   /** この道具箱で、もう絵を頼んだもの */
   const asked = useRef(new Set<string>()), wanted = [...PARTS, ...ownShown.map((o) => o.part)].filter((p) => !pictures.has(faceKey(p)) && !asked.current.has(faceKey(p)));
   useEffect(() => {
     for (const p of wanted) asked.current.add(faceKey(p));
     if (wanted.length) lab.send({ t: "tiles", list: wanted.map(demo) });
   });
-  /** 今見えている見出しに合わせて、左の目印を光らせる */
-  const mark = () => {
-    const l = list.current!, atEnd = l.scrollTop > 0 && l.scrollTop + l.clientHeight >= l.scrollHeight - 4;
-    const heads = [...l.querySelectorAll<HTMLElement>("h2")], seen = atEnd ? heads.at(-1) : heads.filter((h) => h.offsetTop <= l.scrollTop + 40).at(-1);
-    if (seen) setNow(seen.dataset.cat as Group);
-  };
   return (
     <section className="toolbox" aria-label="道具箱">
       <input type="text" placeholder="箱をさがす" aria-label="箱をさがす" value={query} onChange={(e) => setQuery(e.target.value)} />
       <nav>
-        {cats.map((c) => (
-          <button key={c} className={`${CATS[c][2]}${c === at ? " now" : ""}`} aria-label={CATS[c][0]}
-            onClick={() => { const l = list.current!; l.scrollTo({ top: l.querySelector<HTMLElement>(`[data-cat=${c}]`)!.offsetTop, behavior: "smooth" }); }}>
+        {groups.map((c) => (
+          <button key={c} className={`${CATS[c][2]}${!q && c === at ? " now" : ""}`} aria-label={CATS[c][0]} aria-pressed={!q && c === at} onClick={() => go(c)}>
             <i className={`shape ${CATS[c][2]} on`} />{CATS[c][1]}
           </button>
         ))}
       </nav>
-      <div className="parts" ref={list} onScroll={mark}>
-        {cats.map((c) => (
+      <div className="parts" key={q ? "found" : at}>
+        {shown.map((c) => (
           <div key={c}>
-            <h2 data-cat={c}>{CATS[c][0]}</h2>
+            <h2>{CATS[c][0]}</h2>
             {c === "mine" && !q && all && kinds.length > 1 && <div className="kinds" role="group" aria-label="種類でしぼる">
               {[null, ...kinds].map((k) => <button key={k ?? "all"} className={`small ${k ? CATS[k][2] : ""}`} aria-pressed={k === only} onClick={() => setCat(k)}>{k ? CATS[k][1] : "全部"}</button>)}
             </div>}
@@ -89,7 +99,7 @@ export const Toolbox = memo(function Toolbox({ mine, onAdd, onKeep, onRemove }: 
             {c === "mine" && !q && (all || ownFound.length > ownShown.length) && <button className="small more" onClick={() => setAll(!all)}>{all ? "少しだけ見る" : `全部見る（${ownFound.length}）`}</button>}
           </div>
         ))}
-        {!cats.length && <p className="none">見つかりませんでした</p>}
+        {!shown.length && <p className="none">見つかりませんでした</p>}
       </div>
     </section>
   );
@@ -114,18 +124,15 @@ function OwnTile({ box, part, onAdd, onKeep, onRemove }: { box: MyBox; part: Par
 function Tile({ part: p, onAdd, onUsed }: { part: Part; onAdd: (p: Part) => void; onUsed?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null), lab = useContext(Lab), key = faceKey(p);
   useEffect(() => {
-    const draw = () => {
-      const c = canvas.current?.getContext("2d"), face = pictures.get(key);
+    const draw = (face = pictures.get(key)) => {
+      const c = canvas.current?.getContext("2d");
       if (!c || !face) return;
       c.clearRect(0, 0, ...TILE);
       c.drawImage(face, 0, 0, ...TILE);
     };
     draw();
     return lab.hear((m) => {
-      if (m.t !== "tile" || m.key !== key) return;
-      pictures.get(key)?.close();
-      pictures.set(key, m.face);
-      draw();
+      if (m.t === "tile" && m.key === key) draw(m.face);
     });
   }, [lab, key]);
   return (
