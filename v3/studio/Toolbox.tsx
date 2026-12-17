@@ -9,6 +9,8 @@ import { matches, Tile, usePictures } from "./Tile";
 
 /** 最後に見ていた種類と、自分の箱を全部見ていたか。道具箱が隠れたり、作る画面を閉じたりしても覚えておく */
 const last: { kind: Group; all: boolean } = { kind: "make", all: false };
+/** 次に道具箱を開いたときに、「わたしの箱」を見せる */
+export const seeMine = () => { last.kind = "mine"; };
 /** 「わたしの箱」を、しぼらずに並べる数。これより多いものは「全部見る」で出す */
 const FEW = 6;
 
@@ -18,6 +20,8 @@ type Shelf = {
   onAdd: (p: Part) => void;
   onKeep: (b: MyBox) => void;
   onRemove: (b: MyBox) => void;
+  /** 人に渡すファイルにする */
+  onGive: (b: MyBox) => void;
 };
 type Props = Shelf & {
   /** 「わたしの箱」が、別の枠で見えている */
@@ -72,13 +76,13 @@ export const KindPane = memo(function KindPane({ kind, ...shelf }: Shelf & { kin
   return (
     <section className="parts apart" aria-label={CATS[kind][0]}>
       {kind !== "mine" ? <div className="tiles">{parts.map((p) => <Tile key={p.id} part={p} onAdd={shelf.onAdd} />)}</div>
-        : shelf.mine.length ? <MyTiles {...shelf} query="" /> : <p className="none">まだありません。箱を選んで「＋ 道具箱に入れる」を押すと、ここに並びます。</p>}
+        : shelf.mine.length ? <MyTiles {...shelf} query="" /> : <p className="none">まだありません。箱を選んで「＋ 道具箱に入れる」を押すか、もらった箱のファイルを画面に放り込むと、ここに並びます。</p>}
     </section>
   );
 });
 
 /** 自分の箱の並び。数が多いときは、少しだけ出す */
-function MyTiles({ mine, query: q, onAdd, onKeep, onRemove }: Shelf & { query: string }) {
+function MyTiles({ mine, query: q, ...does }: Shelf & { query: string }) {
   /** cat：種類でしぼっている */
   const [all, setAll] = useState(last.all), [cat, setCat] = useState<Cat | null>(null);
   // 使うたびに並びが動くと押しまちがえるので、使った時刻は、並べ始めたときのものを使う
@@ -93,13 +97,13 @@ function MyTiles({ mine, query: q, onAdd, onKeep, onRemove }: Shelf & { query: s
     {!q && all && kinds.length > 1 && <div className="kinds" role="group" aria-label="種類でしぼる">
       {[null, ...kinds].map((k) => <button key={k ?? "all"} className={`small ${k ? CATS[k][2] : ""}`} aria-pressed={k === only} onClick={() => setCat(k)}>{k ? CATS[k][1] : "全部"}</button>)}
     </div>}
-    <div className="tiles">{shown.map(({ box, part }) => <OwnTile key={box.id} box={box} part={part} onAdd={onAdd} onKeep={onKeep} onRemove={onRemove} />)}</div>
+    <div className="tiles">{shown.map(({ box, part }) => <OwnTile key={box.id} box={box} part={part} {...does} />)}</div>
     {!q && (all || found.length > shown.length) && <button className="small more" onClick={() => { last.all = !all; setAll(!all); }}>{all ? "少しだけ見る" : `全部見る（${found.length}）`}</button>}
   </>;
 }
 
-/** 自分の箱。★・名前・消すボタンが付く */
-function OwnTile({ box, part, onAdd, onKeep, onRemove }: { box: MyBox; part: Part; onAdd: (p: Part) => void; onKeep: (b: MyBox) => void; onRemove: (b: MyBox) => void }) {
+/** 自分の箱。★・名前・渡す・消すボタンが付く */
+function OwnTile({ box, part, onAdd, onKeep, onRemove, onGive }: Omit<Shelf, "mine"> & { box: MyBox; part: Part }) {
   const [naming, setNaming] = useState(false);
   return (
     <div className={box.star ? "owntile star" : "owntile"}>
@@ -107,6 +111,7 @@ function OwnTile({ box, part, onAdd, onKeep, onRemove }: { box: MyBox; part: Par
       <span className="tools">
         <button aria-pressed={box.star} aria-label={`「${box.name}」に ★ を付ける`} data-tip={"★ を付ける\n道具箱の先頭に並び、生成AI にも教えます"} onClick={() => onKeep({ ...box, star: !box.star })}>{box.star ? "★" : "☆"}</button>
         <button aria-label={`「${box.name}」の名前を変える`} title="名前を変える" onClick={() => setNaming(true)}>✎</button>
+        <button aria-label={`「${box.name}」を書き出す`} data-tip={"人に渡す\nこの箱だけを、HTML のファイルに書き出します"} onClick={() => onGive(box)}>↗</button>
         <button aria-label={`「${box.name}」を道具箱から消す`} title="道具箱から消す（作ったエフェクトは変わりません）" onClick={() => onRemove(box)}>×</button>
       </span>
       {naming && <NameInput label="道具箱の箱の名前" name={box.name} onName={(name) => onKeep({ ...box, name })} onDone={() => setNaming(false)} />}

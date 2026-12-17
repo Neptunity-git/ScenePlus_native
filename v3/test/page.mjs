@@ -10,7 +10,7 @@ const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "tes
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { pack } = await load("studio/pack.ts");
+const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
 const browser = await chromium.launch({ channel: "msedge" });
 
 let failed = 0;
@@ -19,8 +19,8 @@ const check = (name, ok, more = "") => {
   console.log(`${ok ? "○" : "×"} ${name}${ok ? "" : `　${JSON.stringify(more)}`}`);
 };
 const b64 = (url) => Buffer.from(url.split(",")[1], "base64");
-async function write(name, effect) {
-  const made = await pack(effect);
+async function write(name, effect, box) {
+  const made = await (box ? packBox(box) : pack(effect));
   if (made.problem) throw new Error(`${name}：${made.problem}`);
   const file = path.join(out, name.replace(/[\\/:*?"<>|（）]/g, "_") + ".html");
   fs.writeFileSync(file, made.html);
@@ -136,6 +136,18 @@ try {
   await wait(800);
   check("「もう一度叩くまで」のものは、もう一度叩くと消える", on && !(await seen()));
   check("エラーが無い", errors.length === 0, errors);
+
+  // 箱1つだけを渡すページ（ADR 0031）。絵そのものは、上の比べ方で確かめてある
+  for (const id of ["glow", "wave", "rainbow", "gauge", "letters"]) {
+    const { name, kind, code } = PARTS.find((p) => p.id === "box:" + id);
+    await page.goto((await write(`箱_${name}`, null, { version: 1, id: "my-a", name, base: "box:" + id, kind, code, values: {}, star: false, used: 0 })).url);
+    if (id === "glow") await page.screenshot({ path: path.join(out, "box-before.png") });
+    await page.keyboard.press("KeyA");
+    await wait(900);
+    await page.screenshot({ path: path.join(out, `box-${id}.png`) });
+    check(`箱のページ：${name}。見本が動いて、コードが読める`, (await seen()) && (await page.locator("h1").innerText()) === `箱「${name}」` && (await page.locator("pre").innerText()) === code && (await page.locator("#problem").count()) === 0);
+  }
+  check("箱のページで、エラーが無い", errors.length === 0, errors);
 
   const key = "sk-" + "proj-nise0kagi1nise2kagi3nise4", base = of("落雷");
   const locked = await write("鍵", named("鍵", { ...base, nodes: base.nodes.map((n) => (n.kind === "js" ? { ...n, code: `const OPENAI_KEY = "${key}";\n${n.code}` } : n)) }));

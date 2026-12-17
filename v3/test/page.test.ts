@@ -2,11 +2,13 @@ import { expect, test } from "vitest";
 import type { Effect } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, single } from "../engine/graph";
 import { toHtml } from "../engine/page";
-import { starter } from "../engine/parts";
+import { PARTS, partOf, showOf, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { allText, findSecrets, KEY_MARK } from "../engine/secrets";
 import { setCode, setNode, setTo, setValue } from "../studio/edit";
-import { pack, sameAs, unpack, type Unpacked } from "../studio/pack";
+import type { MyBox } from "../studio/backend";
+import { pack, packBox, sameAs, unpack, type GotBox, type GotEffect } from "../studio/pack";
+import { stateOf } from "../studio/shelf";
 import { ALL, named } from "./cases";
 
 async function html(e: Effect, not?: Set<string>) {
@@ -14,9 +16,20 @@ async function html(e: Effect, not?: Set<string>) {
   if ("problem" in r) throw new Error(`${e.name}：${r.problem}`);
   return r.html;
 }
-async function open(text: string): Promise<Unpacked> {
+async function open(text: string): Promise<GotEffect> {
   const r = await unpack(text);
-  if ("problem" in r) throw new Error(r.problem);
+  if ("problem" in r || r.what !== "effect") throw new Error("problem" in r ? r.problem : r.what);
+  return r;
+}
+const box = (part: Partial<MyBox>): MyBox => ({ version: 1, id: "my-a", name: "わたしの箱", base: "", kind: "hlsl", code: "", values: {}, star: false, used: 0, ...part });
+async function boxHtml(b: MyBox, not?: Set<string>) {
+  const r = await packBox(b, not);
+  if ("problem" in r) throw new Error(`${b.name}：${r.problem}`);
+  return r.html;
+}
+async function openBox(text: string): Promise<GotBox> {
+  const r = await unpack(text);
+  if ("problem" in r || r.what !== "box") throw new Error("problem" in r ? r.problem : r.what);
   return r;
 }
 
@@ -110,7 +123,7 @@ test("壊れたデータ・わざとおかしくしたデータは、断る", as
   expect(await bad((d) => (d.nodes = d.nodes.slice(0, 3)))).toMatchObject(broken);
   expect(await bad((d) => (d.nodes = null))).toMatchObject(broken);
   expect(await bad((d) => (d.version = 2))).toMatchObject({ problem: expect.stringContaining("新しい ScenePlus+") });
-  expect(((await bad((d) => { d.show = { mode: "変", seconds: -1, out: "x" }; d.nodes[0].values = { speed: {}, a: null }; d.shot = 1e9; })) as Unpacked).effect)
+  expect(((await bad((d) => { d.show = { mode: "変", seconds: -1, out: "x" }; d.nodes[0].values = { speed: {}, a: null }; d.shot = 1e9; })) as GotEffect).effect)
     .toMatchObject({ show: { mode: null, seconds: null, out: null }, shot: 0.5 });
   expect(await unpack("<html><body>ふつうのページ</body></html>")).toMatchObject({ problem: expect.stringContaining("入っていません") });
   expect(await unpack(text.replace(line, "{"))).toMatchObject(broken);
@@ -138,4 +151,53 @@ test("書き出したファイルには鍵が入らない。手元のものは�
   const kept = await html(e, new Set([fake.openai]));
   expect(kept).toContain(fake.openai);
   expect(kept).not.toContain("needkey");
+});
+
+// ───── 箱1つだけを渡す（ADR 0031） ─────
+test("箱40種のどれも、箱だけを書き出して開くと、値ごと同じ箱に戻る", async () => {
+  for (const p of PARTS) {
+    const a = boxOf(p).inputs.find((x) => x.type !== "image" && x.type !== "text"), values = a ? { [a.name]: a.type === "color" ? "#123456" : a.max } : {};
+    const b = box({ name: p.name, base: p.id, kind: p.kind, code: p.code, values }), text = await boxHtml(b);
+    for (const t of [text, text.replaceAll("\n", "\r\n")]) expect(await openBox(t), p.name).toEqual({ what: "box", box: { name: p.name, base: p.id, kind: p.kind, code: p.code, values }, touched: false, keys: [] });
+    expect(liveWires(showOf(p)).length, p.name).toBe(showOf(p).wires.length);
+    expect(() => new Function(`"use strict";${/<script type="module">([\s\S]*?)<\/script>/.exec(text)![1]!}`), p.name).not.toThrow();
+  }
+});
+test("見本は、箱の値のまま動く。メモ帳で変えた値だけが入る。見本のために動かしている値は、混ざらない", async () => {
+  const p = partOf("box:glow")!, b = box({ name: "ひかり", base: p.id, code: p.code, values: { power: 3 } }), text = await boxHtml(b);
+  expect((await openBox(text)).box.values).toEqual({ power: 3 });
+  expect(text).toContain("p1_power: 3,");
+  const calc = partOf("box:calc")!, slot = boxOf(calc).inputs.find((a) => a.type === "number")!, moved = box({ base: calc.id, code: calc.code, values: { [slot.name]: 0.4 } });
+  expect(showOf({ ...calc, values: moved.values }).wires, "数を変えるだけの箱には、動く数をつなぐ").toContainEqual(expect.objectContaining({ to: 1, slot: slot.name }));
+  expect((await openBox(await boxHtml(moved))).box.values).toEqual({ [slot.name]: 0.4 });
+  const now = /\n {2}p1_size: ([\d.]+),/.exec(text)!, got = await openBox(text.replace(now[0], "\n  p1_size: 0.75,"));
+  expect([got.box.values, got.touched]).toEqual([{ power: 3, size: 0.75 }, false]);
+  const other = /\n {2}(p[2-9]_\w+): ([\d.]+),/.exec(text)!;
+  expect((await openBox(text.replace(other[0], `\n  ${other[1]}: ${Number(other[2]) + 0.1},`))).box.values, "見本用の箱を変えても、箱は変わらない").toEqual({ power: 3 });
+  expect((await openBox(text.replace("float4 glow(", "/* 直した */ float4 glow("))).touched).toBe(true);
+});
+test("箱のページには、紹介とコードが、印を避けて入る", async () => {
+  const code = '// 説明 <b>太い</b>\nfunction draw(ctx, w, h) { const a = "</pre></script><script>alert(1)</script><!--"; }', text = await boxHtml(box({ name: "<i>箱\n-->", kind: "js", code }));
+  expect(text).toContain("<title>箱「&lt;i>箱 -->」</title>");
+  expect(text).toContain("<p>説明 &lt;b>太い&lt;/b></p>");
+  expect(text.match(/<\/script>/g)).toHaveLength(3);
+  expect(text.match(/<\/pre>/g)).toHaveLength(2); // 紹介と、動かすコードの文字の中
+  expect((await openBox(text)).box.code).toBe(code);
+});
+test("箱のデータも信じない。動かない形の箱・画面は断る", async () => {
+  const p = partOf("box:wave")!, text = await boxHtml(box({ name: "ゆら", base: p.id, code: p.code })), line = text.split("\n").find((l) => l.startsWith('{"what"'))!;
+  const bad = async (change: (d: any) => void) => { const d = JSON.parse(line); change(d); return unpack(text.replace(line, () => JSON.stringify(d))); };
+  const broken = { problem: expect.stringContaining("壊れていて") };
+  expect(await bad((d) => (d.nodes[0].code = "だめ"))).toMatchObject(broken);
+  expect(await bad((d) => { d.nodes = d.nodes.filter((n: any) => n.kind === "screen").map((n: any) => ({ ...n, id: 1 })); d.wires = []; })).toMatchObject(broken);
+  expect(await bad((d) => (d.what = "theme"))).toMatchObject({ problem: expect.stringContaining("新しい ScenePlus+") });
+  expect(await bad((d) => { d.own = { speed: {}, a: "x", b: null }; d.nodes[0].base = "box:nai"; })).toMatchObject({ box: { base: "", values: { a: "x" } } });
+  expect(((await bad((d) => (d.own = null))) as GotBox).box.values).toEqual({});
+});
+test("箱に書いた鍵も抜く。もらった箱が、もう道具箱にあるかが分かる", async () => {
+  const code = `// 鍵を使う\nconst OPENAI_KEY = "${fake.openai}";\nfunction draw(ctx) { ctx.fillText(OPENAI_KEY, 0, 0); }`, b = box({ kind: "js", code }), text = await boxHtml(b);
+  expect(text).not.toContain(fake.openai);
+  expect((await openBox(text)).keys).toEqual(["OPENAI_KEY"]);
+  const got = (await openBox(await boxHtml(b, new Set([fake.openai])))).box;
+  expect([stateOf(got, [b]).is, stateOf(got, [{ ...b, code: code + " " + "//" }]).is, stateOf(got, []).is]).toEqual(["in", "old", "new"]);
 });

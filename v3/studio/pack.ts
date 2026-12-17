@@ -1,11 +1,13 @@
-// 人に渡すファイル（ADR 0014）。書き出した HTML のいちばん下に箱のデータも入れて、アプリで開くと箱に戻るようにする。
+// 人に渡すファイル（ADR 0014・0031）：エフェクトか、箱1つ。書き出した HTML のいちばん下に箱のデータも入れて、アプリで開くと戻るようにする。
 // もらったファイルは信じない：データの形を1つずつ確かめ、読めたものだけから組み立て直す。中のコードは、ここでは動かさない。
 import { howOf, MODES, type Effect, type Mode } from "../engine/effect";
-import { boxOf, nodeOf, soloOf, toOf, valueOf, type Kind, type Node } from "../engine/graph";
+import { boxOf, nodeOf, soloOf, toOf, valueOf, type Kind, type Node, type Value } from "../engine/graph";
 import { HOW, oneLine, toHtml, VALUES, valueName } from "../engine/page";
 import { allText, findSecrets, missingKeys, removeSecrets, type Secret } from "../engine/secrets";
-import type { Mine } from "./backend";
+import { firstCodeOf } from "../engine/parts";
+import type { Mine, MyBox } from "./backend";
 import { connect, setTo, setValue } from "./edit";
+import { showBox, type BoxLook } from "./shelf";
 
 const HEAD = `<!-- ───── ここから下は、ScenePlus+ で箱に戻すためのデータ。消しても、このページは動く ───── -->\n<script type="application/json" id="sceneplus">\n`;
 const TAIL = `\n</script>\n`;
@@ -23,27 +25,33 @@ async function markOf(html: string): Promise<string> {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** 人に渡す HTML を作る。secrets：抜いた鍵。notSecret は、鍵ではないと使う人が言ったもの */
-export async function pack(e: Effect, notSecret: ReadonlySet<string> = new Set()): Promise<{ html: string; secrets: Secret[] } | { problem: string }> {
-  const secrets = findSecrets(allText({ name: e.name, nodes: e.nodes })).filter((k) => !notSecret.has(k.text)), clean = removeSecrets({ ...e }, secrets);
-  const made = toHtml(clean);
+type Packed = { html: string; secrets: Secret[] } | { problem: string };
+/** own：箱1つを渡すとき（1 番の箱）の、箱の値。見本では別の値で動かすことがあるので、分けて入れる */
+async function seal(e: Effect, own: MyBox["values"] | undefined, notSecret: ReadonlySet<string>): Promise<Packed> {
+  const secrets = findSecrets(allText({ name: e.name, nodes: e.nodes, own })).filter((k) => !notSecret.has(k.text)), clean = removeSecrets({ ...e, own }, secrets), box = own && nodeOf(clean, 1)!;
+  const made = toHtml(clean, box && { name: clean.name, about: boxOf(box).about, code: box.code });
   if ("problem" in made) return made;
   const { name, show, shot, nodes, wires } = clean;
-  const data = { what: "effect", version: VERSION, mark: await markOf(made.html), name, show, shot, nodes, wires };
+  const data = { what: box ? "box" : "effect", version: VERSION, mark: await markOf(made.html), name, show, shot, nodes, wires, own: clean.own };
   const html = made.html.replace(/<\/body>\n<\/html>\n$/, (end) => `\n${HEAD}${JSON.stringify(data).replace(/</g, "\\u003c")}${TAIL}${end}`);
   const left = secrets.find((k) => html.includes(k.text)); // 抜き残しがあれば、渡さない
   return left ? { problem: `「${left.name}」の鍵を、抜ききれませんでした` } : { html, secrets };
 }
+/** 人に渡す HTML を作る。secrets：抜いた鍵。notSecret は、鍵ではないと使う人が言ったもの */
+export const pack = (e: Effect, notSecret: ReadonlySet<string> = new Set()) => seal(e, undefined, notSecret);
+/** 道具箱の箱1つを、見本と一緒に HTML にする */
+export const packBox = (b: MyBox, notSecret: ReadonlySet<string> = new Set()) => seal(showBox(b), b.values, notSecret);
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isValue = (v: unknown): v is Value => isNumber(v) || typeof v === "string";
 const KINDS: Kind[] = ["hlsl", "js", "screen"];
 const only = <T>(v: unknown, ok: (x: unknown) => x is T) => Object.fromEntries(Object.entries(isObject(v) ? v : {}).filter((e): e is [string, T] => ok(e[1])));
 function readNode(v: unknown): Node | null {
   if (!isObject(v) || !Number.isInteger(v.id) || (v.id as number) < 1 || (v.id as number) > 1e6 || !KINDS.includes(v.kind as Kind) || typeof v.name !== "string" || typeof v.code !== "string") return null;
   return {
     id: v.id as number, name: oneLine(v.name).slice(0, 100) || "箱", base: typeof v.base === "string" ? v.base : "", kind: v.kind as Kind, code: v.code.replace(/\r\n?/g, "\n"),
-    values: only(v.values, (x): x is number | string => isNumber(x) || typeof x === "string"), to: only(v.to, isNumber), x: isNumber(v.x) ? v.x : 0, y: isNumber(v.y) ? v.y : 0,
+    values: only(v.values, isValue), to: only(v.to, isNumber), x: isNumber(v.x) ? v.x : 0, y: isNumber(v.y) ? v.y : 0,
     ...(typeof v.memo === "string" && { memo: v.memo }),
   };
 }
@@ -100,8 +108,21 @@ function takeRows(e: Read, html: string): { e: Read; lost: boolean } {
   return { e, lost };
 }
 
-/** effect：番号の付いていない、箱に戻したもの / touched：値のほかも、手で直してある（箱に戻すと、そこは消える） / keys：まだ入っていない鍵 */
-export type Unpacked = { effect: Read; touched: boolean; keys: string[] };
+/** 1 番の箱を取り出す。own は、ファイルに入っていた箱の値。「変えて遊べる値」で書き換えたものだけ、上から入れる。見本用の箱を変えたところは、使わない */
+function takeBox(before: Read, after: Read, own: unknown): BoxLook | null {
+  const a = nodeOf(before, 1), b = nodeOf(after, 1);
+  if (!a || !b || a.kind === "screen" || boxOf(a).problem) return null;
+  let g = { nodes: [{ ...a, values: only(own, isValue) }], wires: [] };
+  for (const x of boxOf(a).inputs) if (valueOf(a, x) !== valueOf(b, x)) g = setValue(g, 1, x, valueOf(b, x));
+  return { name: before.name, base: firstCodeOf(a) ? a.base : "", kind: a.kind, code: a.code, values: g.nodes[0]!.values };
+}
+
+/** touched：値のほかも、手で直してある（箱に戻すと、そこは消える） / keys：まだ入っていない鍵 */
+type Got = { touched: boolean; keys: string[] };
+/** effect：番号の付いていない、箱に戻したもの */
+export type GotEffect = Got & { what: "effect"; effect: Read };
+export type GotBox = Got & { what: "box"; box: BoxLook };
+export type Unpacked = GotEffect | GotBox;
 export async function unpack(text: string): Promise<Unpacked | { problem: string }> {
   if (text.length > MAX_SIZE) return { problem: "ファイルが大きすぎます" };
   const html = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), from = html.lastIndexOf(HEAD), to = html.indexOf(TAIL, from);
@@ -110,11 +131,13 @@ export async function unpack(text: string): Promise<Unpacked | { problem: string
   let data: unknown;
   try { data = JSON.parse(html.slice(from + HEAD.length, to)); } catch { return broken; }
   if (!isObject(data)) return broken;
-  if (data.what !== "effect" || !isNumber(data.version) || data.version > VERSION) return { problem: "新しい ScenePlus+ で作られたファイルのようです。アプリを新しくしてください" };
+  if ((data.what !== "effect" && data.what !== "box") || !isNumber(data.version) || data.version > VERSION) return { problem: "新しい ScenePlus+ で作られたファイルのようです。アプリを新しくしてください" };
   const read = readData(data);
   if (!read) return broken;
-  const body = html.slice(0, from - 1) + html.slice(to + TAIL.length), { e, lost } = takeRows(read, body);
-  return { effect: e, touched: lost || (await markOf(body)) !== data.mark, keys: missingKeys(allText(e.nodes)) };
+  const body = html.slice(0, from - 1) + html.slice(to + TAIL.length), { e, lost } = takeRows(read, body), touched = lost || (await markOf(body)) !== data.mark;
+  if (data.what === "effect") return { what: "effect", effect: e, touched, keys: missingKeys(allText(e.nodes)) };
+  const box = takeBox(read, e, data.own);
+  return box ? { what: "box", box, touched, keys: missingKeys(allText(box)) } : broken;
 }
 
 const sorted = (o: object) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));

@@ -1,7 +1,7 @@
 // 書き出しの確認に使うエフェクト（page.test.ts と page.mjs）。見本5つ・はじめの形・箱40種・箱を混ぜてつないだもの。
 import type { Effect } from "../engine/effect";
-import { boxOf, nodeOf, single, type Graph, type Kind } from "../engine/graph";
-import { demoOf, PARTS, partOf, starter, type Part } from "../engine/parts";
+import { boxOf, single, type Graph, type Kind } from "../engine/graph";
+import { PARTS, partOf, showOf, starter, type Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { addPart, connect, setCode } from "../studio/edit";
 
@@ -13,18 +13,6 @@ function join(g: Graph, from: number, out: string, to: number, slot: string): Gr
 }
 const SCREEN = { ...single("", "").nodes[1]!, id: 90 };
 const add = (g: Graph, p: Part) => addPart(g, p, { x: 0, y: 0 });
-/** 箱の見本を、画面につないだもの。絵を出さない箱は、数か色を、波紋につなぐ */
-function shown(p: Part): Effect {
-  let g = demoOf(p), last = 1;
-  g = { ...g, nodes: [...g.nodes, SCREEN] };
-  const out = (id: number) => boxOf(nodeOf(g, id)!).outputs[0]!;
-  if (out(1).type !== "image") {
-    const { next, id } = add(g, partOf("box:ripple")!);
-    g = join(next, 1, out(1).name, id, out(1).type === "color" ? "tint" : "wide");
-    last = id;
-  }
-  return named(p.name, join(g, last, out(last).name, 90, "picture"));
-}
 /** HLSL の数と色 → JavaScript、JavaScript の数と色 → HLSL と JavaScript の、どれも通るもの */
 function mixed(): Effect {
   let g: Graph = { nodes: [SCREEN], wires: [] };
@@ -52,4 +40,4 @@ function draw(
   for (const w of wires) g = join(g, ...w);
   return named("いろいろ混ぜたもの", g);
 }
-export const ALL: Effect[] = [...SAMPLES, named("はじめの形", starter()), mixed(), ...PARTS.map(shown)];
+export const ALL: Effect[] = [...SAMPLES, named("はじめの形", starter()), mixed(), ...PARTS.map((p) => named(p.name, showOf(p)))];

@@ -66,8 +66,28 @@ function callOf(e: Effect, n: Node, solo: boolean) {
   return { call: `draw(${args.join(", ")})`, read };
 }
 
-/** 戻り値：HTML か、書き出せない理由 */
-export function toHtml(e: Effect): { html: string } | { problem: string } {
+/** 箱1つを見せるページに書く、箱の紹介（ADR 0031） */
+export type Card = { name: string; about: string; code: string };
+const cardHtml = ({ name, about, code }: Card) => `
+<!-- 箱の紹介。このコードは読むためのもの。動いているのは、上のほうにある同じコード -->
+<style> #hint { bottom: 0; padding: 14px; background: #10242a; opacity: 1; } </style>
+<main style="padding: 24px">
+<h1>箱「${inHtml(oneLine(name))}」</h1>
+<p>${inHtml(oneLine(about))}</p>
+<pre style="margin: 0 0 80px; white-space: pre-wrap; line-height: 1.6">${inHtml(code)}</pre>
+</main>
+`;
+const ABOUT = `<!-- ScenePlus+ で作ったエフェクト。
+     ・ブラウザで開くと動く
+     ・メモ帳で開いて、下の「変えて遊べる値」を書き換えて保存すると、変わる
+     ・ScenePlus+ に入れると、箱に戻って続きを作れる -->`;
+const aboutBox = (name: string) => `<!-- ScenePlus+ の箱「${inComment(name)}」を、動かして見せるページ。「見本用の」と付いた箱は、見せるために足したもの。
+     ・ブラウザで開くと動く
+     ・メモ帳で開いて、下の「変えて遊べる値」を書き換えて保存すると、変わる
+     ・ScenePlus+ に入れると、道具箱に入って、自分のエフェクトに使える -->`;
+
+/** card：箱1つを見せるページにするとき。戻り値：HTML か、書き出せない理由 */
+export function toHtml(e: Effect, card?: Card): { html: string } | { problem: string } {
   const bad = e.nodes.find((n) => boxOf(n).problem) ?? e.nodes.find((n) => boxOf(n).args.some((a) => !/^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(a.name)));
   if (bad) return { problem: `箱「${bad.name}」のコードが、うまく読めません。直してから書き出してください` };
   const screen = screenOf(e), last = screen && liveWires(e).find((w) => w.to === screen.id);
@@ -92,15 +112,12 @@ export function toHtml(e: Effect): { html: string } | { problem: string } {
   parts.push(RUN);
   const body = inScript(parts.join("\n\n")), needsKey = missingKeys(body + shaders.join()).length > 0;
   return { html: `<!DOCTYPE html>
-<!-- ScenePlus+ で作ったエフェクト。
-     ・ブラウザで開くと動く
-     ・メモ帳で開いて、下の「変えて遊べる値」を書き換えて保存すると、変わる
-     ・ScenePlus+ に入れると、箱に戻って続きを作れる -->
+${card ? aboutBox(card.name) : ABOUT}
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${inHtml(oneLine(e.name))}</title>
+<title>${inHtml(oneLine(card ? `箱「${card.name}」` : e.name))}</title>
 <style>
   body { margin: 0; min-height: 100vh; background: #05070a; color: #ffffff; font-family: sans-serif; touch-action: manipulation; }  /* background が背景の色 */
   #screen { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }  /* ページの上に、透明な絵を重ねる */
@@ -112,7 +129,7 @@ export function toHtml(e: Effect): { html: string } | { problem: string } {
 <!-- ここに <h1>見出し</h1> などを書くと、エフェクトの下に出る -->
 
 <canvas id="screen"></canvas>
-<p id="hint">キーを叩くか、画面をタップしてください</p>
+<p id="hint">${card ? "キーを叩くか、画面をタップすると、見本が動きます" : "キーを叩くか、画面をタップしてください"}</p>
 <script>
   // 書き間違えたときに、何行目がおかしいかを、ページの下に出す
   addEventListener("error", (e) => {
@@ -125,7 +142,7 @@ export function toHtml(e: Effect): { html: string } | { problem: string } {
 <script type="module">
 ${body}
 </script>
-${shaders.map((s) => `\n${s}\n`).join("")}${needsKey ? `\n<script>\n${NEED_KEY.replaceAll("KEY_MARK", KEY_MARK)}\n</script>\n` : ""}</body>
+${shaders.map((s) => `\n${s}\n`).join("")}${card ? cardHtml(card) : ""}${needsKey ? `\n<script>\n${NEED_KEY.replaceAll("KEY_MARK", KEY_MARK)}\n</script>\n` : ""}</body>
 </html>
 ` };
 }
