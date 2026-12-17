@@ -4,7 +4,7 @@ import { boxOf, liveWires, nodeOf, type Graph } from "../engine/graph";
 import { demoOf, PARTS, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { readCode, toCode } from "../studio/code";
-import { askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/draft";
+import { askAgainText, askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/draft";
 import { setCode, setValue } from "../studio/edit";
 
 const wires = (g: Graph) => liveWires(g).map((w) => `${nodeOf(g, w.from)!.name}.${w.out}>${nodeOf(g, w.to)!.name}.${w.slot}`).sort();
@@ -163,9 +163,74 @@ test("画面に届いていない絵は、重ねて画面に出す", () => {
   // 絵を出さない箱は、知らせるだけ
   expect(readDraft("// 箱: キー\n// 箱: 波紋\n// つなぐ: 波紋 -> 画面")!.notes).toEqual(["「キー」は、画面に届いていないので、何も起きません"]);
 });
+/** 本物の生成AI の5回目の答え（2026-12-17。「連打するとたまって、いっぱいになると爆発する」）から、絵の箱の中身を短くしたもの */
+const CHARGE = `// 名前: 連打チャージ爆発
+// 箱: 連打ゲージ
+// 箱: 爆発タイミング
+// 連打でエネルギーがたまり、満タンになると勢いよく爆発して火花が散る数
+float charge(
+  float amount,    // 爆発後の余韻 0.1..2 = 0.7：大きいほど余韻が長い
+  out float burst  // 爆発の勢い：満タンになった瞬間に1になる
+) {
+  float cycle = frac(keyTime * 0.0 + keyCount * 0.0);
+  float hit = saturate((keyTime - 0.0) * 0.0);
+  burst = 0.0;
+  return saturate(hit + cycle + amount * 0.0);
+}
+// 箱: 爆発の色
+// ためている間は熱く赤くなり、爆発すると黄色から白へ変わる色
+float3 fireColor(
+  float charge,  // 充電量 0..1 = 0：満タンに近いほど明るくなる
+  float burst    // 爆発の勢い 0..1 = 0：爆発時に白く輝く
+) {
+  float3 hot = lerp(float3(0.8, 0.04, 0.01), float3(1.0, 0.35, 0.02), charge);
+  return lerp(hot, float3(1.0, 0.9, 0.55), burst);
+}
+// 箱: 爆発
+// 火の玉がふくらんで消える
+float4 explosion(
+  float2 uv,
+  float3 tint,    // 色 = #ff5a08：爆発の基本色
+  float power     // 勢い 0..1 = 0.8：大きいほど爆発が大きくなる
+) {
+  float a = step(length(uv), saturate(keyTime / 0.16) * power);
+  return float4(tint * a, a);
+}
+// 箱: 波紋
+// 箱: 重ねる
+// つなぐ: 連打ゲージ.ゲージ -> 爆発.勢い
+// つなぐ: 爆発の色 -> 爆発.色
+// つなぐ: 爆発 -> 重ねる.手前の絵
+// つなぐ: 波紋 -> 重ねる.うしろの絵
+// つなぐ: 重ねる.重ねた絵 -> 画面
+// 値: 爆発.勢い = 0.15..1.0
+// 出し方: 叩くと 3 秒`;
+test("いつも同じものしか出さない、数や色の箱を知らせる", () => {
+  expect(readDraft(CHARGE)!.notes).toEqual(["「爆発タイミング」は、画面に届いていないので、何も起きません", "「爆発タイミング」の出口「爆発の勢い」は、いつも同じ数なので、つないでも動きません", "「爆発の色」は、入口に何もつながっていないので、ずっと同じ色のままです"]);
+  const one = (code: string, wire = "") => readDraft(`// 箱: 力\n${code}\n// 箱: キー\n// 箱: 波紋\n${wire}// つなぐ: 力 -> 波紋.広がり\n// つなぐ: キー.でたらめ -> 波紋.輪の太さ\n// つなぐ: 波紋 -> 画面`)!.notes;
+  const half = "float f(\n  float a // もと 0..1 = 0：もとの数\n) {\n  return a * 0.05 + 0.5;\n}";
+  expect(one(half)).toEqual(["「力」は、入口に何もつながっていないので、ずっと同じ数のままです"]);
+  expect(one(half, "// つなぐ: キー.はじけ -> 力.もと\n")).toEqual([]);
+  expect(one("float f() {\n  return keyTime * 0.0;\n}")).toEqual(["「力」は、式の中で 0 を掛けているので、思ったとおりに動かないかもしれません"]);
+  expect(one("float f() {\n  return 1.0;\n}")).toHaveLength(1);
+  // 場合で分けて、違う数を返すもの・あとから足すものは、動く
+  expect(one("float f() {\n  if (keyTime < 0.5) return 1.0;\n  return 0.0;\n}")).toEqual([]);
+  expect(one("void f(\n  out float a // 力：あ\n) {\n  a = 0.0;\n  a += exp(-keyTime);\n}")).toEqual([]);
+});
+test("同じ入口に線が2本あったら、外した線を知らせる", () => {
+  const two = (a: string, b: string) => readDraft(`// 箱: キー\n// 箱: ゆらぎ\n// 箱: 波紋\n// つなぐ: ゆらぎ -> 波紋.輪の太さ\n// つなぐ: ${a} -> 波紋.広がり\n// つなぐ: ${b} -> 波紋.広がり\n// つなぐ: 波紋 -> 画面`)!;
+  const d = two("キー.はじけ", "ゆらぎ");
+  expect(d.notes).toEqual(["「波紋」の入口「広がり」に線が2本あったので、先に書いてあった「キー」の「はじけ」からの線を外しました", "「キー」は、画面に届いていないので、何も起きません"]);
+  expect(two("キー.はじけ", "キー.はじけ").notes, "同じ線を2回書いただけなら、言わない").toEqual([]);
+});
+test("気になるところを、AI に直してもらう文", () => {
+  const { notes } = readDraft(CHARGE)!, s = askAgainText("たまったら爆発", "どうぞ。\n```hlsl\n" + CHARGE + "\n```\n楽しんで！", notes);
+  for (const part of [GUIDE, "もとのお願い：\nたまったら爆発", "```\n" + CHARGE + "\n```", ...notes.map((n) => "- " + n)]) expect(s).toContain(part);
+  expect(s).not.toContain("楽しんで！");
+});
 test("説明書の例は、どれも、そのまま動く", () => {
   const all = [...GUIDE.matchAll(/^### 例.*\n([\s\S]*?)(?=\n##)/gm)].map((m) => readDraft(m[1]!)!);
-  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["ぷるぷるゼリー", []]]);
+  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["ぷるぷるゼリー", []], ["ノックの扉", []]]);
 });
 test("AI に渡す書き方にして、読み直しても、同じもの", () => {
   const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));

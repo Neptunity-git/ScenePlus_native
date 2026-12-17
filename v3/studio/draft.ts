@@ -1,5 +1,5 @@
 // AI の下書き（ADR 0010 判断4・ADR 0021）：外の生成AI に頼む文を作り、返ってきた答えを、箱とつながりにする。
-import { boxOf, liveWires, MARK, nodeOf, screenOf, single, stripComments, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Graph, type Kind, type Node, type PortType } from "../engine/graph";
+import { boxOf, liveWires, mainType, MARK, nodeOf, screenOf, single, stripComments, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Graph, type Kind, type Node, type PortType } from "../engine/graph";
 import { howOf, type Mode, type Show } from "../engine/effect";
 import { PARTS, partOf, type Part } from "../engine/parts";
 import { keyOf, named, plainName, refText, toWord } from "./code";
@@ -37,6 +37,9 @@ export function askBoxText(want: string, now: Drawn, n: Node, troubles: Wrong[] 
 /** 箱のコードが動かないとき、直してもらう文 */
 export const fixText = (n: Node, troubles: Wrong[]) =>
   `${GUIDE}\n\n# お願い\n次の箱「${n.name}」が、うまく動きません。直した箱1つ分のコードだけを、コードブロックで答えてください（「// 箱:」や「// つなぐ:」の行は要りません）。見た目は、なるべく変えないでください。\n${fence(n.code)}\n\n${wrongText(troubles)}`;
+/** 答えに気になるところがあるとき、AI に、全部を直してもらう文。新しい会話に貼っても通じるように、説明書から入れる */
+export const askAgainText = (want: string, answer: string, notes: string[], mine: Part[] = []) =>
+  `${guideWith(mine)}\n\n# お願い\n次のお願いへの「前の答え」に、うまく動かないところがあります。直したあとの全部を、同じ書き方で、コードブロック1つで答えてください。動いているところは、なるべく変えないでください。\n\nもとのお願い：\n${want.trim() || "（書いていません。前の答えから読み取ってください）"}\n\n前の答え：\n${fence(bodyOf(answer).trim())}\n\n直してほしいところ：\n${notes.map((n) => `- ${n}`).join("\n")}\n`;
 
 const MODES: Record<Mode, string> = { once: "叩くと", hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" };
 /** 箱とつながりを、AI とやりとりする書き方にする */
@@ -70,6 +73,8 @@ export type Draft = { name: string; graph: Graph; show: Show; notes: string[] };
 /** 見出しの行。AI は、先頭の「//」を抜いて答えることがある */
 const HEAD = /^(?:\/\/\s*)?(名前|箱|つなぐ|値|出し方)\s*[:：]\s*(.+?)\s*$/;
 const fences = (text: string) => [...text.replace(/\r/g, "").matchAll(/```[^\n]*\n([\s\S]*?)(?:```|$)/g)].map((m) => m[1]!);
+/** 答えの中の、コードのところ。囲みが無ければ、全部 */
+const bodyOf = (text: string) => { const found = fences(text); return found.length ? found.join("\n") : text.replace(/\r/g, ""); };
 /** 箱1つ分のコードだけが書かれていたら、それを取り出す */
 export function onlyCode(text: string): { kind: Kind; code: string } | null {
   const code = (fences(text)[0] ?? text).replace(/\r/g, "").split("\n").filter((l) => !HEAD.test(l)).join("\n").trim();
@@ -116,11 +121,26 @@ function showAll(g: Graph, [first, ...rest]: Source[]): Graph | string {
   join(now, screenOf(g)!.id, "picture");
   return next;
 }
+/** 数や色の箱が、いつも同じものしか出さないなら、その理由。AI は、中身を仮の式のまま返したり、入口につなぎ忘れたりする（2026-12-17 の5回目の答えは、両方だった） */
+function stuck(g: Graph, n: Node): string | null {
+  const { inputs, outputs, problem } = boxOf(n), code = stripComments(n.code), type = mainType(n);
+  if (n.kind === "screen" || problem || type === "image") return null;
+  if (n.kind === "hlsl") {
+    const still = outputs.filter((o) => {
+      const set = [...code.matchAll(o.name === "out" ? /\breturn\b()([^;]*);/g : new RegExp(`\\b${o.name}(?:\\.\\w+)?\\s*([-+*/]?)=(?!=)([^;]*);`, "g"))];
+      return set.length > 0 && set.every((m) => !m[1] && /^\s*-?\d+(\.\d*)?\s*$/.test(m[2]!)) && new Set(set.map((m) => Number(m[2]))).size === 1;
+    });
+    if (still.length) return `「${n.name}」の出口${still.map((o) => `「${o.label}」`).join("")}は、いつも同じ${still.every((o) => o.type === "color") ? "色" : "数"}なので、つないでも動きません`;
+  }
+  if (/\*\s*0(?:\.0*)?(?![\w.])|(?<![\w.])0(?:\.0*)?\s*\*/.test(code)) return `「${n.name}」は、式の中で 0 を掛けているので、思ったとおりに動かないかもしれません`;
+  const ports = inputs.filter((a) => a.port), alone = ports.length > 0 && !liveWires(g).some((w) => w.to === n.id);
+  return alone && !/\b(time|mouse|key\w+|endTime|dt|random)\b/.test(code) ? `「${n.name}」は、入口に何もつながっていないので、ずっと同じ${type === "color" ? "色" : "数"}のままです` : null;
+}
 const quote = (list: Node[]) => list.map((n) => `「${n.name}」`).join("");
 
 /** 答えを読む。箱が1つも見つからなければ null。mine：頼む文で教えた、自分の箱 */
 export function readDraft(text: string, mine: Part[] = []): Draft | null {
-  const found = fences(text), lines = (found.length ? found.join("\n") : text.replace(/\r/g, "")).split("\n"), notes: string[] = [];
+  const lines = bodyOf(text).split("\n"), notes: string[] = [];
   const boxes: { name: string; base: string; code: string[] }[] = [], links: [string, string][] = [], values: [string, string][] = [];
   let name = "", show: Show = {}, now: (typeof boxes)[number] | null = null;
   for (const raw of lines) {
@@ -175,8 +195,12 @@ export function readDraft(text: string, mine: Part[] = []): Draft | null {
     if (!slot) { bad(to.port ? `「${to.port}」という入口がありません` : "つなげる入口がありません"); continue; }
     if (!slot.port) { bad(`「${slot.label}」には、線をつなげません`); continue; }
     if (slot.type !== out.type) { bad(`形が違います（${MARK[out.type]} ${TYPE_NAME[out.type]} と ${MARK[slot.type as PortType]} ${TYPE_NAME[slot.type as PortType]}）`); continue; }
-    const next = connect(g, { from: from.node.id, out: out.name, to: to.node.id, slot: slot.name });
+    const next = connect(g, { from: from.node.id, out: out.name, to: to.node.id, slot: slot.name }), old = isEnd ? undefined : g.wires.find((w) => w.to === to.node!.id && w.slot === slot.name);
     if (typeof next === "string") { bad(next); continue; }
+    if (old && (old.from !== from.node.id || old.out !== out.name)) {
+      const was = nodeOf(g, old.from)!, outs = boxOf(was).outputs, port = outs.length > 1 ? `の「${outs.find((o) => o.name === old.out)!.label}」` : "";
+      notes.push(`「${to.node.name}」の入口「${slot.label}」に線が2本あったので、先に書いてあった「${was.name}」${port}からの線を外しました`);
+    }
     g = next;
     if (isEnd && !shown.some((s) => s.from === from.node!.id && s.out === out.name)) shown.push({ from: from.node.id, out: out.name });
   }
@@ -220,5 +244,6 @@ export function readDraft(text: string, mine: Part[] = []): Draft | null {
     const on = new Set(upstream([end.id], liveWires(g))), idle = g.nodes.filter((n) => !on.has(n.id) && !boxOf(n).problem);
     if (idle.length) notes.push(`${quote(idle)}は、画面に届いていないので、何も起きません`);
   }
+  for (const n of g.nodes) { const why = stuck(g, n); if (why) notes.push(why); }
   return { name, graph: { ...g, nodes: arrange(g) }, show, notes };
 }

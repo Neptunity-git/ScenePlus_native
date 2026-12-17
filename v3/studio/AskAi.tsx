@@ -4,7 +4,7 @@ import { boxOf, nodeOf, type Kind, type Node } from "../engine/graph";
 import type { Trouble } from "../engine/shader";
 import type { Mine, MyBox } from "./backend";
 import { copyText } from "./copy";
-import { askBoxText, askText, lostWires, readBox, readDraft, type Draft } from "./draft";
+import { askAgainText, askBoxText, askText, lostWires, readBox, readDraft, type Draft } from "./draft";
 import { setCode } from "./edit";
 import { forAi } from "./shelf";
 
@@ -22,7 +22,7 @@ type Props = {
   onClose: () => void;
 };
 export function AskAi({ now, box: picked, only, troubles, shelf, onUse, onUseBox, onClose }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null), [want, setWant] = useState(""), [copied, setCopied] = useState<boolean | null>(null), [answer, setAnswer] = useState(""), [one, setOne] = useState(only);
+  const dialog = useRef<HTMLDialogElement>(null), [want, setWant] = useState(""), [copied, setCopied] = useState<boolean | null>(null), [answer, setAnswer] = useState(""), [again, setAgain] = useState<boolean | null>(null), [one, setOne] = useState(only);
   const box = now && one ? picked : undefined;
   const mine = useMemo(() => forAi(shelf), [shelf]), read = useMemo(() => (answer.trim() && !box ? readDraft(answer, mine) : null), [answer, box, mine]);
   const part = useMemo(() => {
@@ -48,11 +48,14 @@ export function AskAi({ now, box: picked, only, troubles, shelf, onUse, onUseBox
         <button className="yellow" onClick={() => void copy()}>頼む文をコピー</button>
         <span role="status">{copied === null ? `書いたことに、エフェクトの書き方の説明書${!box && mine.length ? `と、★ を付けた自分の箱（${mine.length}つ）の使い方` : ""}が付きます` : copied ? "コピーしました。ブラウザで、ChatGPT・Claude・Gemini などに貼ってください" : "コピーできませんでした"}</span></div>
       <label><b>3. 返ってきた答えを、まるごと貼る</b>
-        <textarea rows={6} value={answer} spellCheck={false} placeholder="ここを押して、Ctrl+V" onChange={(e) => setAnswer(e.target.value)} /></label>
+        <textarea rows={6} value={answer} spellCheck={false} placeholder="ここを押して、Ctrl+V" onChange={(e) => { setAnswer(e.target.value); setAgain(null); }} /></label>
       <div className="found" role="status">
-        {read && <p>箱 {read.graph.nodes.length - 1}つ・線 {read.graph.wires.length}本 が読めました。{read.notes.length > 0 && "次のところは、そのままでは使えないので、飛ばすか、つなぎ直しました。あとから自分で変えられます。"}</p>}
+        {read && <p>箱 {read.graph.nodes.length - 1}つ・線 {read.graph.wires.length}本 が読めました。{read.notes.length > 0 && "次のところが気になります。このまま始めて自分で直すことも、AI に直してもらうこともできます。"}</p>}
         {part && <p>箱「{box!.name}」の新しいコードが読めました（{part.code.split("\n").length}行）。ほかの箱は、そのままです。{part.notes.length > 0 && "ただし："}</p>}
         {notes.length > 0 && <ul>{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
+        {read && read.notes.length > 0 && <div className="step">
+          <button className="small" onClick={async () => setAgain(await copyText(askAgainText(want, answer, read.notes, mine), dialog.current!))}>AI に直してもらう文をコピー</button>
+          <span>{again === null ? "" : again ? "コピーしました。生成AI に貼って送り、新しい答えを、上の 3 に貼り直してください" : "コピーできませんでした"}</span></div>}
         {!read && !part && answer.trim() && <p className="trouble">{box ? `箱「${box.name}」のコードが見つかりません。` : "箱のコードが見つかりません。"}AI の答えを、まるごとコピーしてください。</p>}
       </div>
       <div className="row"><button onClick={() => dialog.current!.close()}>やめる</button><span className="space" />

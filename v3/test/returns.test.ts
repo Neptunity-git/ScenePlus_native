@@ -89,6 +89,14 @@ function draw(dt) {
 });
 
 const part = (id: string, values: Node["values"] = {}) => node(partOf("box:" + id)!.code, values);
+test("説明書の例4：決めた回数を叩くまでは 0 で、そろうと 0 から 1 へ進み、また始められる", () => {
+  const knock = readDraft(GUIDE.match(/^### 例4.*\n([\s\S]*?)(?=\n##)/m)![1]!)!.graph.nodes.find((n) => n.name === "ノック")!, six = [1, 1.1, 1.2, 1.3, 1.4, 1.5], go = (press: number[], s: number) => play(knock, s, press).all.map((v) => Number(v.go));
+  expect(Math.max(...go(six.slice(0, 5), 4))).toBe(0);
+  const once = go(six, 5);
+  expect([once[89], once.at(-1), Math.max(...once) > 0.95]).toEqual([0, 0, true]);
+  expect(once[150]).toBeGreaterThan(once[110]!);
+  expect(Math.max(...go([...six, ...six.map((t) => t + 3)], 6.2).slice(250))).toBeGreaterThan(0.9);
+});
 test("連打ゲージ：叩くとたまり、放っておくと減る", () => {
   const hits = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], { all } = play(part("gauge"), 6, hits), at = (t: number) => all[Math.round(t * 60)]!;
   expect(at(0).power).toBeCloseTo(0.15);

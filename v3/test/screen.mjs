@@ -493,6 +493,9 @@ async function ask() {
   check("読めない答えでは、始められない", (await start.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
   await answer.fill(heart("size"));
   check("読めた数と、読めなかったところが出る", /箱 3つ・線 3本/.test(await text(".found")) && (await page.locator(".found li").count()) === 1, await text(".found"));
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".found .step span").textContent.startsWith("コピーしました"));
+  check("気になるところを、AI に直してもらう文にできる", (await copied()).includes("もとのお願い：\n叩くとハートが出る") && (await copied()).includes("前の答え：\n```\n// 名前: どきどきハート") && (await copied()).trimEnd().endsWith("- " + (await text(".found li"))), (await copied()).slice(-400));
   await shot("40-ask");
   await start.click();
   await page.waitForTimeout(700);
@@ -535,7 +538,8 @@ async function ask() {
   await page.waitForTimeout(500);
   check("その箱だけが変わる", (await code.inputValue()).includes("* 0.9") && (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
   await open("戻す");
-  check("箱を変える前に、戻せる", (await code.inputValue()) === old, (await code.inputValue()).slice(0, 200));
+  const back = await page.waitForFunction((s) => document.querySelector("[aria-label=箱のコード]")?.value === s, old, { timeout: 3000 }).then(() => true, () => false); // 欄に届くまで、少し間がある
+  check("箱を変える前に、戻せる", back, (await code.inputValue()).slice(0, 200));
   await open("パネル");
   await open("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
