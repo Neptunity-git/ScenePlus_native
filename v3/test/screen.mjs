@@ -46,6 +46,78 @@ const face = (canvas) => canvas.evaluate((c) => {
   for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60 && d[i + 3] > 30) n++;
   return n / (d.length / 4);
 });
+/** エディターの枠の見出しを、手前に出す */
+const front = (name) => page.getByRole("tab", { name, exact: true }).click();
+const pickScreen = () => page.locator(".node .head", { hasText: "画面" }).click();
+/** エディターの枠：大きさと置き場所を変える */
+async function frames() {
+  const tab = (name) => page.getByRole("tab", { name, exact: true }), rect = (s) => page.locator(s).boundingBox(), bars = (row) => page.locator(row ? ".bar.upright" : ".bar:not(.upright)"), open = (name) => page.getByRole("button", { name, exact: true }).click();
+  const pull = async (l, to, half) => {
+    const b = await l.boundingBox();
+    await page.mouse.move(b.x + Math.min(b.width / 2, 20), b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to[0] - 30, to[1] - 10, { steps: 3 });
+    await page.mouse.move(...to, { steps: 3 });
+    await half?.();
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("＋ 箱をつないで、新しく作る");
+  await page.locator(".node .head", { hasText: "波紋" }).click();
+  await page.waitForTimeout(700);
+  await shot("50-frames");
+  const code = await rect(".boxcode"), values = await rect(".values"), nodes = await rect(".board");
+  check("箱のコードは、初めはノードの下。横は、ノードと同じ幅", code.y > nodes.y + nodes.height && code.width === nodes.width && code.width > 600, [code, nodes]);
+  check("出し方は、ほかの箱を選んでいるときは出ない", (await page.getByLabel("出し方", { exact: true }).count()) === 0);
+  await pickScreen();
+  check("「画面」の箱を選ぶと、出し方が出る。箱にも、短く出ている", (await page.getByLabel("出し方", { exact: true }).count()) === 1 && (await text(".node .how")) === "3秒で消える", await text(".node .how"));
+  await page.getByLabel("出し方", { exact: true }).selectOption("hold");
+  check("出し方を変えると、箱の字も変わる", (await text(".node .how")) === "押している間", await text(".node .how"));
+  await shot("51-show");
+  await page.locator(".node .head", { hasText: "波紋" }).click();
+
+  const boxes = page.frames().find((f) => f.parentFrame());
+  await boxes.evaluate(() => { window.same = true; });
+  await pull(bars(true).nth(1), [1440 - 620, 500]);
+  const wide = await rect(".values");
+  check("境目を引っぱると、大きさが変わる", Math.abs(wide.width - 620) < 25 && wide.width > values.width + 150 && (await rect(".boxcode")).width < code.width - 150, [values, wide]);
+  check("MONITOR は、広げても 16:9", await rect(".monitor .view").then((v) => Math.abs(v.width / v.height - 16 / 9) < 0.02), await rect(".monitor .view"));
+  check("箱が、枠の外にはみ出さない", await page.evaluate(() => { const b = document.querySelector(".board").getBoundingClientRect(); return [...document.querySelectorAll(".node")].every((n) => { const r = n.getBoundingClientRect(); return r.left >= b.left && r.right <= b.right && r.bottom <= b.bottom; }); }));
+  await pull(tab("箱のコード"), [700, 894], () => shot("52-pull"));
+  check("見出しを画面の下の端に引っぱると、横いっぱいになる", (await rect(".boxcode")).width === 1440, await rect(".boxcode"));
+  await page.waitForTimeout(500);
+  await shot("53-bottom");
+  const b = await rect(".board");
+  await pull(tab("つなぎ方のコード"), [b.x + b.width - 15, b.y + b.height / 2]);
+  check("ノードと、つなぎ方のコードを、並べて出せる", (await page.locator(".board").count()) === 1 && (await page.locator(".script").count()) === 1 && (await rect(".script")).x > (await rect(".board")).x, await rect(".script"));
+  const area = page.locator(".script textarea");
+  await area.fill((await area.inputValue()).replace("輪の数: 4", "輪の数: 9"));
+  await page.waitForTimeout(600);
+  check("並べたまま、片方で変えると、もう片方も変わる", (await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue()) === "9");
+  await shot("54-side");
+  const v = await rect(".values");
+  await pull(tab("MONITOR"), [v.x + v.width / 2, v.y + v.height / 2]);
+  await tab("箱の中身").click();
+  const faceNow = () => page.locator(".node canvas").last().evaluate((c) => { const p = new OffscreenCanvas(c.width, c.height).getContext("2d"); p.drawImage(c, 0, 0); return [...p.getImageData(0, 0, c.width, c.height).data].reduce((s, n, i) => (s * 31 + n * (i % 7)) % 1e9, 0); });
+  await page.keyboard.press("KeyH");
+  const one = await faceNow();
+  await page.waitForTimeout(400);
+  check("MONITOR を、ほかの見出しのうしろに回しても、箱の絵は動く", (await page.locator(".monitor").evaluate((m) => getComputedStyle(m).visibility)) === "hidden" && (await faceNow()) !== one, one);
+  await tab("MONITOR").click();
+  check("見出しを押すと、手前に出る", (await page.locator(".monitor").evaluate((m) => getComputedStyle(m).visibility)) === "visible" && (await page.locator(".values").count()) === 0);
+  check("動かしても、描く小窓を作り直さない", await boxes.evaluate(() => window.same === true).catch(() => false));
+  const now = await rect(".boxcode");
+  await open("パネル");
+  await open("エディター");
+  check("パネルと行き来しても、並べ方が残る", JSON.stringify(await rect(".boxcode")) === JSON.stringify(now), [now, await rect(".boxcode")]);
+  check("並べ方を、しまってある", await page.evaluate(() => !!JSON.parse(localStorage.getItem("sceneplus.layout"))));
+  await open("並べ方を戻す");
+  check("並べ方を、初めに戻す", JSON.stringify(await rect(".boxcode")) === JSON.stringify(code) && (await page.getByRole("button", { name: "並べ方を戻す" }).count()) === 0, [code, await rect(".boxcode")]);
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
 /** 箱をつなぐ画面 */
 async function nodes() {
   const node = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) }), tile = (name) => page.getByRole("button", { name, exact: true }).and(page.locator(".tile"));
@@ -151,6 +223,34 @@ async function nodes() {
   check("マウスを乗せると、説明が出る", await page.locator(".tip").waitFor({ timeout: 2000 }).then(() => true, () => false));
   await page.mouse.move(5, 5);
 
+  // 叩いている間だけ起きるまちがい
+  await node("文字").locator(".head b").click();
+  const plain = await code.inputValue(), hit = async () => { await page.evaluate(() => document.activeElement.blur()); await page.keyboard.down("a"); await page.waitForTimeout(300); await page.keyboard.up("a"); await page.waitForTimeout(700); };
+  await code.fill(plain.replace("keyTime,", "keyTime, keyHeld,").replace("const chars", "if (keyHeld && size > 200) nai();\n  const chars") + "\n// めも".repeat(80));
+  await page.waitForTimeout(600);
+  await hit();
+  check("叩いている間だけ起きるまちがいも、離したあとに残る", (await text(".boxcode .trouble")).includes("nai is not defined") && (await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).count()) === 1 && (await page.locator(".node.bad").count()) === 1, await text(".boxcode .trouble"));
+  const tall = await page.evaluate(() => [".boxcode", ".boxcode .code", ".boxcode textarea"].map((s) => document.querySelector(s).getBoundingClientRect()).map((r) => [r.height, r.bottom]));
+  check("長いコードの欄は、枠に収まり、どこでも打てる", tall[1][1] <= tall[0][1] + 1 && tall[1][0] - tall[2][0] < 4 && tall[2][0] > 110, tall);
+  await node("波紋").locator(".head b").click();
+  check("ほかの箱を選んでいても、まちがいのある箱が分かる", (await text(".trouble.other")).includes("箱「文字」") && (await page.evaluate(() => { const v = document.querySelector(".values"); v.scrollTop = 9999; return document.querySelector(".trouble.other").getBoundingClientRect().top >= v.getBoundingClientRect().top; })), await text(".values"));
+  await shot("26-trouble-other");
+  await open("直し方を見る");
+  await page.getByRole("slider", { name: "大きさ", exact: true }).fill("100");
+  await page.waitForTimeout(1500);
+  check("値を変えて直ったら、消える", (await page.locator(".trouble, .node.bad").count()) === 0, await text(".trouble"));
+  await code.fill(plain.replace("const chars = ", "const chars = = "));
+  await page.waitForTimeout(700);
+  await node("キー").locator(".head b").click();
+  await page.keyboard.press("Delete");
+  await hit();
+  check("書き間違いは、ほかの箱を外しても残る", (await text(".trouble.other")).includes("箱「文字」"), await text(".trouble"));
+  await page.keyboard.press("Control+z");
+  await node("文字").locator(".head b").click();
+  await code.fill(plain);
+  await page.waitForTimeout(1500); // 1秒たつまでは、次の変更と、1回の「戻す」にまとまる
+  check("コードを直すと、消える", (await page.locator(".trouble, .node.bad").count()) === 0, await text(".trouble"));
+
   // 終わらない繰り返し
   await node("文字").locator(".head b").click();
   await code.fill((await code.inputValue()).replace("const chars", "while (true) {}\n  const chars"));
@@ -232,11 +332,11 @@ async function rename() {
 
 /** コードの見た目：ノードと同じものを、文字で変える */
 async function script() {
-  const tab = (name) => page.getByRole("button", { name, exact: true }).click(), area = page.getByLabel("つなぎ方のコード"), now = () => area.inputValue(), line = () => page.locator(".wires .line").count();
+  const tab = (name) => page.getByRole("button", { name, exact: true }).click(), area = page.locator(".script textarea"), now = () => area.inputValue(), line = () => page.locator(".wires .line").count();
   const write = async (change) => { await area.fill(change(await now())); await page.waitForTimeout(550); };
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "＋ 箱をつないで、新しく作る" }).click();
-  await tab("コード");
+  await front("つなぎ方のコード");
   check("つながりが、コードで出る", (await now()).includes("虹のどこか: ゆらぎ.くり返し") && (await now()).trimEnd().endsWith("画面(波紋);"), await now());
   await page.waitForTimeout(700);
   await shot("30-code");
@@ -253,38 +353,151 @@ async function script() {
   await write((t) => t.replace("// 絵: ここに、絵を出す箱の名前", "絵: 波もん,"));
   check("まちがいを、行と近い名前で知らせる", /行目：「波もん」という名前の箱がありません/.test(await text(".below")) && (await page.locator(".script .ink .bad").count()) === 1, await text(".below"));
   await shot("31-code-wrong");
-  await tab("ノード");
+  await front("ノード");
   check("まちがいがある間は、前のまま", (await page.locator(".node").count()) === 5 && (await line()) === 3, await line());
-  await tab("コード");
+  await front("つなぎ方のコード");
   check("ノードと行き来しても、書きかけが残る", (await now()).includes("絵: 波もん") && (await page.locator(".below .trouble").count()) === 1);
   await write((t) => t.replace("波もん", "波紋").replace("画面(波紋)", "画面(万華鏡)"));
   check("直すと、動く", (await page.locator(".below .trouble, .values .trouble").count()) === 0 && (await painted()) > 0.1, [await text(".below"), await painted()]);
   await page.getByLabel("箱のコード").click();
-  await page.locator(".monitor figcaption").click();
-  await tab("ノード");
+  await front("MONITOR");
+  await front("ノード");
   await page.waitForTimeout(700);
   check("ノードに戻すと、線がつながっていて、全部見える", (await line()) === 4 && (await page.locator(".node canvas").last().evaluate((c) => c.width > 0)), await line());
   for (const name of ["波紋", "万華鏡"]) { const n = page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp("^" + name + "$") }) }); check(`「${name}」の小さな絵も、また動く`, (await face(n.locator("canvas"))) > 0.05); }
   await shot("32-back");
   await page.keyboard.press("Control+z");
   check("コードで変えたことも、戻せる", (await line()) === 3, await line());
-  await tab("コード");
+  await front("つなぎ方のコード");
+  await complete(area, now);
   await area.click();
   await area.press("Control+End");
   await page.keyboard.type("// めも");
   await page.setViewportSize({ width: 860, height: 600 });
   await page.waitForTimeout(200);
   await shot("33-code-small");
-  check("狭い窓でも、コードが打てる", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".script textarea").clientHeight > 200));
+  check("狭い窓でも、コードが打てる", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".script textarea").clientHeight > 130));
   await tab("パネル");
   await tab("エディター");
   check("パネルと行き来しても、コードの見た目と、打った文字が残る", (await now()).endsWith("// めも"), (await now()).slice(-40));
-  await tab("ノード");
+  await front("ノード");
   await tab("パネル");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator(".cards.mine .card").first().click();
   await tab("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
+}
+
+/** 生成AI に頼む文をコピーし、答えを貼る */
+async function ask() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r/g, "")), title = () => page.getByLabel("エフェクトの名前").inputValue();
+  const heart = (s) => "できました。\n```hlsl\n// 名前: どきどきハート\n// 箱: キー\n// 箱: ハート\n// ハートの絵\nfloat4 heart(\n  float2 uv,\n  float3 tint,  // 色 = #ff3366：ハートの色\n  float size  // 大きさ 0..2 = 0.8：大きさ\n) {\n  return float4(tint, 1.0) * step(length(uv), " + s + ");\n}\n// 箱: 光らせる\n// つなぐ: キー.はじけ -> ハート.大きさ\n// つなぐ: ハート -> 光らせる\n// つなぐ: 光らせる -> 画面\n// 値: ハート.大きさ = 0.5..0.8\n// 値: ハート.まるみ = 1\n```\n改造してみてください。";
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("AI に下書きを作ってもらう");
+  await page.getByLabel("作りたいもの").fill("叩くとハートが出る");
+  await open("頼む文をコピー");
+  check("頼む文を、説明書ごとコピーできる", (await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"))) && (await copied()).trimEnd().endsWith("叩くとハートが出る") && (await copied()).includes("- 波紋："), (await copied()).slice(-60));
+  const answer = page.getByLabel("返ってきた答え"), start = page.getByRole("button", { name: "この下書きで始める" });
+  await answer.fill("作れません");
+  check("読めない答えでは、始められない", (await start.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
+  await answer.fill(heart("size"));
+  check("読めた数と、読めなかったところが出る", /箱 3つ・線 3本/.test(await text(".found")) && (await page.locator(".found li").count()) === 1, await text(".found"));
+  await shot("40-ask");
+  await start.click();
+  await page.waitForTimeout(700);
+  await page.locator(".monitor .view").click();
+  check("箱に分かれて並び、すぐ動く", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await title()) === "どきどきハート" && (await painted()) > 0.05, [await title(), await painted()]);
+  await shot("41-asked");
+  await open("AI に頼む");
+  await page.getByLabel("変えたいところ").fill("ゆっくりにして");
+  await open("頼む文をコピー");
+  await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
+  check("変えてもらうときは、いまの中身も入る", (await copied()).includes("# いまのエフェクト\n```\n// 名前: どきどきハート") && (await copied()).includes("// 値: ハート.大きさ = 0.5..0.8"), (await copied()).slice(-300));
+  await answer.fill("// 箱: 波紋\n// つなぐ: 波紋 -> 画面");
+  await open("この答えで、いまのものを変える");
+  check("いまのものが、変わる", (await page.locator(".node").count()) === 2 && (await title()) === "どきどきハート");
+  await open("戻す");
+  check("変える前に、戻せる", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3);
+  await page.locator(".node .head", { hasText: "ハート" }).click();
+  const code = page.getByLabel("箱のコード"), old = await code.inputValue();
+  await code.fill(old.replace("length", "lenth"));
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".toast.on")?.textContent.startsWith("コピーしました"));
+  check("直してもらう文に、コードとまちがいが入る", (await copied()).includes("lenth(uv)") && (await copied()).includes("（打ち間違い？）") || (await copied()).includes("「lenth」の名前が違うか"), (await copied()).slice(-300));
+  await page.evaluate((s) => navigator.clipboard.writeText(s), "直しました。\n```hlsl\n" + old + "\n```\nどうぞ");
+  await code.press("Control+v");
+  await page.waitForTimeout(900);
+  check("答えをまるごと貼ると、コードだけが入って直る", (await code.inputValue()) === old && (await page.locator(".trouble").count()) === 0, (await code.inputValue()).slice(0, 200));
+
+  // 箱1つだけを頼む
+  await open("この箱を AI に頼む");
+  await page.getByLabel("変えたいところ").fill("もっと丸く");
+  await open("頼む文をコピー");
+  await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
+  check("箱1つだけを頼む文に、全部の中身と、その箱のコードが入る", (await copied()).includes("箱「ハート」だけを") && (await copied()).includes("もっと丸く") && (await copied()).trimEnd().endsWith("```") && (await copied()).includes("# いまのエフェクト"), (await copied()).slice(-500));
+  await answer.fill("できました。\n```hlsl\n" + old.replace("float size", "float big") + "\n```");
+  check("替えると外れる線を、先に知らせる", (await text(".found li")) === "「キー」から「ハート」への線が、外れます", await text(".found"));
+  await answer.fill("できました。\n```hlsl\n" + old.replace("length(uv)", "length(uv) * 0.9") + "\n```\nどうぞ");
+  await shot("42-ask-box");
+  check("線がそのままなら、何も言わない", (await page.locator(".found li").count()) === 0 && (await text(".found")).includes("新しいコードが読めました"), await text(".found"));
+  await open("この答えで、箱を変える");
+  await page.waitForTimeout(500);
+  check("その箱だけが変わる", (await code.inputValue()).includes("* 0.9") && (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
+  await open("戻す");
+  check("箱を変える前に、戻せる", (await code.inputValue()) === old, (await code.inputValue()).slice(0, 200));
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
+
+/** 補完。終わったら、打つ前の文字に戻す */
+async function complete(area, now) {
+  const list = page.getByRole("listbox", { name: "書けるもの" }), options = async () => (await list.locator("b").allInnerTexts()).join("|"), picked = () => list.locator("[aria-selected=true] b").innerText();
+  const put = (a, s, at) => a.evaluate((el, [s, at]) => { el.focus(); const i = el.value.indexOf(s) + at; el.setSelectionRange(i, i); }, [s, at]);
+  const old = await now(), code = page.getByLabel("箱のコード");
+  await put(area, "画面(", 0);
+  await page.keyboard.type("rip");
+  check("打つと、書けるものが出る", (await options()).startsWith("波紋") && (await picked()) === "波紋", await options());
+  const gap = await page.evaluate(() => { const l = document.querySelector(".suggest").getBoundingClientRect(), a = document.querySelector(".script .paper").getBoundingClientRect(); return [l.left - a.left, l.top - a.top, l.right <= innerWidth && l.bottom <= innerHeight]; });
+  check("カーソルのそばに出る", Math.abs(gap[0]) < 12 && gap[1] > 100 && gap[2], gap);
+  await shot("34-suggest");
+  await page.keyboard.press("Enter");
+  check("Enter で、箱の行がまるごと入る", (await now()).includes("const 波紋2 = 箱.波紋({\n  色: \"#14fac8\",") && (await list.count()) === 0, await now());
+  await put(area, "画面(", 3);
+  await page.keyboard.press("Control+Space");
+  check("Ctrl+スペースで、つなげる箱が出る", (await options()).startsWith("波紋2|"), await options());
+  const same = await now();
+  await page.keyboard.press("Escape");
+  check("Esc で閉じて、文字は変わらない", (await list.count()) === 0 && (await now()) === same);
+  await put(area, "輪の数: ", 4);
+  await page.keyboard.press("Shift+End");
+  await page.keyboard.type(" ");
+  await page.keyboard.press("ArrowDown");
+  check("矢印で選べる", (await picked()) === "ゆらぎ.なめらか", await options());
+  await shot("35-suggest-value");
+  await list.getByRole("option").filter({ hasText: "lerp" }).click();
+  await page.keyboard.press("Tab");
+  check("候補を押しても入り、続けて次の候補が出る", (await now()).includes("輪の数: lerp(1, 12, ゆらぎ.なめらか),"), await now());
+  await page.waitForTimeout(550);
+  check("補完で書いたものが、そのまま動く", (await page.locator(".below .trouble").count()) === 0 && (await page.locator(".wires .line").count()) === 0, await text(".below"));
+  await put(code, ") {", 3);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("float far = smo");
+  check("箱の中身のコードでも、説明と一緒に出る", (await picked()) === "smoothstep" && (await text(".suggest p")).includes("なめらかに変わる"), [await options(), await text(".suggest p")]);
+  await shot("36-suggest-inside");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("0.0, 1.0, uv.");
+  check("「.」のあとにも出る", (await options()) === "x|y|xy|yx", await options());
+  await page.keyboard.press("Tab");
+  await page.keyboard.type(");");
+  check("カッコは閉じてあり、字下げもそろう", (await code.inputValue()).includes("\n  float far = smoothstep(0.0, 1.0, uv.x);\n"), (await code.inputValue()).slice(0, 400));
+  for (let i = 0; i < 40 && (await code.inputValue()).includes("float far"); i++) await page.keyboard.press("Control+z");
+  check("Ctrl+Z で、打つ前に戻る", !(await code.inputValue()).includes("float far"));
+  await page.waitForTimeout(550); // 箱のコードが読まれて、つなぎ方のコードに写るまで
+  await area.fill(old);
+  await page.waitForTimeout(550);
+  check("ほかの所を選ぶと、候補は消える", (await list.count()) === 0);
 }
 
 try {
@@ -452,6 +665,7 @@ try {
   check("1つだけ、初めの値に戻す", (await value("大きさ")) === "230" && (await page.getByRole("button", { name: "大きさを、初めの値に戻す" }).count()) === 0, await value("大きさ"));
   await page.getByLabel("エフェクトの名前").fill("やったー");
   await page.keyboard.press("Enter");
+  await pickScreen();
   await page.getByLabel("出し方", { exact: true }).selectOption("toggle");
   await page.waitForTimeout(4500);
   check("「もう一度叩くまで」にすると、秒の欄が消える", (await page.getByRole("slider", { name: "消えるまでの秒" }).count()) === 0);
@@ -466,10 +680,12 @@ try {
   check("一覧に、自分のエフェクトと見本が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 5, await text(".cards .name"));
   await shot("10-mine");
 
+  await frames();
   await nodes();
 
   await rename();
   await script();
+  await ask();
 
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");
@@ -490,7 +706,7 @@ try {
     if (w === 860) { await key("KeyQ").click(); await open("中身を変える"); }
     await page.waitForTimeout(250);
     await shot(n);
-    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= innerWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250 && document.querySelector(".fix button").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".side").getBoundingClientRect().left)));
+    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250 && document.querySelector(".fix button").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
   }
   check("エラーが無い", errors.length === 0, errors);
 } catch (e) {

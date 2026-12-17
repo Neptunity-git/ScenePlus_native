@@ -2,7 +2,7 @@
 // 使う人のコードを、パネルの側で動かさないために、絵にしてから渡す（ADR 0016 判断5）。
 import { howOf, onlyValuesDiffer, type Effect } from "./effect";
 import { Gl, type Program } from "./gl";
-import { boxOf, liveWires, mainType, nodeOf, type Node } from "./graph";
+import { boxOf, liveWires, lookOf, mainType, nodeOf, type Node } from "./graph";
 import type { At, FromLab, Tile, ToLab } from "./messages";
 import { Net, type Clock } from "./net";
 import { faceShader, screenShader, type Trouble } from "./shader";
@@ -33,7 +33,10 @@ class Lab {
   private tiles: Tile[] = [];
   private byKey = new Map<string, Tile>();
   private hover: { key: string; net: Net; program: Program; node: Node } | null = null;
-  private troubles = { build: new Map<number, Trouble[]>(), run: [] as Trouble[], open: [] as Trouble[], told: "" };
+  /** うまく動かないところ。run（動かしている途中のもの）は、キーを押している間だけ起きることもあるので、箱ごとに初めの1つを、コードが変わるまで覚えておく */
+  private troubles = { build: new Map<number, Trouble[]>(), run: new Map<number, Trouble>(), open: new Map<number, Trouble>(), told: "" };
+  /** コードのほか（値やつなぎ方）が変わった。それで直ったかもしれないので、次に叩いたときに、run を確かめ直す */
+  private recheck = false;
   constructor(private tell: Tell) {
     this.frame();
   }
@@ -44,6 +47,8 @@ class Lab {
     else if (m.t === "mouse") this.mouse = m.mouse;
     else if (m.t === "press") {
       this.mouse = m.mouse;
+      if (this.recheck) this.troubles.run.clear();
+      this.recheck = false;
       if (this.turn?.press(now)) this.restart(now);
       this.presses = [{ key: m.key, at: now, until: Infinity }, ...this.presses].slice(0, 8);
       this.count++;
@@ -70,9 +75,14 @@ class Lab {
   private open(effect: Effect) {
     const old = this.effect;
     this.effect = effect;
+    if (old && lookOf(old) !== lookOf(effect)) this.recheck = true;
     if (old && this.net && onlyValuesDiffer(old, effect)) return this.net.tune(effect);
     const net = new Net(this.gl, effect), before = this.net;
-    this.troubles.open = net.open(effect.nodes.map((n) => n.id), before ?? undefined);
+    // 同じコードの箱は作り直さないので、まちがいも、前に見つけたものを残す
+    for (const known of [this.troubles.open, this.troubles.run]) {
+      for (const id of known.keys()) if (nodeOf(effect, id)?.code !== nodeOf(old!, id)?.code) known.delete(id);
+    }
+    for (const t of net.open(effect.nodes.map((n) => n.id), before ?? undefined)) this.troubles.open.set(t.box, t);
     before?.close();
     this.net = net;
     this.turn = new Turn(howOf(effect, effect.show));
@@ -117,9 +127,9 @@ class Lab {
   private run(now: number) {
     const net = this.net!, last = this.presses[0], at = this.turn!.tick(now);
     const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, endTime: at?.endTime ?? 0, mouse: this.mouse };
-    this.troubles.run = net.step(clock, ...WIDE);
+    for (const t of net.step(clock, ...WIDE)) if (!this.troubles.run.has(t.box)) this.troubles.run.set(t.box, t);
     if (net.closed) net.restart(); // 作っている間は、終わっても最初からくり返す
-    const { open, run, build } = this.troubles, all = [...open, ...run, ...[...build.values()].flat()], sign = JSON.stringify(all);
+    const { open, run, build } = this.troubles, all = [...open.values(), ...run.values(), ...[...build.values()].flat()], sign = JSON.stringify(all);
     if (sign !== this.troubles.told) {
       this.troubles.told = sign;
       this.tell({ t: "troubles", all }, []);

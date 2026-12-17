@@ -1,0 +1,189 @@
+import { expect, test } from "vitest";
+import { howOf } from "../engine/effect";
+import { boxOf, liveWires, nodeOf, type Graph } from "../engine/graph";
+import { demoOf, PARTS, starter } from "../engine/parts";
+import { SAMPLES } from "../engine/samples";
+import { readCode, toCode } from "../studio/code";
+import { askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/draft";
+import { setCode, setValue } from "../studio/edit";
+
+const wires = (g: Graph) => liveWires(g).map((w) => `${nodeOf(g, w.from)!.name}.${w.out}>${nodeOf(g, w.to)!.name}.${w.slot}`).sort();
+const boxes = (g: Graph) => g.nodes.map(({ name, kind, code, values, to }) => ({ name, kind, code, values, to })).sort((a, b) => (a.name < b.name ? -1 : 1));
+const HEART = `はい、こちらです。
+\`\`\`hlsl
+// 名前: どきどきハート
+// 箱: キー
+// 箱: ハート
+// どきどきするハートの絵
+float4 heart(
+  float2 uv,
+  float3 tint,  // 色 = #ff3366：ハートの色
+  float size    // 大きさ 0..2 = 0.8：1 で画面いっぱいになる
+) {
+  return float4(tint, 1.0) * step(length(uv), size);
+}
+// 箱: 光らせる
+// つなぐ: キー.はじけ -> ハート.大きさ   // 叩くと大きくなる
+// つなぐ: ハート -> 光らせる
+// つなぐ: 光らせる -> 画面
+// 値: ハート.大きさ = 0.5..1.2
+// 値: 光らせる.強さ = 2
+// 出し方: 押している間、演出 1.5 秒
+\`\`\`
+楽しんでください！`;
+
+test("AI の答えを、箱とつながりにする", () => {
+  const d = readDraft(HEART)!;
+  expect([d.name, d.notes, d.show]).toEqual(["どきどきハート", [], { mode: "hold", seconds: null, out: 1.5 }]);
+  expect(wires(d.graph)).toEqual(["キー.pop>ハート.size", "ハート.out>光らせる.picture", "光らせる.out>画面.picture"].sort());
+  const heart = d.graph.nodes.find((n) => n.name === "ハート")!;
+  expect([heart.values, heart.to, heart.base, heart.kind]).toEqual([{ size: 0.5 }, { size: 1.2 }, "", "hlsl"]);
+  expect(new Set(d.graph.nodes.map((n) => n.x)).size, "左から右へ並ぶ").toBe(4);
+});
+test("コードの見た目でも、そのまま読める", () => {
+  const { graph } = readDraft(HEART)!, { text, names } = toCode(graph);
+  expect("next" in readCode(text, graph, names)).toBe(true);
+});
+test("読めないところは飛ばして知らせ、読めたところだけで動かす", () => {
+  const d = readDraft(HEART.replace("// つなぐ: 光らせる -> 画面", "// つなぐ: 光らす -> 画面").replace("ハート.大きさ = 0.5..1.2", "ハート.大きさ = 0.5..9").replace("// 値: 光らせる.強さ = 2", "// 値: 光らせる.つよさ = 2\n// 箱: なぞ"))!;
+  expect(d.notes).toEqual(["箱「なぞ」は、用意された箱ではなく、コードもありません", "線「光らす -> 画面」：「光らす」という箱がありません", "値「ハート.大きさ = 0.5..9」：0〜2 に収めました", "値「光らせる.つよさ = 2」：その名前の値がありません", "画面につなぐ行が読めなかったので、「光らせる」をつなぎました"]);
+  expect(wires(d.graph)).toContain("光らせる.out>画面.picture");
+});
+test("形の違い・輪になる線は、つながない", () => {
+  const d = readDraft("// 箱: 波紋\n// 箱: 動かす\n// 箱: 万華鏡\n// つなぐ: 波紋 -> 動かす.横\n// つなぐ: 動かす -> 万華鏡\n// つなぐ: 万華鏡 -> 動かす\n// つなぐ: 万華鏡 -> 画面")!;
+  expect(d.notes.length).toBe(3);
+  expect(wires(d.graph), "つなげなかった波紋は、重ねて出す").toEqual(["動かす.out>万華鏡.picture", "万華鏡.out>重ねる.front", "波紋.out>重ねる.back", "重ねる.over>画面.picture"].sort());
+});
+test("コードが1つだけの答えは、箱1つにする。コードが無ければ、読めない", () => {
+  const js = readDraft("```js\nfunction draw(ctx, w, h) {\n  ctx.fillRect(0, 0, w, h);\n}\n```")!, hlsl = readDraft("float4 f(float2 uv) { return 0.0; }")!;
+  expect([js.graph.nodes[0]!.kind, wires(js.graph)]).toEqual(["js", ["AIの箱.out>画面.picture"]]);
+  expect([hlsl.graph.nodes[0]!.kind, hlsl.graph.wires.length]).toEqual(["hlsl", 1]);
+  expect(readDraft("すみません、作れません。")).toBe(null);
+  expect(onlyCode("直しました。\n```hlsl\n// 箱: 波紋\nfloat4 f(float2 uv) {\n  return 0.0;\n}\n```\nどうぞ")).toEqual({ kind: "hlsl", code: "float4 f(float2 uv) {\n  return 0.0;\n}" });
+});
+/** 本物の生成AI の答え（2026-12-17）。見出しの頭の「//」が無く、絵の入口がない箱に絵をつないでいる */
+const REAL = `箱: キー
+箱: 虹の色
+箱: 図形
+箱: 図形2 = 図形
+箱: 回転する幾何模様
+// 幾何学模様がゆっくり回転しながら、幾重にも重なる芸術的なリングを描く
+float4 geometryArt(
+  float2 uv,
+  float3 tint,        // 色 = #35d9ff：模様の基本色
+  float size,         // 大きさ 0.1..1.5 = 0.85：模様全体の大きさ
+  float rotation,     // 回転 0.0..6.28 = 0.0：模様の回転角度
+  float complexity    // 細かさ 1.0..12.0 = 8.0：幾何模様の細かさ
+) {
+  float2 p = uv / size;
+  float a = atan2(p.y, p.x) + rotation;
+  float r = length(p);
+  float sector = 6.2831853 / complexity;
+  float angle = abs(frac(a / sector + 0.5) - 0.5) * sector;
+  float d = abs(r - (0.42 + 0.12 * cos(angle * complexity)));
+  float line = 1.0 - smoothstep(0.006, 0.018, d);
+  float inner = 1.0 - smoothstep(0.008, 0.02, abs(r - 0.24));
+  float outer = 1.0 - smoothstep(0.008, 0.02, abs(r - 0.68));
+  float glow = exp(-d * 18.0) * 0.35;
+  float alpha = saturate(line + inner + outer + glow);
+  float3 col = tint * (0.65 + 0.35 * cos(a * 3.0 + r * 8.0));
+  return float4(col * alpha, alpha);
+}
+
+箱: 波紋
+箱: 光の粒
+箱: 重ねる
+箱: 光らせる
+
+つなぐ: キー.はじけ -> 虹の色.虹のどこか
+値: 虹の色.白っぽさ = 0.25
+つなぐ: 虹の色.色 -> 図形.色
+値: 図形.角の数 = 6
+値: 図形.大きさ = 0.85
+値: 図形.とがり = 0.65
+値: 図形.回転 = 0.15
+値: 図形.中をぬく = 0.8
+つなぐ: 図形 -> 回転する幾何模様
+つなぐ: キー.でたらめ -> 回転する幾何模様.回転
+値: 回転する幾何模様.大きさ = 0.85
+値: 回転する幾何模様.細かさ = 8.0
+
+値: 波紋.色 = #35d9ff
+値: 波紋.輪の数 = 5
+値: 波紋.輪の太さ = 0.08
+値: 波紋.広がり = 1.4
+
+値: 光の粒.色 = #ff55cc
+値: 光の粒.粒の数 = 12
+値: 光の粒.粒の大きさ = 0.12
+値: 光の粒.のぼる速さ = 0.25
+
+つなぐ: 回転する幾何模様 -> 重ねる.うしろの絵
+つなぐ: 波紋 -> 重ねる.手前の絵
+値: 重ねる.手前の濃さ = 0.75
+つなぐ: 重ねる.重ねた絵 -> 光らせる
+値: 光らせる.広がり = 0.08
+値: 光らせる.強さ = 1.2
+つなぐ: 光らせる -> 画面
+
+出し方: 叩くと 3 秒`;
+test("見出しの頭の「//」が抜けていても、読める", () => {
+  const d = readDraft(REAL)!;
+  expect(d.graph.nodes.length).toBe(13);
+  expect(d.notes).toEqual(["線「図形 -> 回転する幾何模様」：つなげる入口がありません", "「図形」「図形2」「光の粒」は、画面に届いていなかったので、「重ねる」でうしろに足しました。要らなければ、線を外してください"]);
+  expect(d.show.seconds).toBe(3);
+  expect(wires(d.graph)).toEqual(["キー.pop>虹の色.place", "虹の色.out>図形.tint", "キー.dice>回転する幾何模様.rotation", "回転する幾何模様.out>重ねる.back", "波紋.out>重ねる.front", "重ねる.over>光らせる.picture", "光らせる.out>重ねる2.front", "図形.out>重ねる2.back", "重ねる2.over>重ねる3.front", "図形2.out>重ねる3.back", "重ねる3.over>重ねる4.front", "光の粒.out>重ねる4.back", "重ねる4.over>画面.picture"].sort());
+  const bare = readDraft(HEART.replace(/^\/\/ (名前|箱|つなぐ|値|出し方):/gm, "$1:"))!;
+  expect(bare).toEqual(readDraft(HEART));
+  expect(onlyCode("箱: あ\nfloat4 f(float2 uv) {\n  return 0.0;\n}")?.code).toBe("float4 f(float2 uv) {\n  return 0.0;\n}");
+});
+test("画面に届いていない絵は、重ねて画面に出す", () => {
+  // 2026-12-17 の2回目の答えの形：図形・波紋・光の粒を作ったのに、画面には模様しかつないでいない
+  const some = "// 箱: 万華鏡\n// 箱: 図形\n// 箱: 波紋\n// 箱: 重ねる\n// 箱: 光の粒\n// つなぐ: 図形 -> 重ねる.手前の絵\n// つなぐ: 波紋 -> 重ねる.うしろの絵\n";
+  const d = readDraft(some + "// つなぐ: 万華鏡 -> 画面")!;
+  expect(d.notes).toEqual(["「重ねる」「光の粒」は、画面に届いていなかったので、「重ねる」でうしろに足しました。要らなければ、線を外してください"]);
+  expect(wires(d.graph)).toEqual(["図形.out>重ねる.front", "波紋.out>重ねる.back", "万華鏡.out>重ねる2.front", "重ねる.over>重ねる2.back", "重ねる2.over>重ねる3.front", "光の粒.out>重ねる3.back", "重ねる3.over>画面.picture"].sort());
+  // 画面に何本もつないだとき：あとに書いたものが手前
+  const many = readDraft("// 箱: 図形\n// 箱: 波紋\n// つなぐ: 図形 -> 画面\n// つなぐ: 波紋 -> 画面")!;
+  expect(many.notes).toEqual(["画面につなげる絵は1枚なので、2枚を「重ねる」でまとめました"]);
+  expect(wires(many.graph)).toEqual(["波紋.out>重ねる.front", "図形.out>重ねる.back", "重ねる.over>画面.picture"].sort());
+  // 絵を出さない箱は、知らせるだけ
+  expect(readDraft("// 箱: キー\n// 箱: 波紋\n// つなぐ: 波紋 -> 画面")!.notes).toEqual(["「キー」は、画面に届いていないので、何も起きません"]);
+});
+test("説明書の例は、どれも、そのまま動く", () => {
+  const all = [...GUIDE.matchAll(/^### 例.*\n([\s\S]*?)(?=\n##)/gm)].map((m) => readDraft(m[1]!)!);
+  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []]]);
+});
+test("AI に渡す書き方にして、読み直しても、同じもの", () => {
+  const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));
+  for (const g of [wave, own, ...SAMPLES, ...PARTS.map(demoOf)].map((g) => ({ name: "ため し", show: {}, ...g }))) {
+    const text = toDraft(g), d = readDraft("```\n" + text + "\n```")!;
+    if (!g.nodes.some((n) => n.kind === "screen")) { expect(d.notes.filter((n) => !n.includes("画面に")), text).toEqual([]); continue; }
+    expect(d.notes, text).toEqual([]);
+    expect(boxes(d.graph).map((b) => ({ ...b, to: 0 })), text).toEqual(boxes(g).map((b) => ({ ...b, to: 0 })));
+    expect(wires(d.graph), text).toEqual(wires(g));
+    expect(howOf(d.graph, d.show), text).toMatchObject({ mode: howOf(g, g.show).mode, seconds: howOf(g, g.show).seconds });
+    expect(d.name).toBe(g.name);
+  }
+});
+test("頼む文には、箱の一覧・点滅の注意・お願いが入る", () => {
+  for (const p of PARTS.filter((x) => x.cat !== "own")) expect(GUIDE).toContain(`- ${p.name}：`);
+  expect(GUIDE).not.toContain("{{");
+  expect(GUIDE).toContain("点滅させない");
+  expect(askText("ハートがほしい")).toMatch(/# お願い\nハートがほしい\n$/);
+  expect(askText("ゆっくり", { name: "あ", ...starter() })).toContain("# いまのエフェクト\n```\n// 名前: あ\n// 箱: ゆらぎ");
+});
+test("箱1つだけを頼むとき、答えがどの形でも、その箱のコードだけを取り出す", () => {
+  const g = { name: "あ", ...starter() }, ripple = g.nodes.find((n) => n.name === "波紋")!, code = "float4 f(float2 uv) {\n  return 0.0;\n}";
+  const ask = askBoxText("ゆっくり", g, ripple, [{ line: 3, text: "だめ", raw: "bad" }]);
+  for (const part of ["# いまのエフェクト", "箱「波紋」だけを", "ゆっくり", ripple.code.trim(), "- 3行目：だめ（bad）"]) expect(ask).toContain(part);
+  expect(askBoxText("", g, ripple)).not.toContain("うまく動かないところ");
+  expect(readBox("はい。\n```hlsl\n" + code + "\n```", "波紋")).toEqual({ kind: "hlsl", code });
+  // 頼んだのと違って、エフェクトの全部が返ってきたとき
+  const all = "```\n// 箱: ゆらぎ\n// 箱: 波 紋 2\n" + code + "\n// つなぐ: 波 紋 2 -> 画面\n```";
+  expect(readBox(all.replaceAll("波 紋 2", "波_紋_2"), "波 紋 2")).toEqual({ kind: "hlsl", code });
+  expect(readBox(all, "虹の色")).toBeNull();
+  expect(readBox("できません", "波紋")).toBeNull();
+  expect(lostWires(g, setCode(g, ripple.id, ripple.code.replace("float speed", "float pace")))).toEqual([]);
+  expect(lostWires(g, setCode(g, ripple.id, code))).toEqual(["「虹の色」から「波紋」への線が、外れます"]);
+});
