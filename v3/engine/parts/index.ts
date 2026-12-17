@@ -41,8 +41,8 @@ import trail from "./trail.hlsl?raw";
 import wave from "./wave.hlsl?raw";
 
 export type Cat = "make" | "change" | "mix" | "number" | "color" | "own";
-/** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 */
-export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string };
+/** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 / base・values：使う人が道具箱に入れた箱の、もとにした箱と、変えてある値 */
+export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string; base?: string; values?: Record<string, Value> };
 
 const of = (cat: Cat, id: string, name: string, code: string, also = "", kind: Kind = "hlsl"): Part => ({ id: "box:" + id, name, cat, kind, code: code.replace(/\r/g, "").trimEnd(), also });
 // 番号（box:…）は、しまったエフェクトの中に残る。あとから変えない
@@ -101,19 +101,19 @@ const TRY: Record<string, { values?: Record<string, Value>; move: [string, numbe
 /** 見せたい箱は、いつも 1 番 */
 export function demoOf(p: Part): Graph {
   const g: Graph = { nodes: [], wires: [] };
-  const add = (id: string, values: Record<string, Value> = {}) => {
-    const d = partOf(id)!, n: Node = { id: g.nodes.length + 1, name: d.name, base: id, kind: d.kind, code: d.code, values: { ...values }, to: {}, x: 0, y: 0 };
+  const add = (d: Part, values: Record<string, Value> = {}) => {
+    const n: Node = { id: g.nodes.length + 1, name: d.name, base: d.base ?? d.id, kind: d.kind, code: d.code, values: { ...values }, to: {}, x: 0, y: 0 };
     g.nodes.push(n);
     return n;
   };
-  const me = add(p.id, TRY[p.id]?.values), box = boxOf(p), type = box.outputs[0]?.type;
+  const base = p.base || p.id, me = add(p, { ...TRY[base]?.values, ...p.values }), box = boxOf(p), type = box.outputs[0]?.type;
   const drive = (slot: string, out: string, from: number, to: number) => {
-    g.wires.push({ from: add("box:wave", { speed: 0.4 }).id, out, to: 1, slot });
+    g.wires.push({ from: add(partOf("box:wave")!, { speed: 0.4 }).id, out, to: 1, slot });
     me.values[slot] = from;
     me.to[slot] = to;
   };
-  box.inputs.filter((a) => a.type === "image").forEach((a, i) => g.wires.push({ from: add("box:" + (FEED[p.id]?.[i] ?? ["shape", "ripple"][i % 2])).id, out: "out", to: 1, slot: a.name }));
-  const move = TRY[p.id]?.move;
+  box.inputs.filter((a) => a.type === "image").forEach((a, i) => g.wires.push({ from: add(partOf("box:" + (FEED[base]?.[i] ?? ["shape", "ripple"][i % 2]))!).id, out: "out", to: 1, slot: a.name }));
+  const move = TRY[base]?.move;
   if (move) drive(move[0], "soft", move[1], move[2]);
   // 受け取った数を変えるだけの箱は、動く数を渡さないと何も起きない
   const a = type && type !== "image" && !/\b(time|mouse|key\w+|endTime)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);

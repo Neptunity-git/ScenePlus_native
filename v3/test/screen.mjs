@@ -118,6 +118,54 @@ async function frames() {
   await open("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
 }
+/** 自分の箱を、道具箱に入れる */
+async function myBoxes() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), mine = () => text(".owntile .tile b"), pick = (name) => page.locator(".node .head", { hasText: name }).first().click();
+  const slide = (name, v) => page.getByRole("slider", { name, exact: true }).fill(String(v)), undo = () => page.locator(".toast button").click(), first = page.locator(".owntile").first();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("＋ 箱をつないで、新しく作る");
+  await pick("波紋");
+  check("用意された箱のままなら、道具箱に入れるボタンは出ない", (await page.locator(".keepbox").count()) === 0 && (await page.locator(".owntile").count()) === 0);
+  await slide("輪の数", 12);
+  await open("＋ 道具箱に入れる");
+  check("自分の箱が、道具箱の一番上に入る", (await mine()) === "波紋" && (await text(".toolbox h2")).startsWith("わたしの箱") && (await text(".keepbox")).includes("入っています"), [await mine(), await text(".toolbox h2"), await text(".keepbox")]);
+  await page.waitForTimeout(900);
+  check("自分の箱にも、小さな絵ができる", (await face(first.locator("canvas"))) > 0.02, await face(first.locator("canvas")));
+  await slide("輪の数", 3);
+  check("変えると、入れ替えるか、別に入れるかを選べる", (await text(".keepbox button")) === "道具箱の「波紋」を、これに替える|別の箱として入れる", await text(".keepbox button"));
+  await open("別の箱として入れる");
+  for (const i of [4, 5, 6, 7, 8, 9, 10, 11].filter((i) => i !== 4).slice(0, 7)) { await slide("輪の数", i); await open("別の箱として入れる"); }
+  check("多いときは、少しだけ出す", (await page.locator(".owntile").count()) === 6 && (await text(".more")) === "全部見る（9）", [await mine(), await text(".more")]);
+  await page.waitForTimeout(500);
+  await shot("60-my-boxes");
+  await page.locator(".more").click();
+  check("全部見る", (await page.locator(".owntile").count()) === 9, await mine());
+  await page.locator(".owntile", { has: page.getByRole("button", { name: "波紋", exact: true }) }).hover();
+  await page.getByRole("button", { name: "「波紋」に ★ を付ける" }).click();
+  check("★ を付けると、先頭に並ぶ", (await mine()).startsWith("波紋|") && (await page.locator(".owntile.star").count()) === 1, await mine());
+  await first.hover();
+  await page.getByRole("button", { name: "「波紋」の名前を変える" }).click();
+  await page.getByLabel("道具箱の箱の名前").fill("ひろい波紋");
+  await page.keyboard.press("Enter");
+  check("道具箱の中で、名前を変える", (await mine()).startsWith("ひろい波紋|"), await mine());
+  await shot("61-my-boxes-all");
+  await page.getByLabel("箱をさがす").fill("ひろい");
+  check("自分の箱も、さがせる", (await text(".tile b")) === "ひろい波紋", await text(".tile b"));
+  await page.getByLabel("箱をさがす").fill("");
+  await first.locator(".tile").click();
+  check("道具箱から、値ごと足せる", (await page.getByLabel("箱の名前").inputValue()) === "ひろい波紋" && (await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue()) === "12", await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue());
+  await open("AI に頼む");
+  check("★ の箱を、生成AI に教えると伝える", (await text(".ask .step")).includes("★ を付けた自分の箱（1つ）"), await text(".ask .step"));
+  await page.getByRole("button", { name: "やめる" }).click();
+  await first.hover();
+  await page.getByRole("button", { name: "「ひろい波紋」を道具箱から消す" }).click();
+  check("道具箱から消しても、使った箱は残る", (await page.locator(".owntile").count()) === 8 && (await page.locator(".node .head", { hasText: "ひろい波紋" }).count()) === 1, await mine());
+  await undo();
+  check("消したのを、元に戻す", (await mine()).startsWith("ひろい波紋|"), await mine());
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
 /** 箱をつなぐ画面 */
 async function nodes() {
   const node = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) }), tile = (name) => page.getByRole("button", { name, exact: true }).and(page.locator(".tile"));
@@ -686,6 +734,7 @@ try {
   await rename();
   await script();
   await ask();
+  await myBoxes();
 
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");

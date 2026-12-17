@@ -31,7 +31,6 @@ class Lab {
   private next = 0;
   private odd = false;
   private tiles: Tile[] = [];
-  private byKey = new Map<string, Tile>();
   private hover: { key: string; net: Net; program: Program; node: Node } | null = null;
   /** うまく動かないところ。run（動かしている途中のもの）は、キーを押している間だけ起きることもあるので、箱ごとに初めの1つを、コードが変わるまで覚えておく */
   private troubles = { build: new Map<number, Trouble[]>(), run: new Map<number, Trouble>(), open: new Map<number, Trouble>(), told: "" };
@@ -55,12 +54,10 @@ class Lab {
     } else if (m.t === "release") {
       for (const p of this.presses) if (p.key === m.key && p.until === Infinity) p.until = now;
       if (!this.held) this.turn?.release(now);
-    } else if (m.t === "tiles") {
-      this.tiles.push(...m.list);
-      for (const t of m.list) this.byKey.set(t.key, t);
-    } else {
+    } else if (m.t === "tiles") this.tiles.push(...m.list);
+    else {
       this.hover?.net.close();
-      const t = m.key === null ? undefined : this.byKey.get(m.key), made = t && this.look(t);
+      const t = m.tile, made = t && this.look(t);
       this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)! } : null;
     }
   }

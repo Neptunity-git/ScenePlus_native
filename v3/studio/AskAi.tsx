@@ -2,10 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { boxOf, nodeOf, type Kind, type Node } from "../engine/graph";
 import type { Trouble } from "../engine/shader";
-import type { Mine } from "./backend";
+import type { Mine, MyBox } from "./backend";
 import { copyText } from "./copy";
 import { askBoxText, askText, lostWires, readBox, readDraft, type Draft } from "./draft";
 import { setCode } from "./edit";
+import { forAi } from "./shelf";
 
 type Props = {
   /** いま開いているもの。あれば、それを変えてもらう */
@@ -14,14 +15,16 @@ type Props = {
   box?: Node;
   only: boolean;
   troubles: Trouble[];
+  /** 道具箱の、自分の箱。★ の付いたものを、生成AI に教える */
+  shelf: MyBox[];
   onUse: (d: Draft) => void;
   onUseBox: (id: number, code: string, kind: Kind) => void;
   onClose: () => void;
 };
-export function AskAi({ now, box: picked, only, troubles, onUse, onUseBox, onClose }: Props) {
+export function AskAi({ now, box: picked, only, troubles, shelf, onUse, onUseBox, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), [want, setWant] = useState(""), [copied, setCopied] = useState<boolean | null>(null), [answer, setAnswer] = useState(""), [one, setOne] = useState(only);
   const box = now && one ? picked : undefined;
-  const read = useMemo(() => (answer.trim() && !box ? readDraft(answer) : null), [answer, box]);
+  const mine = useMemo(() => forAi(shelf), [shelf]), read = useMemo(() => (answer.trim() && !box ? readDraft(answer, mine) : null), [answer, box, mine]);
   const part = useMemo(() => {
     const got = answer.trim() && box && now ? readBox(answer, box.name) : null;
     if (!got) return null;
@@ -29,7 +32,7 @@ export function AskAi({ now, box: picked, only, troubles, onUse, onUseBox, onClo
     return { ...got, notes: [...(problem ? [problem] : []), ...lostWires(now!, next)] };
   }, [answer, box, now]);
   useEffect(() => { dialog.current!.showModal(); }, []);
-  const copy = async () => setCopied(await copyText(box ? askBoxText(want, now!, box, troubles) : askText(want, now), dialog.current!));
+  const copy = async () => setCopied(await copyText(box ? askBoxText(want, now!, box, troubles) : askText(want, now, mine), dialog.current!));
   const pick = (one: boolean) => { setOne(one); setCopied(null); };
   const notes = (box ? part : read)?.notes ?? [], example = box ? "例：もっと大きくして、最後にぱっと散るようにしたい" : now ? "例：もっとゆっくりにして、色を夕焼けみたいにしたい" : "例：叩くとハートがはじけて、ゆっくり落ちていく";
   return (
@@ -43,7 +46,7 @@ export function AskAi({ now, box: picked, only, troubles, onUse, onUseBox, onClo
         <textarea rows={3} value={want} placeholder={box && troubles.length ? "うまく動かないところは、書かなくても伝わります" : example} onChange={(e) => { setWant(e.target.value); setCopied(null); }} /></label>
       <div className="step"><b>2. 頼む文をコピーして、いつもの生成AI に貼って送る</b>
         <button className="yellow" onClick={() => void copy()}>頼む文をコピー</button>
-        <span role="status">{copied === null ? "書いたことに、エフェクトの書き方の説明書が付きます" : copied ? "コピーしました。ブラウザで、ChatGPT・Claude・Gemini などに貼ってください" : "コピーできませんでした"}</span></div>
+        <span role="status">{copied === null ? `書いたことに、エフェクトの書き方の説明書${!box && mine.length ? `と、★ を付けた自分の箱（${mine.length}つ）の使い方` : ""}が付きます` : copied ? "コピーしました。ブラウザで、ChatGPT・Claude・Gemini などに貼ってください" : "コピーできませんでした"}</span></div>
       <label><b>3. 返ってきた答えを、まるごと貼る</b>
         <textarea rows={6} value={answer} spellCheck={false} placeholder="ここを押して、Ctrl+V" onChange={(e) => setAnswer(e.target.value)} /></label>
       <div className="found" role="status">

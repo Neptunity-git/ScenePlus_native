@@ -24,6 +24,9 @@ export function toWord(s: string): string {
   return isWord(t) ? t : "_" + t;
 }
 
+/** AI とやりとりする書き方（draft.ts）の記号とまぎれる字だけを、箱の名前から除く */
+export const plainName = (s: string) => s.replace(/[.．=＝「」`■●◆→⇒←>/\s]+/g, "_").replace(/^_+|_+$/g, "") || "箱";
+
 type Origin = { base: string; name: string; kind: Kind; code: string };
 /** 「箱.◯◯」の ◯◯ から、箱を引く。見本も、箱として使える */
 export const KINDS = new Map<string, Origin>([...SAMPLES.map((s) => ({ ...s.nodes[0]!, base: s.id, name: s.name })), ...PARTS.map((p) => ({ ...p, base: p.id }))].map((o) => [toWord(o.name), o]));

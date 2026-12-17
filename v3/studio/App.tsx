@@ -1,11 +1,11 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Effect } from "../engine/effect";
-import { liveWires, lookOf, nodeOf, type Kind } from "../engine/graph";
+import { boxOf, liveWires, lookOf, nodeOf, type Kind, type Node } from "../engine/graph";
 import type { Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import type { Trouble } from "../engine/shader";
-import type { Backend, Board, Busy, Mine, PanelStart, Settings } from "./backend";
+import type { Backend, Board, Busy, Mine, MyBox, PanelStart, Settings } from "./backend";
 import * as b from "./board";
 import { AskAi } from "./AskAi";
 import { BoxCode } from "./BoxCode";
@@ -26,6 +26,7 @@ import { Monitor, type MonitorHandle } from "./Monitor";
 import { Name } from "./Name";
 import { Nodes, type Picked, type Views } from "./Nodes";
 import { SetBar } from "./SetBar";
+import { copyBox, useShelf } from "./shelf";
 import { SettingsDialog } from "./SettingsDialog";
 import { Tips } from "./Tips";
 import { Toast, type Note } from "./Toast";
@@ -79,6 +80,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     if (png) setThumbs((t) => new Map(t).set(e.id, URL.createObjectURL(new Blob([png], { type: "image/png" }))));
   }, []);
   const mine = useMine(backend, start.effects, makeThumb, (why) => say(`保存できませんでした：${why}`));
+  /** 道具箱に入れた、自分の箱 */
+  const shelf = useShelf(backend, start.boxes, say);
   const own = useMemo(() => [...mine.list].reverse(), [mine.list]), draft = making?.h.now;
   const effects = useMemo<Effect[]>(() => [...(draft && !own.some((e) => e.id === draft.id) ? [draft] : []), ...own, ...SAMPLES], [own, draft]);
   const effectOf = useCallback((id: string) => effects.find((e) => e.id === id), [effects]);
@@ -193,6 +196,16 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     editLatest.current(() => next, `箱${id}を足す`);
     setPicked({ node: id });
   }, []);
+  const keepBox = (n: Node, old?: MyBox) => {
+    if (boxOf(n).problem || troubles.some((t) => t.box === n.id)) return say("うまく動いていない箱です。直してから入れてください");
+    const made = copyBox(n, shelf.list, old);
+    shelf.keep(made);
+    say(old ? `道具箱の「${made.name}」を、いまの箱に替えました` : `道具箱の「わたしの箱」に「${made.name}」を入れました`, () => (old ? shelf.keep(old) : shelf.remove(made.id)));
+  };
+  const dropBox = useCallback((b: MyBox) => {
+    shelf.remove(b.id);
+    say(`道具箱から「${b.name}」を消しました（作ったエフェクトは変わりません）`, () => shelf.keep(b));
+  }, [shelf.keep, shelf.remove, say]);
   const editLatest = useRef(editNow);
   editLatest.current = editNow;
   useEffect(() => lab.hear((m) => { if (m.t === "troubles") setTroubles(m.all); }), [lab]);
@@ -406,7 +419,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </Fragment>}
       {draft && <Fragment>
         {dock.frame}
-        {dock.shown("tools") && <div className="pane" style={dock.style("tools")}><Toolbox onAdd={addBox} /></div>}
+        {dock.shown("tools") && <div className="pane" style={dock.style("tools")}><Toolbox mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox} /></div>}
         {dock.shown("nodes") && <div className="pane" style={dock.style("nodes")}>
           <Nodes key={draft.id} effect={draft} picked={pickedNow} views={views.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} /></div>}
         {dock.shown("wiring") && <div className="pane" style={dock.style("wiring")}>
@@ -422,7 +435,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           <div className="others">{draft.nodes.filter((n) => n.id !== box?.id && troubles.some((t) => t.box === n.id)).map((n) => (
             <p key={n.id} className="trouble other"><span>箱「{n.name}」が、うまく動いていません</span><button className="small" onClick={() => { setPicked({ node: n.id }); dock.show("code"); }}>直し方を見る</button></p>
           ))}</div>
-          {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
+          {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
           onAskKey={askKeyFor} onMake={openMake} onRename={rename} onDelete={deleteMine}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
@@ -431,7 +444,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
-      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} troubles={boxTroubles} onUse={useDraft} onUseBox={useBox} onClose={() => setAsking(null)} />}
+      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} troubles={boxTroubles} shelf={shelf.list} onUse={useDraft} onUseBox={useBox} onClose={() => setAsking(null)} />}
       <Toast note={note} onClose={() => setNote(null)} />
       <Tips />
     </div>

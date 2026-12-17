@@ -16,7 +16,7 @@ export type ToLab =
   /** 道具箱の絵を作る。node は、見せる箱 */
   | { t: "tiles"; list: Tile[] }
   /** マウスを乗せている間だけ、道具箱の絵を動かす */
-  | { t: "hover"; key: string | null };
+  | { t: "hover"; tile: Tile | null };
 export type Tile = { key: string; graph: Graph; node: number };
 export type FromLab =
   | { t: "face"; id: number; face: ImageBitmap }

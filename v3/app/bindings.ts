@@ -18,6 +18,9 @@ export const commands = {
 	/** 作ったエフェクトをしまう。同じ番号のものは、入れ替える */
 	saveEffect: (effect: Effect, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("save_effect", { effect }, options)),
 	removeEffect: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_effect", { id }, options)),
+	/** 箱を道具箱に入れる。同じ番号のものは、入れ替える */
+	saveBox: (myBox: MyBox, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("save_box", { myBox }, options)),
+	removeBox: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_box", { id }, options)),
 	setSettings: (settings: Settings, options?: InvokeOptions) => typedError<Settings, string>(__TAURI_INVOKE("set_settings", { settings }, options)),
 	screens: (options?: InvokeOptions) => __TAURI_INVOKE<Screen[]>("screens", undefined, options),
 	/** エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る */
@@ -175,6 +178,22 @@ export type MouseMoved = {
 	mouse: [number, number],
 };
 
+export type MyBox = {
+	version: number,
+	id: string,
+	name: string,
+	/**  もとにした箱の番号。無ければ空 */
+	base: string,
+	kind: Kind,
+	code: string,
+	/**  コードに書いてある初めの値から、変えたものだけ */
+	values: { [key in string]: Value },
+	/**  ★ を付けた */
+	star: boolean,
+	/**  最後に使った（入れた）時刻。1970年からのミリ秒 */
+	used: number,
+};
+
 /**  箱（ADR 0010）。形の意味は、画面の側の engine/graph.ts */
 export type Node = {
 	id: number,
@@ -207,6 +226,7 @@ export type PanelStart = {
 	board: Board,
 	settings: Settings,
 	effects: Effect[],
+	boxes: MyBox[],
 	labels: KeyLabel[],
 	state: EngineState,
 };

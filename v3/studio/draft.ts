@@ -1,28 +1,31 @@
 // AI の下書き（ADR 0010 判断4・ADR 0021）：外の生成AI に頼む文を作り、返ってきた答えを、箱とつながりにする。
 import { boxOf, liveWires, MARK, nodeOf, screenOf, single, stripComments, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Graph, type Kind, type Node, type PortType } from "../engine/graph";
 import { howOf, type Mode, type Show } from "../engine/effect";
-import { PARTS, partOf } from "../engine/parts";
-import { keyOf, named, refText, toWord } from "./code";
+import { PARTS, partOf, type Part } from "../engine/parts";
+import { keyOf, named, plainName, refText, toWord } from "./code";
 import { addPart, connect, setNode, setTo, setValue } from "./edit";
 import { freeName } from "./effects";
 import { arrange } from "./layout";
 import guide from "./guide.md?raw";
 
 // ───── 頼む文 ─────
-const BOXES = PARTS.filter((p) => p.cat !== "own").map((p) => {
+function lineOf(p: Part): string {
   const { inputs, outputs } = boxOf(p), mark = (type: Arg["type"]) => (type === "text" ? "文字：" : MARK[type]);
   const ins = inputs.map((a) => mark(a.type) + a.label + (a.type === "number" ? `(${a.min}..${a.max}${a.port ? "" : "・線は不可"})` : "")), outs = outputs.map((o) => mark(o.type) + o.label);
   return `- ${p.name}：${ins.join(" ") || "なし"} → ${outs.join(" ")}　（${boxOf(p).about}）`;
-}).join("\n");
-export const GUIDE = guide.replace(/\r/g, "").replace("{{BOXES}}", () => BOXES).trimEnd();
+}
+/** mine：道具箱の自分の箱のうち、生成AI に教えるもの（shelf.ts の forAi） */
+const guideWith = (mine: Part[]) => guide.replace(/\r/g, "").replace("{{BOXES}}", () => [...PARTS.filter((p) => p.cat !== "own").map(lineOf),
+  ...(mine.length ? ["", "### 私が作っておいた箱（お願いに合うものがあれば、使ってください。使い方は用意された箱と同じで、コードは書きません）", ...mine.map(lineOf)] : [])].join("\n")).trimEnd();
+export const GUIDE = guideWith([]);
 const fence = (s: string) => "```\n" + s.trimEnd() + "\n```";
 
 type Drawn = Graph & { name: string; show?: Show };
 /** now：いまのエフェクトを変えてもらうとき */
-export function askText(want: string, now?: Drawn): string {
-  const wish = want.trim();
-  if (!now) return `${GUIDE}\n\n# お願い\n${wish || "作りたいものは、次に伝えます。"}\n`;
-  return `${GUIDE}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nいまのエフェクトを、次のように変えてください。変えない箱も含めて、変えたあとの全部を、同じ書き方で答えてください。\n${wish || "変えたいところは、次に伝えます。"}\n`;
+export function askText(want: string, now?: Drawn, mine: Part[] = []): string {
+  const wish = want.trim(), guide = guideWith(mine);
+  if (!now) return `${guide}\n\n# お願い\n${wish || "作りたいものは、次に伝えます。"}\n`;
+  return `${guide}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nいまのエフェクトを、次のように変えてください。変えない箱も含めて、変えたあとの全部を、同じ書き方で答えてください。\n${wish || "変えたいところは、次に伝えます。"}\n`;
 }
 type Wrong = { line: number; text: string; raw: string };
 const wrongText = (troubles: Wrong[]) => `うまく動かないところ：\n${troubles.map((t) => `- ${t.line ? `${t.line}行目：` : ""}${t.text}${t.raw && t.raw !== t.text ? `（${t.raw}）` : ""}`).join("\n")}\n`;
@@ -36,8 +39,6 @@ export const fixText = (n: Node, troubles: Wrong[]) =>
   `${GUIDE}\n\n# お願い\n次の箱「${n.name}」が、うまく動きません。直した箱1つ分のコードだけを、コードブロックで答えてください（「// 箱:」や「// つなぐ:」の行は要りません）。見た目は、なるべく変えないでください。\n${fence(n.code)}\n\n${wrongText(troubles)}`;
 
 const MODES: Record<Mode, string> = { once: "叩くと", hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" };
-/** 書き方の記号とまぎれる字だけを、箱の名前から除く */
-const plainName = (s: string) => s.replace(/[.．=＝「」`■●◆→⇒←>/\s]+/g, "_").replace(/^_+|_+$/g, "") || "箱";
 /** 箱とつながりを、AI とやりとりする書き方にする */
 export function toDraft(g: Drawn): string {
   const wires = liveWires(g), screen = screenOf(g), nodes = upstream(g.nodes.filter((n) => n !== screen).map((n) => n.id), wires).map((id) => nodeOf(g, id)!), names = new Map<number, string>();
@@ -117,8 +118,8 @@ function showAll(g: Graph, [first, ...rest]: Source[]): Graph | string {
 }
 const quote = (list: Node[]) => list.map((n) => `「${n.name}」`).join("");
 
-/** 答えを読む。箱が1つも見つからなければ null */
-export function readDraft(text: string): Draft | null {
+/** 答えを読む。箱が1つも見つからなければ null。mine：頼む文で教えた、自分の箱 */
+export function readDraft(text: string, mine: Part[] = []): Draft | null {
   const found = fences(text), lines = (found.length ? found.join("\n") : text.replace(/\r/g, "")).split("\n"), notes: string[] = [];
   const boxes: { name: string; base: string; code: string[] }[] = [], links: [string, string][] = [], values: [string, string][] = [];
   let name = "", show: Show = {}, now: (typeof boxes)[number] | null = null;
@@ -147,13 +148,13 @@ export function readDraft(text: string): Draft | null {
 
   const end: Node = { ...single("", "").nodes[1]!, id: boxes.length + 1 }, ids = new Map<string, number>([["画面", end.id]]);
   const nodes = boxes.map(({ name, base, code: list }, i): Node => {
-    const part = PARTS.find((p) => toWord(p.name) === toWord(base)), own = list.join("\n").trim(), code = stripComments(own).trim() ? own : part?.code ?? "";
+    const part = [...PARTS, ...mine].find((p) => toWord(p.name) === toWord(base)), own = list.join("\n").trim(), code = stripComments(own).trim() ? own : part?.code ?? "";
     const kind: Kind = code === part?.code ? part.kind : /\bfunction\s+draw\s*\(/.test(code) ? "js" : "hlsl", { problem } = boxOf({ kind, code });
     if (!code) notes.push(`箱「${name}」は、用意された箱ではなく、コードもありません`);
     else if (problem) notes.push(`箱「${name}」：${problem}`);
     if (ids.has(name)) notes.push(name === "画面" ? "「画面」は、箱の名前に使えません" : `「${name}」という箱が2つあります`);
     else ids.set(name, i + 1);
-    return { id: i + 1, name, base: part?.id ?? "", kind, code, values: {}, to: {}, x: 0, y: 0 };
+    return { id: i + 1, name, base: part?.base ?? part?.id ?? "", kind, code, values: code === part?.code ? part.values ?? {} : {}, to: {}, x: 0, y: 0 };
   });
   let g: Graph = { nodes: [...nodes, end], wires: [] };
   for (const n of nodes) g = setNode(g, n.id, { name: freeName(n.name, [...g.nodes.filter((x) => x.id < n.id).map((x) => x.name), "画面"], "") });

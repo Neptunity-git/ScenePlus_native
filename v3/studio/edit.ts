@@ -20,7 +20,7 @@ export const setCode = <G extends Graph>(g: G, id: number, code: string, kind?: 
 /** 箱を足す。spot は左上 */
 export function addPart<G extends Graph>(g: G, p: Part, spot: Spot): { next: G; id: number } {
   const id = Math.max(0, ...g.nodes.map((n) => n.id)) + 1, name = freeName(p.name, g.nodes.map((n) => n.name), "");
-  const n: Node = { id, name, base: p.id, kind: p.kind, code: p.code, values: {}, to: {}, x: Math.round(spot.x), y: Math.round(spot.y) };
+  const n: Node = { id, name, base: p.base ?? p.id, kind: p.kind, code: p.code, values: { ...p.values }, to: {}, x: Math.round(spot.x), y: Math.round(spot.y) };
   return { next: { ...g, nodes: [...g.nodes, n] }, id };
 }
 export const addFree = <G extends Graph>(g: G, p: Part, spot: Spot): { next: G; id: number } => {
