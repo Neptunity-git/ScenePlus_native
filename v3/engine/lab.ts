@@ -31,7 +31,7 @@ class Lab {
   private next = 0;
   private odd = false;
   private tiles: Tile[] = [];
-  private hover: { key: string; net: Net; program: Program; node: Node } | null = null;
+  private hover: { key: string; net: Net; program: Program; node: Node; from: number } | null = null;
   /** うまく動かないところ。run（動かしている途中のもの）は、キーを押している間だけ起きることもあるので、箱ごとに初めの1つを、コードが変わるまで覚えておく */
   private troubles = { build: new Map<number, Trouble[]>(), run: new Map<number, Trouble>(), open: new Map<number, Trouble>(), told: "" };
   /** コードのほか（値やつなぎ方）が変わった。それで直ったかもしれないので、次に叩いたときに、run を確かめ直す */
@@ -58,7 +58,8 @@ class Lab {
     else {
       this.hover?.net.close();
       const t = m.tile, made = t && this.look(t);
-      this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)! } : null;
+      if (made?.program) warm(made.net);
+      this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)!, from: now } : null;
     }
   }
   private get held() {
@@ -74,7 +75,7 @@ class Lab {
     this.effect = effect;
     if (old && lookOf(old) !== lookOf(effect)) this.recheck = true;
     if (old && this.net && onlyValuesDiffer(old, effect)) return this.net.tune(effect);
-    const net = new Net(this.gl, effect), before = this.net;
+    const net = new Net(this.gl, effect, true), before = this.net;
     // 同じコードの箱は作り直さないので、まちがいも、前に見つけたものを残す
     for (const known of [this.troubles.open, this.troubles.run]) {
       for (const id of known.keys()) if (nodeOf(effect, id)?.code !== nodeOf(old!, id)?.code) known.delete(id);
@@ -116,7 +117,7 @@ class Lab {
     else if (this.tiles.length) this.paintTile(this.tiles.shift()!);
     if (this.net) this.run(now);
     if (this.hover) {
-      const { key, net, program, node } = this.hover, clock = demoClock(now / 1000);
+      const { key, net, program, node, from } = this.hover, clock = demoClock(STILL + (now - from) / 1000); // 止まっている絵の続きから動く
       net.step(clock, ...WIDE);
       this.paint(net, program, node, clock, (face) => this.tell({ t: "tile", key, face }, [face]));
     }
@@ -124,7 +125,7 @@ class Lab {
   private run(now: number) {
     const net = this.net!, last = this.presses[0], at = this.turn!.tick(now);
     const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, endTime: at?.endTime ?? 0, mouse: this.mouse };
-    for (const t of net.step(clock, ...WIDE)) if (!this.troubles.run.has(t.box)) this.troubles.run.set(t.box, t);
+    for (const t of [...net.step(clock, ...WIDE), ...net.wrongs]) if (!this.troubles.run.has(t.box)) this.troubles.run.set(t.box, t);
     if (net.closed) net.restart(); // 作っている間は、終わっても最初からくり返す
     const { open, run, build } = this.troubles, all = [...open.values(), ...run.values(), ...[...build.values()].flat()], sign = JSON.stringify(all);
     if (sign !== this.troubles.told) {
@@ -149,24 +150,29 @@ class Lab {
   }
 
   private look({ graph, node }: Tile) {
-    const net = new Net(this.gl, graph);
+    const net = new Net(this.gl, graph, true);
     net.open([node]);
     const made = this.gl.compile(faceShader(graph, nodeOf(graph, node)!));
     return { net, program: Array.isArray(made) ? null : made };
   }
   private paintTile(t: Tile) {
-    const { net, program } = this.look(t), clock = demoClock(3.45);
+    const { net, program } = this.look(t), clock = demoClock(STILL);
+    warm(net);
     net.step(clock, ...WIDE);
     this.paint(net, program, nodeOf(t.graph, t.node)!, clock, (face) => this.tell({ t: "tile", key: t.key, face }, [face]));
     net.close();
   }
 }
-/** 見本用の時計で、キーを叩く間隔（秒） */
-const BEAT = 1.1;
+/** 見本用の時計で、キーを叩く間隔（秒）と、止まっている絵にする時刻 */
+const BEAT = 1.1, STILL = 3.45;
 /** 見本用：決まった間隔でキーを叩き、マウスを回し、4.4秒ごとに終わりかけたことにする */
 function demoClock(time: number): Clock {
   const count = Math.floor(time / BEAT), keyTime = time - count * BEAT;
   return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, endTime: Math.max((time % 4.4) - 3.3, 0), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)] };
+}
+/** 見本用：覚えておく数の箱を、初めから STILL まで動かして、いまの値とグラフを作る */
+function warm(net: Net) {
+  if (net.remembers) for (let t = 0; t < STILL; t += 1 / 30) net.step(demoClock(t), ...WIDE);
 }
 
 let lab: Lab | null = null;

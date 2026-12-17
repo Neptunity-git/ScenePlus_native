@@ -11,6 +11,8 @@ import counter from "./counter.hlsl?raw";
 import distort from "./distort.hlsl?raw";
 import dots from "./dots.hlsl?raw";
 import ending from "./ending.hlsl?raw";
+import follow from "./follow.js?raw";
+import gauge from "./gauge.js?raw";
 import glow from "./glow.hlsl?raw";
 import gradation from "./gradation.hlsl?raw";
 import gray from "./gray.hlsl?raw";
@@ -34,6 +36,7 @@ import sequence from "./sequence.hlsl?raw";
 import shape from "./shape.hlsl?raw";
 import shatter from "./shatter.hlsl?raw";
 import split from "./split.hlsl?raw";
+import spring from "./spring.js?raw";
 import stripes from "./stripes.hlsl?raw";
 import swirl from "./swirl.hlsl?raw";
 import tile from "./tile.hlsl?raw";
@@ -78,6 +81,9 @@ export const PARTS: Part[] = [
   of("number", "sequence", "順番に進む", sequence, "時間 タイマー 遅れ 待つ アニメ"),
   of("number", "counter", "叩くたび次へ", counter, "回数 数える 切り替え 段階"),
   of("number", "range", "範囲を決める", range, "しきい値 区間"),
+  of("number", "gauge", "連打ゲージ", gauge, "ためる パワー チャージ", "js"),
+  of("number", "spring", "ばね", spring, "はずむ 弾む ゆれる バウンド 物理", "js"),
+  of("number", "follow", "追いかける", follow, "カーソル 遅れ なめらか", "js"),
   of("color", "rainbow", "虹の色", rainbow, "レインボー カラフル"),
   of("color", "mixColor", "色をまぜる", mixColor),
   of("color", "trail", "色をたどる", trail, "グラデーション 3色"),
@@ -95,8 +101,8 @@ export function firstCodeOf(n: Node): { kind: Kind; code: string } | null {
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
 const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
-const TRY: Record<string, { values?: Record<string, Value>; move: [string, number, number] }> = {
-  "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] },
+const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
+  "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },
 };
 /** 見せたい箱は、いつも 1 番 */
 export function demoOf(p: Part): Graph {

@@ -1,7 +1,7 @@
 # ScenePlus+ v3（作っている途中）
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は37種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -30,7 +30,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 ```
 npm run types            型
-npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り・道具箱の自分の箱・値の変え方・戻す・枠の並べ方
+npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り・道具箱の自分の箱・値の変え方・戻す・枠の並べ方・JavaScript の数と色
 npm run web              画面をまとめて dist/ に置く（下の3つの前に要る）
 npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断

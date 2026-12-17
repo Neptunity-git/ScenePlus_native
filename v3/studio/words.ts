@@ -151,6 +151,7 @@ export const JS_SNIPPETS: { label: string; code: string; tip: string }[] = [
   { label: "const", code: "const $", tip: "値に名前を付ける。あとから変えない" },
   { label: "let", code: "let $", tip: "値に名前を付ける。あとから変えられる" },
   { label: "return", code: "return $", tip: "ここで終わる。値を書くと、それを返す" },
+  { label: "return { }", code: "return {\n  power$  // 強さ：ここに説明\n};", tip: "数や色を、箱の出口から出す。draw のいちばん終わりに書く。名前の後ろのコメントに「色 = #14fac8：説明」と書くと、色の出口になる" },
   { label: "Math", code: "Math.$", tip: "計算の道具。Math.sin( … ) など" },
   { label: "Array.from", code: "Array.from({ length: 10 }, (_, i) => $)", tip: "10個の並びを作る。i は 0 から 9 まで" },
 ];

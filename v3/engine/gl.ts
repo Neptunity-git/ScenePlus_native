@@ -79,6 +79,17 @@ export class Gl {
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
   }
+  /** 数の並びを、横1列の点（1点に4つ）として渡す。t が無ければ作る */
+  uploadRow(t: WebGLTexture | null, data: Float32Array): WebGLTexture {
+    const { gl } = this, row = t ?? this.texture();
+    gl.bindTexture(gl.TEXTURE_2D, row);
+    if (!t) for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    // 絵のための「不透明さを色に掛ける」設定は、数の並びにも効いてしまうので、その間だけ切る
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, data.length / 4, 1, 0, gl.RGBA, gl.FLOAT, data);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    return row;
+  }
   drop(t: WebGLTexture) {
     this.gl.deleteTexture(t);
   }
@@ -91,8 +102,8 @@ export class Gl {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.useProgram(program.prog);
     let unit = 0;
-    for (const [name, at] of program.uniforms) {
-      const v = give(name);
+    // 先に全部そろえる。give の中でテクスチャを作ることがあり、途中で作ると、割り当てたものが入れ替わる
+    for (const [at, v] of [...program.uniforms].map(([name, at]) => [at, give(name)] as const)) {
       if (v === undefined) continue;
       if (typeof v === "number") gl.uniform1f(at, v);
       else if (v instanceof Float32Array) gl.uniform1fv(at, v);

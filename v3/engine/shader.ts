@@ -1,6 +1,6 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
-import { boxOf, liveWires, nodeOf, portsOf, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { boxOf, liveWires, nodeOf, portsOf, returnsOf, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
 
 const GLSL: Record<PortType, string> = { image: "float4", number: "float", color: "float3" };
 
@@ -48,8 +48,9 @@ const PAST = `uniform float now;
 uniform float countNow;
 uniform float pressAge[8];
 uniform float heldFor[8];
+float agoNow = 0.0;
 void at(float ago) {
-  time = now - ago; keyTime = 99.0; keyCount = countNow; keyHeld = 0.0;
+  agoNow = ago; time = now - ago; keyTime = 99.0; keyCount = countNow; keyHeld = 0.0;
   for (int i = 0; i < 8; i++) {
     float since = pressAge[i] - ago;
     if (since < 0.0) { keyCount -= 1.0; continue; }
@@ -58,6 +59,8 @@ void at(float ago) {
   }
 }
 `;
+/** グラフに出す長さ（秒）と、JavaScript の箱の数を、その間に何点ぶん記録して渡すか */
+export const PAST_SECONDS = 3, PAST_POINTS = 128;
 const PAST_HEAD = HEAD.replace(/uniform float (time|keyTime|keyCount|keyHeld);/g, "float $1;") + PAST;
 /** 頂点のシェーダー。screenUv は、真ん中が 0、上下が ±1 より少し外まで（ADR 0011 判断2） */
 export const VERTEX = `#version 300 es
@@ -69,15 +72,32 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
-/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる */
-function part(n: Node, wires: Wire[]): string {
-  const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
-  if (n.kind === "js") return `uniform sampler2D tex${i};
+/** JavaScript の箱。絵はテクスチャで、数と色は値で受け取る。past なら、記録したものから「その時の値」を引く（計算し直せないため。ADR 0024） */
+function jsPart(n: Node, past: boolean): string {
+  const i = n.id, outs = returnsOf(n), lines: string[] = [];
+  if (boxOf(n).outputs[0]?.type === "image") lines.push(`uniform sampler2D tex${i};
 vec4 box${i}_out(vec2 uv) {
   vec2 p = uv / screenEdge * 0.5 + 0.5;
   if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return vec4(0.0);
   return texture(tex${i}, p);
-}`;
+}`);
+  if (past && outs.length) lines.push(`uniform highp sampler2D past${i};
+vec3 then${i}(int k) {
+  float x = clamp(1.0 - agoNow / ${PAST_SECONDS}.0, 0.0, 1.0) * ${PAST_POINTS - 1}.0;
+  int a = int(x), b = min(a + 1, ${PAST_POINTS - 1}), row = k * ${PAST_POINTS};
+  return mix(texelFetch(past${i}, ivec2(row + a, 0), 0).rgb, texelFetch(past${i}, ivec2(row + b, 0), 0).rgb, fract(x));
+}`);
+  outs.forEach((o, k) => {
+    const type = GLSL[o.type];
+    if (past) lines.push(`${type} box${i}_${o.name}(vec2 uv) { return then${i}(${k})${o.type === "number" ? ".r" : ""}; }`);
+    else lines.push(`uniform ${type} v${i}_${o.name};`, `${type} box${i}_${o.name}(vec2 uv) { return v${i}_${o.name}; }`);
+  });
+  return lines.join("\n");
+}
+/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる */
+function part(n: Node, wires: Wire[], past: boolean): string {
+  const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
+  if (n.kind === "js") return jsPart(n, past);
   let code = n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
@@ -109,7 +129,7 @@ vec4 box${i}_out(vec2 uv) {
 /** ids の箱と、その上流を、関数の並びにする */
 const join = (g: Graph, ids: number[], past = false) => {
   const wires = liveWires(g), all = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen");
-  return [past ? PAST_HEAD : HEAD, ...all.map((n) => part(n, wires))].join("\n");
+  return [past ? PAST_HEAD : HEAD, ...all.map((n) => part(n, wires, past))].join("\n");
 };
 
 const FINISH = `
@@ -124,20 +144,17 @@ vec4 finish(vec4 c) {
 export const screenShader = (g: Graph, w: Wire) => `${join(g, [w.from])}${FINISH}uniform float opacity;
 void main() { outColor = finish(box${w.from}_${w.out}(screenUv)) * opacity; }`;
 
-/** 箱の上に出す小さな絵。絵の出口が2つ以上なら、横に並べる。数と色は、これまでの動きのグラフ（右はしが今） */
+/** 箱の上に出す小さな絵。絵の出口が2つ以上なら、横に並べる。絵を出さない箱は、数と色の、これまでの動きのグラフ（右はしが今） */
 export function faceShader(g: Graph, n: Node): string {
-  const { outputs } = boxOf(n), count = `${outputs.length}.0`;
-  if (outputs[0]?.type !== "image") return join(g, [n.id], true) + graphOf(n.id, outputs);
+  const all = boxOf(n).outputs, outputs = all.filter((o) => o.type === "image"), count = `${outputs.length}.0`;
+  if (all[0]?.type !== "image") return join(g, [n.id], true) + graphOf(n.id, all);
   return `${join(g, [n.id])}${FINISH}
 void main() {
   float n = ${count}, along = (screenUv.x / screenEdge.x * 0.5 + 0.5) * n;
   int k = int(min(floor(along), n - 1.0));
   vec2 uv = ${outputs.length > 1 ? "vec2((fract(along) * 2.0 - 1.0) * screenEdge.x / n, screenUv.y) * 1.7" : "screenUv"};
   vec4 c = vec4(0.0);
-  ${outputs.map((o, k) => {
-    const call = `box${n.id}_${o.name}(uv)`;
-    return `if (k == ${k}) c = ${o.type === "image" ? call : o.type === "color" ? `vec4(${call}, 1.0)` : `vec4(vec3(${call}), 1.0)`};`;
-  }).join("\n  ")}
+  ${outputs.map((o, k) => `if (k == ${k}) c = box${n.id}_${o.name}(uv);`).join("\n  ")}
   outColor = finish(c);
 }`;
 }
@@ -151,10 +168,10 @@ void main() {
   float n = ${outs.length}.0, lane = (1.0 - s.y) * n, step1 = abs(dFdx(s.x)), thick = abs(dFdy(s.y)) * n * 1.9;
   int k = int(min(floor(lane), n - 1.0));
   float y = (1.0 - fract(lane) - 0.14) / 0.72;
-  at((1.0 - s.x) * 3.0);
+  at((1.0 - s.x) * ${PAST_SECONDS}.0);
   vec4 a = value(k);
   if (a.a > 0.5) { outColor = vec4(clamp(a.rgb, 0.0, 1.0), 1.0); return; }
-  at((1.0 - s.x + step1) * 3.0);
+  at((1.0 - s.x + step1) * ${PAST_SECONDS}.0);
   float v = clamp(a.x, 0.0, 1.0), w = clamp(value(k).x, 0.0, 1.0);
   bool on = y > min(v, w) - thick && y < max(v, w) + thick;
   outColor = on ? vec4(0.22, 1.0, 0.08, 1.0) : y > 0.0 && y < v ? vec4(0.04, 0.2, 0.02, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);

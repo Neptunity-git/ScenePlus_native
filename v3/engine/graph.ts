@@ -35,7 +35,7 @@ export type Arg = {
   max: number;
   def: Value;
 };
-export type Out = { name: string; label: string; tip: string; type: PortType; /** return で返すもの */ returned: boolean };
+export type Out = { name: string; label: string; tip: string; type: PortType; /** return で返すもの */ returned: boolean; /** JavaScript の箱：まだ返していないときの値 */ first?: Value };
 /** コードから読み取った、箱の形 */
 export type Box = { about: string; args: Arg[]; inputs: Arg[]; outputs: Out[]; fn: string; functions: string[]; problem: string | null };
 
@@ -84,6 +84,76 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
   return a;
 }
 
+/** JavaScript の draw の中（at から後ろ）の、いちばん外がわの return { … } を読む（ADR 0024 判断1）。中の関数の return は、出口と見ない */
+function readReturn(code: string, at: number): { name: string; note: string }[] {
+  /** i が文字やコメントの始まりなら、その終わり。違えば i */
+  const skip = (i: number) => {
+    const two = code.slice(i, i + 2), c = code[i]!;
+    if (two === "//") return (code.indexOf("\n", i) + 1 || code.length + 1) - 1;
+    if (two === "/*") return (code.indexOf("*/", i + 2) + 1 || code.length) + 1;
+    if (!"\"'`".includes(c)) return i;
+    let k = i + 1;
+    while (k < code.length && code[k] !== c) k += code[k] === "\\" ? 2 : 1;
+    return k + 1;
+  };
+  let found = -1;
+  for (let i = at, depth = 0; i < code.length && depth >= 0; ) {
+    const to = skip(i);
+    if (to > i) { i = to; continue; }
+    const m = depth === 0 && !/[\w$.]/.test(code[i - 1] ?? "") && /^return\s*\{/.exec(code.slice(i, i + 40));
+    if (m) found = i + m[0].length;
+    if ("({[".includes(code[i]!)) depth++;
+    else if (")}]".includes(code[i]!)) depth--;
+    i++;
+  }
+  if (found < 0) return [];
+  const list: { name: string; note: string }[] = [];
+  let text = "", note = "", fresh = false, end = code.length; // fresh：この行で、口を1つ書き終えた
+  const push = () => {
+    if (text.trim()) [list[list.length], fresh] = [{ name: text.trim().match(/^["']?([^\s:"'(]*)/)![1]!, note }, true];
+    [text, note] = ["", ""];
+  };
+  for (let i = found, depth = 0; i < code.length; ) {
+    const to = skip(i), c = code[i]!;
+    if (code.startsWith("//", i)) {
+      // 説明は、同じ行の、すぐ前の口のもの
+      const said = code.slice(i + 2, to).trim();
+      if (text.trim()) note = said;
+      else if (fresh) list.at(-1)!.note = said;
+    } else if (to > i) text += code.startsWith("/*", i) ? " " : code.slice(i, to);
+    else {
+      if (c === "\n") fresh = false;
+      if (depth === 0 && c === "}") { end = i + 1; break; }
+      if ("({[".includes(c)) depth++;
+      else if (")}]".includes(c)) depth--;
+      if (depth === 0 && c === ",") push();
+      else text += c;
+    }
+    i = Math.max(to, i + (to > i ? 0 : 1));
+  }
+  push();
+  // return { power }; // ゲージ：… のように、1行で書いたとき
+  if (fresh) list.at(-1)!.note ||= /^[ \t]*;?[ \t]*\/\/(.*)/.exec(code.slice(end))?.[1]!.trim() ?? "";
+  return list;
+}
+/** JavaScript の箱の出口。ctx（筆）を使うなら絵、return { … } に書いたものは数か色 */
+function outputsOfJs(box: Box, code: string, at: number): Pick<Box, "outputs" | "problem"> {
+  const outputs: Out[] = [];
+  let { problem } = box;
+  if (box.args.some((a) => a.name === "ctx")) outputs.push({ name: "out", label: "絵", tip: "", type: "image", returned: true });
+  for (const { name, note } of readReturn(code, at)) {
+    // 説明の書き方は、引数と同じ。「= #rrggbb」があれば色
+    const a: Arg = { name, label: name, tip: "", role: "in", type: "number", port: true, min: 0, max: 1, def: 0 };
+    readNote(a, note);
+    if (!/^[A-Za-z]\w*$/.test(name)) problem ??= `出口の名前「${name}」は使えません（return { } の中の名前は、英字で始めて、英字と数字で書いてください）`;
+    else if (outputs.some((o) => o.name === name)) problem ??= name === "out" ? "出口の名前に out は使えません（絵の出口の名前なので、別の名前にしてください）" : `出口「${name}」が2つあります`;
+    else if (a.type === "text") problem ??= `出口「${a.label}」：文字は出せません（出せるのは、数と色です）`;
+    else outputs.push({ name, label: a.label, tip: a.tip, type: a.type, returned: true, first: a.def });
+  }
+  if (!outputs.length) problem ??= "出口がありません（絵を描くなら引数に ctx を、数や色を出すなら最後に return { … } を書いてください）";
+  return { outputs, problem };
+}
+
 function parse(kind: Kind, code: string): Box {
   const box: Box = { about: "", args: [], inputs: [], outputs: [], fn: "", functions: [], problem: null };
   if (kind === "screen") {
@@ -106,7 +176,7 @@ function parse(kind: Kind, code: string): Box {
     });
   }
   box.inputs = box.args.filter((a) => a.role === "in");
-  if (js) return { ...box, outputs: [{ name: "out", label: "絵", tip: "", type: "image", returned: true }] };
+  if (js) return { ...box, ...outputsOfJs(box, code, found.index + found[0].length) };
   const returns = OF_HLSL[found[0].trim().split(/\s+/)[0]!];
   box.outputs = box.args.filter((a) => a.role === "out").map((a) => ({ name: a.name, label: a.label, tip: a.tip, type: a.type as PortType, returned: false }));
   if (returns) box.outputs.unshift({ name: "out", label: TYPE_NAME[returns], tip: "", type: returns, returned: true });
@@ -126,6 +196,8 @@ export function boxOf(n: { kind: Kind; code: string }): Box {
   }
   return box;
 }
+/** JavaScript の箱が return { … } で出す、数と色（ADR 0024） */
+export const returnsOf = (n: { kind: Kind; code: string }) => (n.kind === "js" ? boxOf(n).outputs.filter((o) => o.type !== "image") : []);
 /** 箱の小さな絵や色分けを決める、主な種類 */
 export const mainType = (n: { kind: Kind; code: string }): PortType => (n.kind === "screen" ? "image" : boxOf(n).outputs[0]?.type ?? "image");
 export const portsOf = (n: { kind: Kind; code: string }) => boxOf(n).inputs.filter((a) => a.port) as (Arg & { type: PortType })[];

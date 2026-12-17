@@ -1,13 +1,13 @@
-// つながった箱を動かす。JavaScript の箱は Canvas 2D で絵にしてから、シェーダーに渡す。Worker の中でだけ使う。
+// つながった箱を動かす。JavaScript の箱は、Canvas 2D で描いた絵と、return で返した数・色を、シェーダーに渡す。Worker の中でだけ使う。
 import { logicalSize } from "./effect";
 import type { Given, Gl, Program } from "./gl";
-import { boxOf, liveWires, nodeOf, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Value, type Wire } from "./graph";
-import { readerShader, type Trouble } from "./shader";
+import { boxOf, liveWires, nodeOf, returnsOf, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
+import { PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
 
 /** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1 */
 export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; endTime: number; mouse: readonly [number, number] };
 
-type Draw = (...args: unknown[]) => void;
+type Draw = (...args: unknown[]) => unknown;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const hex = (c: ArrayLike<number>) => "#" + [0, 1, 2].map((i) => Math.round(Math.min(Math.max(c[i]!, 0), 1) * 255).toString(16).padStart(2, "0")).join("");
 
@@ -17,39 +17,103 @@ export function troubleOf(e: unknown, box: number): Trouble {
   return { box, line: m ? Math.max(Number(m[1]) - 3, 0) : 0, raw, text: raw };
 }
 
-/** JavaScript の箱1つを、筆（Canvas 2D）で描く */
+let pen: OffscreenCanvasRenderingContext2D | null = null;
+/** "#f80"・"hsl(20 100% 50%)" のような、Web の色の書き方を読む。読めなければ null */
+function colorOf(v: unknown): number[] | null {
+  if (typeof v !== "string") return null;
+  if (/^#[0-9a-f]{6}$/i.test(v)) return rgb(v);
+  pen ??= new OffscreenCanvas(1, 1).getContext("2d")!;
+  const read = (first: string) => {
+    pen!.fillStyle = first;
+    pen!.fillStyle = v;
+    return pen!.fillStyle as string;
+  };
+  const c = read("#000000"); // 読めない書き方なら、前の色のまま残る
+  if (c !== read("#ffffff")) return null;
+  return c.startsWith("#") ? rgb(c) : (c.match(/[\d.]+/g) ?? []).slice(0, 3).map((x) => Number(x) / 255);
+}
+/** 返したものが、数や色になっていないときの、直し方 */
+const wrongValue = (o: Out, v: unknown) =>
+  o.type === "color" ? `出口「${o.label}」が、色になっていません（"#ff9d3c" のような色を返してください）`
+  : colorOf(v) ? `出口「${o.label}」は、色を返しているのに、数の出口になっています（コメントを「// ${o.label} = ${v}：説明」のようにすると、色の出口になります）`
+  : `出口「${o.label}」が、数になっていません（0 で割った、名前を打ち間違えた、など）`;
+
+/** JavaScript の箱1つを動かす。絵は筆（Canvas 2D）で描き、数と色は return で受け取る */
 export class JsBox {
   private draw: Draw | null = null;
   private last = 0;
   closed = false;
-  constructor(public node: Node, readonly ctx: OffscreenCanvasRenderingContext2D) {}
+  /** 最後に返した数と色。色は [赤, 緑, 青] */
+  values: Record<string, number | number[]> = {};
+  /** 最後に返したもののうち、数や色になっていないところ。その間は、前の値を使う */
+  wrong: string | null = null;
+  /** グラフに出すための、これまでの値。覚えておく数は、あとから計算し直せない。作る画面でだけ使う */
+  past: { at: number; values: JsBox["values"] }[] | null = null;
+  /** ctx：絵を出さない箱には無い */
+  constructor(public node: Node, readonly ctx: OffscreenCanvasRenderingContext2D | null) {
+    this.clear();
+  }
+  private clear() {
+    this.values = Object.fromEntries(returnsOf(this.node).map((o) => [o.name, o.type === "color" ? rgb(String(o.first)) : Number(o.first)]));
+    this.wrong = null;
+    if (this.past) this.past = [];
+  }
   /** 最初からにする。コードの外がわの変数（粒の場所など）も作り直す。書き間違いがあれば、例外を投げる */
   restart() {
     this.draw = null;
+    this.clear();
     this.draw = new Function(`"use strict";\n${this.node.code}\nreturn draw;`)() as Draw;
     [this.last, this.closed] = [0, false];
   }
-  /** wired：線で受け取った値 */
-  paint(clock: Clock, wired: Record<string, Value> = {}) {
-    const { ctx, node } = this, { width, height } = ctx.canvas, { scale, w, h } = logicalSize(width, height);
-    ctx.reset();
+  /** wired：線で受け取った値 / size：画面の点の数 */
+  paint(clock: Clock, wired: Record<string, Value> = {}, size: { width: number; height: number } = this.ctx!.canvas) {
+    const { ctx, node } = this, { scale, w, h } = logicalSize(size.width, size.height);
+    ctx?.reset();
     if (!this.draw) return;
-    ctx.scale(scale, scale);
+    ctx?.scale(scale, scale);
     const given: Record<string, unknown> = {
       ctx, w, h, time: clock.time, dt: Math.min(Math.max(clock.time - this.last, 0), 0.1), keyTime: clock.keyTime, keyCount: clock.keyCount, keyHeld: clock.keyHeld,
       mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; },
     };
     this.last = clock.time;
-    this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : wired[a.name] ?? valueOf(node, a))));
+    this.take(this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : wired[a.name] ?? valueOf(node, a)))));
+    if (!this.past) return;
+    this.past.push({ at: clock.time, values: { ...this.values } });
+    while (this.past.length > 2 && this.past[1]!.at < clock.time - PAST_SECONDS) this.past.shift();
+  }
+  /** 返したものを受け取る。途中で return したコマと、書いていない出口は、前の値のまま */
+  private take(got: unknown) {
+    const outs = returnsOf(this.node);
+    this.wrong = null;
+    if (!outs.length || typeof got !== "object" || got === null) return;
+    for (const o of outs) {
+      if (!(o.name in got)) continue;
+      const v = (got as Record<string, unknown>)[o.name], n = typeof v === "boolean" ? Number(v) : v;
+      const read = o.type === "color" ? colorOf(v) : typeof n === "number" && Number.isFinite(n) ? n : null;
+      if (read === null) this.wrong ??= wrongValue(o, v);
+      else this.values[o.name] = read;
+    }
+  }
+  /** これまでの値を、左はしが PAST_SECONDS 秒前、右はしが now の、同じ間隔の点にする。出口ごとに PAST_POINTS 点ずつ並べる */
+  pastRow(now: number): Float32Array {
+    const outs = returnsOf(this.node), list = this.past?.length ? this.past : [{ at: now, values: this.values }], row = new Float32Array(outs.length * PAST_POINTS * 4);
+    for (let x = 0, i = 0; x < PAST_POINTS; x++) {
+      const at = now - PAST_SECONDS * (1 - x / (PAST_POINTS - 1));
+      while (i < list.length - 1 && list[i + 1]!.at <= at) i++;
+      outs.forEach((o, k) => row.set([list[i]!.values[o.name]!].flat(), (k * PAST_POINTS + x) * 4));
+    }
+    return row;
   }
 }
 
-type Js = { box: JsBox; tex: WebGLTexture; wires: Wire[]; reader: Program | null };
+/** tex：描いた絵（絵を出さない箱には無い） / wires：つながっている線 / read：そのうち、シェーダーから読み戻すもの / past：これまでの値 */
+type Js = { box: JsBox; tex: WebGLTexture | null; wires: Wire[]; read: Wire[]; reader: Program | null; past: WebGLTexture | null };
 /** 箱と線のまとまり1つ。どのシェーダーで描くかは、使う側が決める */
 export class Net {
   private wires: Wire[];
   private js = new Map<number, Js>();
-  constructor(private gl: Gl, public graph: Graph) {
+  /** keepPast：グラフのために、JavaScript の箱が返した数と色を、記録しておく */
+  constructor(private gl: Gl, public graph: Graph, private keepPast = false) {
     this.wires = liveWires(graph);
   }
   /** ids を描くのに要る JavaScript の箱を用意する。old があれば、同じコードの箱は、覚えているもの（粒の場所など）ごと受け取る */
@@ -58,20 +122,23 @@ export class Net {
     for (const id of upstream(ids, this.wires)) {
       const n = nodeOf(this.graph, id)!;
       if (n.kind !== "js" || this.js.has(id)) continue;
-      const before = old?.js.get(id), wires = this.wires.filter((w) => w.to === id);
+      const before = old?.js.get(id), wires = this.wires.filter((w) => w.to === id), read = wires.filter((w) => nodeOf(this.graph, w.from)!.kind !== "js");
+      const paints = boxOf(n).outputs.some((o) => o.type === "image");
       let box = before?.box;
       if (box?.node.code === n.code) box.node = n;
       else {
-        box = new JsBox(n, new OffscreenCanvas(1, 1).getContext("2d")!);
+        box = new JsBox(n, paints ? new OffscreenCanvas(1, 1).getContext("2d")! : null);
         try {
           if (!boxOf(n).problem) box.restart();
         } catch (e) {
           troubles.push({ ...troubleOf(e, id), line: 0, text: "JavaScript の書き方がおかしいです（カッコや , の抜け？）" });
         }
       }
+      if (this.keepPast) box.past ??= [];
       if (before) old!.js.delete(id);
-      const reader = wires.length && !this.broken(wires.map((w) => w.from)) ? this.gl.compile(readerShader(this.graph, wires)) : null;
-      this.js.set(id, { box, tex: before?.tex ?? this.gl.texture(), wires, reader: reader && !Array.isArray(reader) ? reader : null });
+      if (before?.tex && !paints) this.gl.drop(before.tex);
+      const reader = read.length && !this.broken(read.map((w) => w.from)) ? this.gl.compile(readerShader(this.graph, read)) : null;
+      this.js.set(id, { box, tex: paints ? before?.tex ?? this.gl.texture() : null, wires, read, reader: reader && !Array.isArray(reader) ? reader : null, past: before?.past ?? null });
     }
     return troubles;
   }
@@ -94,6 +161,14 @@ export class Net {
   get closed() {
     return [...this.js.values()].some((j) => j.box.closed);
   }
+  /** 返した数や色がおかしいところ。前の値で動き続けるので、作る画面でだけ知らせる */
+  get wrongs(): Trouble[] {
+    return [...this.js].flatMap(([id, { box }]) => (box.wrong ? [{ box: id, line: 0, text: box.wrong, raw: "" }] : []));
+  }
+  /** 数や色を返す JavaScript の箱がある。初めから動かさないと、いまの値が決まらない */
+  get remembers() {
+    return [...this.js.values()].some((j) => returnsOf(j.box.node).length);
+  }
   get programs() {
     return [...this.js.values()].map((j) => j.reader);
   }
@@ -102,25 +177,27 @@ export class Net {
   step(clock: Clock, width: number, height: number): Trouble[] {
     const troubles: Trouble[] = [], give = this.giver(clock, width, height);
     for (const [id, j] of this.js) { // 上流から順に入っている
-      const { canvas } = j.box.ctx;
-      if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
+      const canvas = j.box.ctx?.canvas;
+      if (canvas && (canvas.width !== width || canvas.height !== height)) [canvas.width, canvas.height] = [width, height];
       try {
-        j.box.paint(clock, j.reader ? this.wired(j, j.reader, give) : {});
+        j.box.paint(clock, this.wired(j, give), { width, height });
       } catch (e) {
         const t = troubleOf(e, id);
         troubles.push({ ...t, text: `動かしている途中で止まりました：${t.raw}` });
       }
-      this.gl.upload(j.tex, canvas as OffscreenCanvas);
+      if (j.tex && canvas) this.gl.upload(j.tex, canvas as OffscreenCanvas);
     }
     return troubles;
   }
-  /** シェーダーの中の数と色を読み戻して、JavaScript に渡す形にする */
-  private wired({ box, wires }: Js, reader: Program, give: (name: string) => Given) {
-    const data = this.gl.read(reader, wires.length, give), out: Record<string, Value> = {};
-    wires.forEach((w, i) => {
-      const a = boxOf(box.node).inputs.find((x) => x.name === w.slot)!, c = data.subarray(i * 4, i * 4 + 3), from = valueOf(box.node, a);
-      out[w.slot] = typeOf(this.graph, w) === "color" ? hex(c) : Number(from) + (toOf(box.node, a) - Number(from)) * c[0]!;
-    });
+  /** つながっている数と色を、JavaScript に渡す形にする。HLSL の箱のものは、シェーダーの中から読み戻す */
+  private wired({ box, wires, read, reader }: Js, give: (name: string) => Given) {
+    const data = reader && this.gl.read(reader, read.length, give), out: Record<string, Value> = {};
+    for (const w of wires) {
+      const i = read.indexOf(w), c = i < 0 ? [this.js.get(w.from)?.box.values[w.out] ?? 0].flat() : data?.subarray(i * 4, i * 4 + 3);
+      if (!c) continue; // 上流がまちがっていて読めない。初めの値を使う
+      const a = boxOf(box.node).inputs.find((x) => x.name === w.slot)!, from = Number(valueOf(box.node, a));
+      out[w.slot] = typeOf(this.graph, w) === "color" ? hex(c) : from + (toOf(box.node, a) - from) * c[0]!;
+    }
     return out;
   }
   /** 描く。give で、シェーダーに渡すものを足せる */
@@ -133,10 +210,12 @@ export class Net {
     const { w, h } = logicalSize(width, height);
     const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], screenEdge: [w / 720, h / 720] };
     return (name) => {
-      const own = /^(tex|p|q)(\d+)_?(.*)$/.exec(name);
+      const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);
       if (!own) return basic[name];
-      const id = Number(own[2]);
-      if (own[1] === "tex") return this.js.get(id)?.tex;
+      const id = Number(own[2]), j = this.js.get(id);
+      if (own[1] === "tex") return j?.tex ?? undefined;
+      if (own[1] === "v") return j?.box.values[own[3]!];
+      if (own[1] === "past") return j && (j.past = this.gl.uploadRow(j.past, j.box.pastRow(time)));
       const n = nodeOf(this.graph, id), a = n && boxOf(n).inputs.find((x) => x.name === own[3]);
       if (!n || !a) return undefined;
       const v = own[1] === "q" ? toOf(n, a) : valueOf(n, a);
@@ -144,7 +223,7 @@ export class Net {
     };
   }
   close() {
-    for (const j of this.js.values()) this.gl.drop(j.tex);
+    for (const { tex, past } of this.js.values()) for (const t of [tex, past]) if (t) this.gl.drop(t);
     this.js.clear();
   }
 }

@@ -66,13 +66,13 @@ float4 heart(
 - 使える変数：time（秒）、keyTime（最後にキーを叩いてからの秒）、keyCount（叩いた回数）、keyHeld（押している間 1）、endTime（終わり始めてからの秒。まだなら 0）、mouse（0〜1 の float2）
 - 小数は必ず 1.0 のように書く（float に 1 を足すとエラー）
 
-## 数の箱・色の箱も、自分で作れる（HLSL だけ。作り方は例3）
+## 数の箱・色の箱も、自分で作れる（ふつうは HLSL。作り方は例3）
 - 数の箱は float を、色の箱は float3 を return する。または void にして、out float・out float3 を並べる。float2 uv は要らない
 - 数は、0〜1 におさめて返す。つないだ先で「// 値: 箱.口 = 0 のときの値..1 のときの値」と書いて、使う幅に広げる
-- keyTime・keyCount・keyHeld・endTime・time・mouse の式で作る。前のコマの値は覚えておけないので、足してためていくことはできない
+- keyTime・keyCount・keyHeld・endTime・time・mouse の式で作る。前のコマの値は覚えておけない。前の続きから動かす数（たまる・減る・ゆれ続ける・追いかける）だけは、JavaScript で作る（下に書き方）
 - 出口が2つ以上なら、それぞれに「// 日本語の名前：何に使うとよいか」を付ける
 
-## 文字・手描きの図形・粒の動きは、JavaScript の箱でもよい（入口は数と色だけ。出口は絵1つ）
+## 文字・手描きの図形・粒の動きは、JavaScript の箱でもよい（入口は数と色だけ）
 // 丸が1つ出る絵
 function draw(
   ctx, w, h, time, keyTime,
@@ -86,6 +86,25 @@ function draw(
 - 動くものは、速さに dt を掛けて進める。叩いたときに何かを出すなら、keyCount が前と変わったかを見る
 - document・window・alert・通信・requestAnimationFrame・addEventListener は使わない
 - 残像のように前の絵を残したいときは、通った場所を配列に覚えておき、毎コマ、薄くしながら描き直す
+
+### JavaScript の箱から、数と色を出す（前の続きから動かしたいときだけ。「連打ゲージ」「ばね」「追いかける」で足りるなら、それを使う）
+// 叩くと熱くなり、だんだん冷める
+let heat = 0, last = 0;
+function draw(
+  dt, keyCount,
+  cool   // 冷める早さ 0.1..2 = 0.5：大きいほど、すぐに冷める
+) {
+  if (keyCount !== last) heat = Math.min(heat + 0.3, 1);
+  last = keyCount;
+  heat = Math.max(heat - cool * dt, 0);
+  return {
+    heat,                                    // 熱さ：熱いほど 1 に近い。大きさにつなぐ
+    glow: heat > 0.7 ? "#ffee88" : "#ff4400" // 熱の色 = #ff4400：熱いと明るくなる
+  };
+}
+- draw のいちばん終わりに return { … } を1つ書く。1行に1つで、後ろのコメントが出口の名前と説明になる
+- コメントに「= #rrggbb」を書いたものは ◆色（"#ff4400" のような文字を返す）、書かないものは ●数（0〜1 を返す）
+- 絵を出さない箱は、引数に ctx を書かない。ctx を書くと、■絵の出口も付く
 
 ## 例（書き方と、つなぎ方の手本。題材や形は、まねしないでください）
 ### 例1：叩いた場所に、墨が落ちてはじける

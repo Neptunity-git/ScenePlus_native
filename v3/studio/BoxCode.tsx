@@ -21,7 +21,7 @@ export function BoxCode({ node: n, troubles, onCode, onCopy, onAskAi }: Props) {
   const first = firstCodeOf(n);
   return <>
     <div className="codehead">
-      <b>{n.name}</b><span>{n.kind === "js" ? "JavaScript：絵を1枚描く" : mainType(n) === "image" ? "HLSL：点ごとに色を決める" : "HLSL：数や色を決める"}</span>
+      <b>{n.name}</b><span>{n.kind === "js" ? (mainType(n) === "image" ? "JavaScript：絵を1枚描く" : "JavaScript：前の続きから、数や色を決める") : mainType(n) === "image" ? "HLSL：点ごとに色を決める" : "HLSL：数や色を決める"}</span>
       {first && first.code !== n.code && <button className="small" onClick={() => onCode(n.id, first.code, "コードを元に戻す", first.kind)}>コードを元に戻す</button>}
       <button className="small yellow" title="この箱のコードだけを、生成AI に変えてもらう。ほかの箱は、そのまま" onClick={onAskAi}>この箱を AI に頼む</button>
     </div>
