@@ -136,7 +136,7 @@ async function nodes() {
   await page.waitForTimeout(900);
   check("シェーダーの絵が、MONITOR に出る", (await painted()) > 0.1, await painted());
   const made = await page.waitForFunction(() => [...document.querySelectorAll(".tile canvas")].every((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++; return n > 150; }), null, { timeout: 25000 }).then(() => true, () => false);
-  check("道具箱の24種に、小さな絵ができる", made && (await page.locator(".tile").count()) === 24, await page.locator(".tile").evaluateAll((all) => all.filter((t) => { const c = t.querySelector("canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return !d.some((v, i) => i % 4 === 3 && v > 30); }).map((t) => t.innerText)));
+  check("道具箱の37種に、小さな絵ができる", made && (await page.locator(".tile").count()) === 37, await page.locator(".tile").evaluateAll((all) => all.filter((t) => { const c = t.querySelector("canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return !d.some((v, i) => i % 4 === 3 && v > 30); }).map((t) => t.innerText)));
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
 

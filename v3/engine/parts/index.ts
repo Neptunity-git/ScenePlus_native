@@ -6,25 +6,38 @@ import blank from "./blank.hlsl?raw";
 import blankJs from "./blankJs.js?raw";
 import blend from "./blend.hlsl?raw";
 import calc from "./calc.hlsl?raw";
+import clouds from "./clouds.hlsl?raw";
+import counter from "./counter.hlsl?raw";
 import distort from "./distort.hlsl?raw";
 import dots from "./dots.hlsl?raw";
 import ending from "./ending.hlsl?raw";
 import glow from "./glow.hlsl?raw";
 import gradation from "./gradation.hlsl?raw";
+import gray from "./gray.hlsl?raw";
 import kaleido from "./kaleido.hlsl?raw";
 import key from "./key.hlsl?raw";
 import letters from "./letters.js?raw";
 import mask from "./mask.hlsl?raw";
 import mixColor from "./mixColor.hlsl?raw";
+import mosaic from "./mosaic.hlsl?raw";
 import move from "./move.hlsl?raw";
+import nextColor from "./nextColor.hlsl?raw";
+import outline from "./outline.hlsl?raw";
 import paint from "./paint.hlsl?raw";
 import pointer from "./pointer.hlsl?raw";
 import push from "./push.hlsl?raw";
 import rainbow from "./rainbow.hlsl?raw";
+import range from "./range.hlsl?raw";
+import rays from "./rays.hlsl?raw";
 import ripple from "./ripple.hlsl?raw";
+import sequence from "./sequence.hlsl?raw";
 import shape from "./shape.hlsl?raw";
 import shatter from "./shatter.hlsl?raw";
 import split from "./split.hlsl?raw";
+import stripes from "./stripes.hlsl?raw";
+import swirl from "./swirl.hlsl?raw";
+import tile from "./tile.hlsl?raw";
+import trail from "./trail.hlsl?raw";
 import wave from "./wave.hlsl?raw";
 
 export type Cat = "make" | "change" | "mix" | "number" | "color" | "own";
@@ -38,6 +51,9 @@ export const PARTS: Part[] = [
   of("make", "dots", "光の粒", dots, "星空 雪 パーティクル"),
   of("make", "shape", "図形", shape, "星 丸"),
   of("make", "gradation", "グラデーション", gradation),
+  of("make", "clouds", "もやもや", clouds, "霧 炎 オーラ ノイズ"),
+  of("make", "rays", "集中線", rays, "漫画 スピード 放射"),
+  of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
   of("change", "distort", "ゆがみ", distort, "波"),
@@ -46,6 +62,11 @@ export const PARTS: Part[] = [
   of("change", "glow", "光らせる", glow, "ネオン グロー ぼかし"),
   of("change", "shatter", "砕ける", shatter, "割れる 壊れる"),
   of("change", "split", "色を分ける", split, "グリッチ"),
+  of("change", "outline", "ふちと影", outline, "縁 枠 輪郭 シャドウ 立体"),
+  of("change", "tile", "並べる", tile, "くり返し 敷きつめる パターン 模様"),
+  of("change", "swirl", "渦", swirl, "ねじれ 回転 ブラックホール"),
+  of("change", "mosaic", "モザイク", mosaic, "ドット絵 ピクセル レトロ"),
+  of("change", "gray", "白黒", gray, "モノクロ 灰色 グレー"),
   of("mix", "blend", "重ねる", blend, "合成"),
   of("mix", "mask", "切りぬく", mask, "マスク"),
   of("mix", "push", "絵でゆがめる", push, "レンズ"),
@@ -54,8 +75,13 @@ export const PARTS: Part[] = [
   of("number", "wave", "ゆらぎ", wave, "時間 アニメ 点滅 波"),
   of("number", "pointer", "マウス", pointer, "カーソル"),
   of("number", "calc", "計算", calc, "足し算 かけ算 逆 反転"),
+  of("number", "sequence", "順番に進む", sequence, "時間 タイマー 遅れ 待つ アニメ"),
+  of("number", "counter", "叩くたび次へ", counter, "回数 数える 切り替え 段階"),
+  of("number", "range", "範囲を決める", range, "しきい値 区間"),
   of("color", "rainbow", "虹の色", rainbow, "レインボー カラフル"),
   of("color", "mixColor", "色をまぜる", mixColor),
+  of("color", "trail", "色をたどる", trail, "グラデーション 3色"),
+  of("color", "nextColor", "叩くたび次の色", nextColor, "切り替え 順番 カラー"),
   of("own", "blank", "からの箱（HLSL）", blank),
   of("own", "blankJs", "からの箱（JavaScript）", blankJs, "", "js"),
 ];
@@ -67,7 +93,7 @@ export function firstCodeOf(n: Node): { kind: Kind; code: string } | null {
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
 const TRY: Record<string, { values?: Record<string, Value>; move: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] },

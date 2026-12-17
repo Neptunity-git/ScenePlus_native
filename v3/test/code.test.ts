@@ -36,7 +36,7 @@ const 波紋 = 箱.波紋({
 画面(波紋);
 `);
 });
-test("箱24種と見本は、コードにして読み直しても、同じもの", () => {
+test("箱37種と見本は、コードにして読み直しても、同じもの", () => {
   for (const g of [starter(), ...SAMPLES]) expect(edit(g, (t) => t).nodes).toEqual(g.nodes);
   for (const p of PARTS) {
     const { next } = addPart(starter(), p, { x: 5, y: 900 }), back = edit(next, (t) => t);

@@ -12,9 +12,9 @@ const part = (name: string) => PARTS.find((p) => p.name === name)!;
 const at = (g: Graph, wire: number) => g.wires[wire]!;
 const wires = (g: Graph) => g.wires.map((w) => `${w.from}.${w.out}>${w.to}.${w.slot}`).sort();
 
-test("箱24種は、どれも読み取れて、口に名前と説明がある", () => {
-  expect(PARTS.length).toBe(24);
-  expect(new Set(PARTS.map((p) => p.id)).size).toBe(24);
+test("箱37種は、どれも読み取れて、口に名前と説明がある", () => {
+  expect(PARTS.length).toBe(37);
+  expect(new Set(PARTS.map((p) => p.id)).size).toBe(37);
   for (const p of PARTS) {
     const b = boxOf(p);
     expect(b.problem, p.name).toBeNull();

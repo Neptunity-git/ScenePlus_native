@@ -152,7 +152,7 @@ test("画面に届いていない絵は、重ねて画面に出す", () => {
 });
 test("説明書の例は、どれも、そのまま動く", () => {
   const all = [...GUIDE.matchAll(/^### 例.*\n([\s\S]*?)(?=\n##)/gm)].map((m) => readDraft(m[1]!)!);
-  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []]]);
+  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["ぷるぷるゼリー", []]]);
 });
 test("AI に渡す書き方にして、読み直しても、同じもの", () => {
   const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));
