@@ -23,6 +23,8 @@ const key = (code) => page.locator(`[data-key=${code}]`);
 const until = (f) => page.waitForFunction(f, null, { timeout: 3000 }).then(() => true, () => false);
 const text = async (s) => (await page.locator(s).allInnerTexts()).join("|");
 const shot = (name) => page.screenshot({ path: path.join(out, name + ".png") });
+/** 道具箱で、見る種類を選ぶ */
+const kind = (name) => page.locator(".toolbox nav").getByRole("button", { name, exact: true }).click();
 /** 見本の絵（MONITOR）の、描かれている点の割合 */
 async function painted() {
   const png = await page.locator(".monitor .view").screenshot();
@@ -128,7 +130,7 @@ async function myBoxes() {
   check("用意された箱のままなら、道具箱に入れるボタンは出ない", (await page.locator(".keepbox").count()) === 0 && (await page.locator(".owntile").count()) === 0);
   await slide("輪の数", 12);
   await open("＋ 道具箱に入れる");
-  check("自分の箱が、道具箱の一番上に入る", (await mine()) === "波紋" && (await text(".toolbox h2")).startsWith("わたしの箱") && (await text(".keepbox")).includes("入っています"), [await mine(), await text(".toolbox h2"), await text(".keepbox")]);
+  check("自分の箱を入れると、道具箱が「わたしの箱」に切り替わる", (await mine()) === "波紋" && (await text(".toolbox h2")) === "わたしの箱" && (await text(".keepbox")).includes("入っています"), [await mine(), await text(".toolbox h2"), await text(".keepbox")]);
   await page.waitForTimeout(900);
   check("自分の箱にも、小さな絵ができる", (await face(first.locator("canvas"))) > 0.02, await face(first.locator("canvas")));
   await slide("輪の数", 3);
@@ -151,7 +153,11 @@ async function myBoxes() {
   await shot("61-my-boxes-all");
   await page.getByLabel("箱をさがす").fill("ひろい");
   check("自分の箱も、さがせる", (await text(".tile b")) === "ひろい波紋", await text(".tile b"));
-  await page.getByLabel("箱をさがす").fill("");
+  await page.getByLabel("箱をさがす").fill("波紋");
+  check("さがすと、種類をまたいで出る", (await text(".toolbox h2")).startsWith("わたしの箱|絵を出す") && (await page.locator(".toolbox nav .now").count()) === 0, await text(".toolbox h2"));
+  await kind("絵を変える");
+  check("種類を押すと、さがすのをやめて、その種類だけになる", (await text(".toolbox h2")) === "絵を変える" && (await page.getByLabel("箱をさがす").inputValue()) === "", await text(".toolbox h2"));
+  await kind("わたしの箱");
   await first.locator(".tile").click();
   check("道具箱から、値ごと足せる", (await page.getByLabel("箱の名前").inputValue()) === "ひろい波紋" && (await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue()) === "12", await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue());
   await open("AI に頼む");
@@ -225,13 +231,24 @@ async function nodes() {
   check("新しく作ると、箱4つがつながって並ぶ", (await page.locator(".node").count()) === 4 && (await line()) === 3, [await page.locator(".node").count(), await line()]);
   await page.waitForTimeout(900);
   check("シェーダーの絵が、MONITOR に出る", (await painted()) > 0.1, await painted());
-  const made = await page.waitForFunction(() => [...document.querySelectorAll(".tile canvas")].every((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++; return n > 150; }), null, { timeout: 25000 }).then(() => true, () => false);
-  check("道具箱の40種に、小さな絵ができる", made && (await page.locator(".tile").count()) === 40, await page.locator(".tile").evaluateAll((all) => all.filter((t) => { const c = t.querySelector("canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return !d.some((v, i) => i % 4 === 3 && v > 30); }).map((t) => t.innerText)));
+  check("初めは「絵を出す」だけが並ぶ", (await text(".toolbox h2")) === "絵を出す", await text(".toolbox h2"));
+  const faces = () => page.waitForFunction(() => [...document.querySelectorAll(".tile canvas")].every((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++; return n > 150; }), null, { timeout: 25000 }).then(() => true, () => false);
+  const noFace = () => page.locator(".tile").evaluateAll((all) => all.filter((t) => { const c = t.querySelector("canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return !d.some((v, i) => i % 4 === 3 && v > 30); }).map((t) => t.innerText));
+  const count = {}, long = {}, bad = [];
+  for (const name of ["絵を変える", "絵をまぜる", "数を出す・変える", "色を作る", "自分で書く", "絵を出す"]) {
+    await kind(name);
+    if (!(await faces())) bad.push(name, ...(await noFace()));
+    count[name] = await page.locator(".tile").count();
+    long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
+  }
+  check("道具箱の40種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 40, [bad, count]);
+  check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
 
   // 道具箱から、線の上に落とす
   const a = await middle(port("波紋", "out", "絵")), b = await middle(port("画面", "in", "絵"));
+  await kind("絵を変える");
   await tile("万華鏡").dragTo(page.locator(".board"), { targetPosition: await page.locator(".board").boundingBox().then((r) => ({ x: (a[0] + b[0]) / 2 - r.x, y: (a[1] + b[1]) / 2 - r.y })) });
   check("線の上に落とすと、間に入る", (await line()) === 4 && (await text(".toast")).includes("線の間に"), [await line(), await text(".toast")]);
   await page.waitForTimeout(900);
@@ -240,6 +257,7 @@ async function nodes() {
   await shot("21-between");
 
   // クリックで足して、口から口へ線を引く
+  await kind("数を出す・変える");
   await tile("キー").click();
   check("クリックで足せる", (await page.locator(".node").count()) === 6 && (await node("キー").getAttribute("class")).includes("picked"));
   await page.waitForTimeout(300);
@@ -292,7 +310,9 @@ async function nodes() {
   check("コードを元に戻す", (await code.inputValue()) === old && !(await node("波紋").innerText()).includes("改造"), [(await code.inputValue()).slice(-200), await node("波紋").innerText()]);
 
   // JavaScript の箱と混ぜる
+  await kind("絵を出す");
   await tile("文字").click();
+  await kind("絵をまぜる");
   await tile("重ねる").click();
   await page.getByRole("button", { name: "並べ直す" }).click();
   await page.waitForTimeout(200);
@@ -438,6 +458,7 @@ async function script() {
   check("行を選ぶと、その箱の値が右に出る。コードで変えた値になっている", (await until(() => document.querySelector('[aria-label="箱の名前"]')?.value === "波紋")) && (await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue()) === "9");
   await page.getByRole("slider", { name: "輪の数", exact: true }).fill("3");
   check("スライダーを動かすと、コードの数字も変わる", (await now()).includes("輪の数: 3"), await now());
+  await kind("絵を変える");
   await page.locator(".tile", { hasText: "万華鏡" }).click();
   check("道具箱をクリックすると、箱の行が増える", (await now()).includes("const 万華鏡 = 箱.万華鏡({"), await now());
   await write((t) => t.replace("// 絵: ここに、絵を出す箱の名前", "絵: 波もん,"));
