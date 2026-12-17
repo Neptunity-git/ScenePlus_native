@@ -21,7 +21,7 @@ export function AskAi({ now, onUse, onClose }: Props) {
       <label><b>3. 返ってきた答えを、まるごと貼る</b>
         <textarea rows={6} value={answer} spellCheck={false} placeholder="ここを押して、Ctrl+V" onChange={(e) => setAnswer(e.target.value)} /></label>
       <div className="found" role="status">
-        {read && <p>箱 {read.graph.nodes.length - 1}つ・線 {read.graph.wires.length}本 が読めました。{read.notes.length > 0 && "次のところは読めなかったので、飛ばします。あとから自分で直せます。"}</p>}
+        {read && <p>箱 {read.graph.nodes.length - 1}つ・線 {read.graph.wires.length}本 が読めました。{read.notes.length > 0 && "次のところは、そのままでは使えないので、飛ばすか、つなぎ直しました。あとから自分で変えられます。"}</p>}
         {read && read.notes.length > 0 && <ul>{read.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
         {!read && answer.trim() && <p className="trouble">箱のコードが見つかりません。AI の答えを、まるごとコピーしてください。</p>}
       </div>

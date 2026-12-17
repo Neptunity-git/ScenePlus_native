@@ -158,7 +158,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       setPicked(null);
       editNow((now) => ({ ...now, show: how, wires: graph.wires, nodes: graph.nodes.map((n) => ({ ...n, memo: now.nodes.find((o) => o.name === n.name)?.memo ?? null })) }), `AI の下書き ${Date.now()}`);
     }
-    say(`${graph.nodes.length - 1}個の箱に分けて並べました${notes.length ? `（読めなかったところが ${notes.length} つ）` : ""}${making ? "。↶ で、前に戻せます" : ""}`);
+    say(`${graph.nodes.length - 1}個の箱に分けて並べました${notes.length ? `（飛ばしたか、つなぎ直したところが ${notes.length} つ）` : ""}${making ? "。↶ で、前に戻せます" : ""}`);
   };
   const edit = (h: History<Mine>) => {
     const making = makingNow.current;

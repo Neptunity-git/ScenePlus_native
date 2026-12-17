@@ -51,8 +51,8 @@ test("読めないところは飛ばして知らせ、読めたところだけ�
 });
 test("形の違い・輪になる線は、つながない", () => {
   const d = readDraft("// 箱: 波紋\n// 箱: 動かす\n// 箱: 万華鏡\n// つなぐ: 波紋 -> 動かす.横\n// つなぐ: 動かす -> 万華鏡\n// つなぐ: 万華鏡 -> 動かす\n// つなぐ: 万華鏡 -> 画面")!;
-  expect(d.notes.length).toBe(2);
-  expect(wires(d.graph)).toEqual(["動かす.out>万華鏡.picture", "万華鏡.out>画面.picture"].sort());
+  expect(d.notes.length).toBe(3);
+  expect(wires(d.graph), "つなげなかった波紋は、重ねて出す").toEqual(["動かす.out>万華鏡.picture", "万華鏡.out>重ねる.front", "波紋.out>重ねる.back", "重ねる.over>画面.picture"].sort());
 });
 test("コードが1つだけの答えは、箱1つにする。コードが無ければ、読めない", () => {
   const js = readDraft("```js\nfunction draw(ctx, w, h) {\n  ctx.fillRect(0, 0, w, h);\n}\n```")!, hlsl = readDraft("float4 f(float2 uv) { return 0.0; }")!;
@@ -129,13 +129,30 @@ float4 geometryArt(
 出し方: 叩くと 3 秒`;
 test("見出しの頭の「//」が抜けていても、読める", () => {
   const d = readDraft(REAL)!;
-  expect(d.graph.nodes.length).toBe(10);
-  expect(d.notes).toEqual(["線「図形 -> 回転する幾何模様」：つなげる入口がありません"]);
+  expect(d.graph.nodes.length).toBe(13);
+  expect(d.notes).toEqual(["線「図形 -> 回転する幾何模様」：つなげる入口がありません", "「図形」「図形2」「光の粒」は、画面に届いていなかったので、「重ねる」でうしろに足しました。要らなければ、線を外してください"]);
   expect(d.show.seconds).toBe(3);
-  expect(wires(d.graph)).toEqual(["キー.pop>虹の色.place", "虹の色.out>図形.tint", "キー.dice>回転する幾何模様.rotation", "回転する幾何模様.out>重ねる.back", "波紋.out>重ねる.front", "重ねる.over>光らせる.picture", "光らせる.out>画面.picture"].sort());
+  expect(wires(d.graph)).toEqual(["キー.pop>虹の色.place", "虹の色.out>図形.tint", "キー.dice>回転する幾何模様.rotation", "回転する幾何模様.out>重ねる.back", "波紋.out>重ねる.front", "重ねる.over>光らせる.picture", "光らせる.out>重ねる2.front", "図形.out>重ねる2.back", "重ねる2.over>重ねる3.front", "図形2.out>重ねる3.back", "重ねる3.over>重ねる4.front", "光の粒.out>重ねる4.back", "重ねる4.over>画面.picture"].sort());
   const bare = readDraft(HEART.replace(/^\/\/ (名前|箱|つなぐ|値|出し方):/gm, "$1:"))!;
   expect(bare).toEqual(readDraft(HEART));
   expect(onlyCode("箱: あ\nfloat4 f(float2 uv) {\n  return 0.0;\n}")?.code).toBe("float4 f(float2 uv) {\n  return 0.0;\n}");
+});
+test("画面に届いていない絵は、重ねて画面に出す", () => {
+  // 2026-12-17 の2回目の答えの形：図形・波紋・光の粒を作ったのに、画面には模様しかつないでいない
+  const some = "// 箱: 万華鏡\n// 箱: 図形\n// 箱: 波紋\n// 箱: 重ねる\n// 箱: 光の粒\n// つなぐ: 図形 -> 重ねる.手前の絵\n// つなぐ: 波紋 -> 重ねる.うしろの絵\n";
+  const d = readDraft(some + "// つなぐ: 万華鏡 -> 画面")!;
+  expect(d.notes).toEqual(["「重ねる」「光の粒」は、画面に届いていなかったので、「重ねる」でうしろに足しました。要らなければ、線を外してください"]);
+  expect(wires(d.graph)).toEqual(["図形.out>重ねる.front", "波紋.out>重ねる.back", "万華鏡.out>重ねる2.front", "重ねる.over>重ねる2.back", "重ねる2.over>重ねる3.front", "光の粒.out>重ねる3.back", "重ねる3.over>画面.picture"].sort());
+  // 画面に何本もつないだとき：あとに書いたものが手前
+  const many = readDraft("// 箱: 図形\n// 箱: 波紋\n// つなぐ: 図形 -> 画面\n// つなぐ: 波紋 -> 画面")!;
+  expect(many.notes).toEqual(["画面につなげる絵は1枚なので、2枚を「重ねる」でまとめました"]);
+  expect(wires(many.graph)).toEqual(["波紋.out>重ねる.front", "図形.out>重ねる.back", "重ねる.over>画面.picture"].sort());
+  // 絵を出さない箱は、知らせるだけ
+  expect(readDraft("// 箱: キー\n// 箱: 波紋\n// つなぐ: 波紋 -> 画面")!.notes).toEqual(["「キー」は、画面に届いていないので、何も起きません"]);
+});
+test("説明書の例は、どれも、そのまま動く", () => {
+  const all = [...GUIDE.matchAll(/^### 例.*\n([\s\S]*?)(?=\n##)/gm)].map((m) => readDraft(m[1]!)!);
+  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []]]);
 });
 test("AI に渡す書き方にして、読み直しても、同じもの", () => {
   const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));
