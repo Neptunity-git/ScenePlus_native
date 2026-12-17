@@ -12,6 +12,11 @@ const load = (): Tree | null => { try { return readTree(JSON.parse(localStorage.
 const save = (t: Tree | null) => { try { if (t) localStorage.setItem(KEPT, JSON.stringify(t)); else localStorage.removeItem(KEPT); } catch { /* しまえなくても、いまの並べ方で使える */ } };
 const box = ({ x, y, w, h }: Rect): CSSProperties => ({ left: x, top: y, width: w, height: h });
 const inside = ({ x, y, w, h }: Rect): Rect => ({ x, y: y + STRIP, w, h: h - STRIP });
+/** 見出しの左右の端。閉じるボタンがあれば、それも含める */
+function tabAt(p: Pane): [number, number] {
+  const tab = document.querySelector(`.strip [data-pane="${p}"]`)!, shut = tab.nextElementSibling;
+  return [tab.getBoundingClientRect().left, (shut?.matches(".shut") ? shut : tab).getBoundingClientRect().right];
+}
 
 export type Dock = {
   /** 見出しが手前に出ているか */
@@ -52,9 +57,9 @@ export function useDock(): Dock {
   /** つかんで引っぱり、放した所に置く */
   const grab = (e: ReactPointerEvent, p: Pane) => {
     if (e.button !== 0) return;
-    drag(e, (ev) => setHeld({ pane: p, x: ev.clientX, y: ev.clientY, spot: spotAt(tree, all, p, ev.clientX, ev.clientY) }), (ev, moved) => {
+    drag(e, (ev) => setHeld({ pane: p, x: ev.clientX, y: ev.clientY, spot: spotAt(tree, all, p, ev.clientX, ev.clientY, tabAt) }), (ev, moved) => {
       setHeld(null);
-      const spot = moved && spotAt(tree, all, p, ev.clientX, ev.clientY);
+      const spot = moved && spotAt(tree, all, p, ev.clientX, ev.clientY, tabAt);
       if (!spot) return;
       keep(move(tree, p, spot));
       show(p);
@@ -71,7 +76,7 @@ export function useDock(): Dock {
       <div key={l.tabs[0]} className="strip" role="tablist" style={{ ...box(l.rect), height: STRIP }}>
         {l.tabs.map((p) => (
           <Fragment key={p}>
-            <button role="tab" aria-selected={p === onOf(l)} data-tip={`${PANES[p].title}\nつかんで引っぱると、ほかの場所へ動かせます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)} onPointerDown={(e) => grab(e, p)}>{PANES[p].title}</button>
+            <button role="tab" data-pane={p} aria-selected={p === onOf(l)} data-tip={`${PANES[p].title}\nつかんで引っぱると、左右の順番を変えたり、ほかの場所へ動かしたりできます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)} onPointerDown={(e) => grab(e, p)}>{PANES[p].title}</button>
             {kindOf(p) && <button className="shut" aria-label={`「${PANES[p].title}」の枠を閉じる`} title="この枠を閉じる（箱は、道具箱に残ります）" onClick={() => keep(take(tree, p))}>×</button>}
           </Fragment>
         ))}
@@ -86,7 +91,7 @@ export function useDock(): Dock {
           drag(e, (_, dx, dy) => setOwn(to(dx, dy)), (ev, moved) => keep(moved ? to(ev.clientX - e.clientX, ev.clientY - e.clientY) : own));
         }} />
     ))}
-    {held?.spot && <div className="spot" style={box(held.spot.rect)} />}
+    {held?.spot && <div className={held.spot.rect.w > 4 ? "spot" : "spot between"} style={box(held.spot.rect)} />}
     {held && <div className="heldtab" style={{ left: held.x + 12, top: held.y + 12 }}>{PANES[held.pane].title}</div>}
   </>;
   return { shown: (p) => onOf(leafOf(p)) === p, style: (p) => box(inside(leafOf(p).rect)), show, reset: own ? () => { keep(null); setFront([]); } : undefined, kinds: GROUPS.filter((c) => leafOf(kindPane(c))), openKind: openIt, grabKind: grabIt, frame };

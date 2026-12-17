@@ -244,8 +244,16 @@ async function joins() {
   await open("エディター");
   check("行き来しても、出した枠が残る", (await page.locator(".apart").count()) === 3, await tabs());
   await shot("85-apart-color");
+  const tab = (name) => page.getByRole("tab", { name, exact: true }), order = () => page.locator(".strip", { has: tab("道具箱") }).getByRole("tab").allInnerTexts(), left = await box(".toolbox");
+  for (const name of ["絵を変える", "数を出す・変える"]) await pull(tab(name), [left.x + 250, left.y - 15]);
+  check("種類を、道具箱と同じ枠に並べる", (await order()).join() === "道具箱,絵を変える,数を出す・変える", await order());
+  await pull(tab("数を出す・変える"), [left.x + 6, left.y - 15], () => shot("87-tab-order"));
+  check("見出しを左へ引っぱると、いちばん左に入る", (await order()).join() === "数を出す・変える,道具箱,絵を変える" && (await tab("数を出す・変える").getAttribute("aria-selected")) === "true", await order());
+  const last = await tab("絵を変える").boundingBox();
+  await pull(tab("道具箱"), [last.x + last.width, last.y + 10]);
+  check("右へ引っぱると、右へ動く", (await order()).join() === "数を出す・変える,絵を変える,道具箱", await order());
   await open("「絵を変える」の枠を閉じる");
-  check("出した枠は、閉じられる。初めからある枠には、閉じるボタンが無い", (await page.locator(".apart").count()) === 2 && (await page.locator(".shut").count()) === 2, await tabs());
+  check("出した枠は、閉じられる。初めからある枠には、閉じるボタンが無い", !(await tabs()).includes("絵を変える") && (await page.locator(".shut").count()) === 2, await tabs());
   await open("並べ方を戻す");
   check("並べ方を戻すと、出した枠も消える", (await page.locator(".apart").count()) === 0 && JSON.stringify(await box(".board")) === JSON.stringify(before), await tabs());
   await page.setViewportSize({ width: 860, height: 600 });
