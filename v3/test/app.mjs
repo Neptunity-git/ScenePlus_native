@@ -52,6 +52,14 @@ try {
     await panel.getByRole("button", { name: "画面に出してみる" }).click();
     await wait(700);
   }
+  await panel.getByRole("button", { name: "＋ フォルダ", exact: true }).click();
+  await panel.keyboard.type("配信用");
+  await panel.keyboard.press("Enter");
+  await panel.locator(".cards.mine .card", { hasText: "光る波紋" }).click();
+  await panel.locator(".place select").selectOption({ label: "配信用" });
+  await wait(300);
+  const folders = JSON.parse(fs.readFileSync(path.join(dir, "folders.json"), "utf8")).list;
+  check("フォルダが、ファイルに残る", folders.length === 1 && folders[0].name === "配信用" && folders[0].effects.join() === "my-a2glow", folders);
   await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();
@@ -78,7 +86,7 @@ try {
   await panel.screenshot({ path: path.join(root, "test/out/app-make.png") });
   await panel.getByRole("button", { name: "画面に出してみる" }).click();
   await wait(600);
-  await panel.getByRole("button", { name: "◀ コントロールパネル" }).click();
+  await panel.getByRole("button", { name: "パネル", exact: true }).click();
   await panel.getByRole("button", { name: "設定" }).click();
   await panel.waitForFunction(() => document.querySelectorAll("dialog option").length >= 6);
   console.log("　画面：" + (await panel.locator("dialog label").first().locator("option").allInnerTexts()).join(" / "));

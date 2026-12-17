@@ -11,6 +11,7 @@ mod effects;
 mod engine;
 mod fit;
 mod focus;
+mod folders;
 mod guard;
 mod hook;
 mod keys;
@@ -23,6 +24,7 @@ use board::{Board, Settings};
 use boxes::MyBox;
 use effects::Effect;
 use engine::{Busy, EngineState};
+use folders::Folders;
 use panel::PanelAct;
 use store::Saved as _;
 use serde::{Deserialize, Serialize};
@@ -51,6 +53,8 @@ struct Saved {
     effects: Mutex<Vec<Effect>>,
     /// 道具箱に入れた、自分の箱。番号の順
     boxes: Mutex<Vec<MyBox>>,
+    /// エフェクトの一覧のフォルダ
+    folders: Mutex<Folders>,
     perf: Option<Mutex<std::fs::File>>,
 }
 impl Saved {
@@ -122,6 +126,7 @@ struct PanelStart {
     settings: Settings,
     effects: Vec<Effect>,
     boxes: Vec<MyBox>,
+    folders: Folders,
     labels: Vec<keys::KeyLabel>,
     state: EngineState,
 }
@@ -129,7 +134,8 @@ struct PanelStart {
 fn start_panel(saved: State<Saved>) -> PanelStart {
     let (board, settings) = (saved.board.lock().unwrap().clone(), saved.settings.lock().unwrap().clone());
     let (effects, boxes) = (saved.effects.lock().unwrap().clone(), saved.boxes.lock().unwrap().clone());
-    PanelStart { board, settings, effects, boxes, labels: keys::labels(), state: engine::look(|e| e.state()) }
+    let folders = saved.folders.lock().unwrap().clone();
+    PanelStart { board, settings, effects, boxes, folders, labels: keys::labels(), state: engine::look(|e| e.state()) }
 }
 /// いまキーがどこへ行くか
 #[tauri::command]
@@ -179,6 +185,14 @@ fn save_box(saved: State<Saved>, my_box: MyBox) -> Result<(), String> {
 fn remove_box(saved: State<Saved>, id: String) -> Result<(), String> {
     shelf::remove::<MyBox>(&saved.dir, &id)?;
     saved.boxes.lock().unwrap().retain(|b| b.id != id);
+    Ok(())
+}
+/// エフェクトの一覧のフォルダを変えて、保存する
+#[tauri::command]
+fn set_folders(saved: State<Saved>, folders: Folders) -> Result<(), String> {
+    let folders = folders.tidy();
+    store::save(&saved.dir.join("folders.json"), &folders)?;
+    *saved.folders.lock().unwrap() = folders;
     Ok(())
 }
 #[tauri::command]
@@ -298,6 +312,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             remove_effect,
             save_box,
             remove_box,
+            set_folders,
             set_settings,
             screens,
             set_stopped,
@@ -370,6 +385,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     let board = store::load::<Board>(&dir.join("keys.json")).tidy();
     let settings: Settings = store::load(&dir.join("settings.json"));
     let (effects, boxes) = (shelf::load_all(&dir), shelf::load_all(&dir));
+    let folders = store::load::<Folders>(&dir.join("folders.json")).tidy();
     let mut perf = None;
     if is_demo || std::env::args().any(|a| a == "--perf") {
         std::fs::create_dir_all(dir.join("perf"))?;
@@ -378,7 +394,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
-    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), perf });
+    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), perf });
 
     open_overlay(app, args, &web, screen)?;
     let panel = open_panel(app, args, &web, full, !is_demo)?;
