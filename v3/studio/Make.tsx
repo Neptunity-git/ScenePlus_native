@@ -6,6 +6,7 @@ import { firstCodeOf } from "../engine/parts";
 import type { Trouble } from "../engine/shader";
 import type { Mine } from "./backend";
 import { CodeArea, isKeyword, type Paint } from "./CodeArea";
+import { fixText, onlyCode } from "./draft";
 import { cut, setCode, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "./effects";
 import { NameInput } from "./Name";
@@ -21,10 +22,11 @@ type BarProps = {
   /** 無ければ、押せない */
   onUndo?: () => void;
   onRedo?: () => void;
+  onAskAi: () => void;
   onTry: () => void;
   onAskKey: () => void;
 };
-export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onTry, onAskKey }: BarProps) {
+export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey }: BarProps) {
   const state = untouched ? "見本です。どこかを変えると、あなたのコピーとして残ります（見本はそのまま）"
     : { saved: "保存してあります（変えると、自動で保存されます）", waiting: "保存しています…", failed: "まだ保存できていません" }[saving];
   return (
@@ -34,6 +36,7 @@ export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRe
       <span className="space" />
       <button title="戻す（Ctrl+Z）" aria-label="戻す" disabled={!onUndo} onClick={onUndo}>↶</button>
       <button title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled={!onRedo} onClick={onRedo}>↷</button>
+      <button title="いまのエフェクトを、生成AI に変えてもらう" onClick={onAskAi}>AI に頼む</button>
       <button disabled={stopped} onClick={onTry}>画面に出してみる</button>
       <button className="yellow" onClick={onAskKey}>キーに割り当てる</button>
     </section>
@@ -46,7 +49,7 @@ const MODES: Record<Mode, string> = { once: "叩くと出て、数秒で消え�
 export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 
 /** 選んだ箱の、名前・変えられる値・コード */
-export function BoxPanel({ effect, node: n, troubles, onEdit, onPick }: { effect: Mine; node: Node; troubles: Trouble[]; onEdit: Edit; onPick: (id: number) => void }) {
+export function BoxPanel({ effect, node: n, troubles, onEdit, onPick, onCopy }: { effect: Mine; node: Node; troubles: Trouble[]; onEdit: Edit; onPick: (id: number) => void; onCopy: (text: string, then: string) => void }) {
   const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), first = firstCodeOf(n), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
   const rename = (name: string) => onEdit((e) => setNode(e, n.id, { name: freeName(name, e.nodes.filter((x) => x.id !== n.id).map((x) => x.name), "") }), mark("名前"));
@@ -75,7 +78,7 @@ export function BoxPanel({ effect, node: n, troubles, onEdit, onPick }: { effect
       })}
       <h2 className="codehead">コード<span>{n.kind === "js" ? "JavaScript：絵を1枚描く" : mainType(n) === "image" ? "HLSL：点ごとに色を決める" : "HLSL：数や色を決める"}</span></h2>
       {troubles.map((t, i) => <p key={i} className="trouble">{t.line > 0 && `${t.line}行目：`}{t.text}{t.raw && t.raw !== t.text && <small>{t.raw}</small>}</p>).slice(0, 2)}
-      {troubles.length > 0 && <p className="about">直るまで、小さな絵は前のまま動きます。</p>}
+      {troubles.length > 0 && <p className="about">直るまで、小さな絵は前のまま動きます。<button className="small" onClick={() => onCopy(fixText(n, troubles), "コピーしました。いつもの生成AI に貼って送り、返ってきた答えを、このコードの欄に貼ってください")}>AI に直してもらう文をコピー</button></p>}
       <CodeInput key={n.id} kind={n.kind} code={n.code} box={box} bad={troubles.map((t) => t.line)} onCode={(code) => onEdit((e) => (nodeOf(e, n.id) ? setCode(e, n.id, code) : e), mark("コード"))} />
       {first && first.code !== n.code && <button className="small" onClick={() => onEdit((e) => setCode(e, n.id, first.code, first.kind), mark("コードを元に戻す"))}>コードを元に戻す</button>}
     </div>
@@ -123,7 +126,8 @@ function CodeInput({ kind, code, box, bad, onCode }: { kind: Kind; code: string;
     const a = t.type === "word" && before !== "." ? box.args.find((x) => x.name === t.text) : undefined;
     return a && a.type !== "text" && (a.role === "in" || a.role === "out") ? a.type : a ? "given" : isKeyword(t.text) ? "word" : undefined;
   };
-  return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} suggest={(text, at, asked) => suggestInside(kind, text, at, asked)} rows={Math.min(text.split("\n").length + 1, 16)} onType={setText} onCalm={send} />;
+  return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} suggest={(text, at, asked) => suggestInside(kind, text, at, asked)} rows={Math.min(text.split("\n").length + 1, 16)} onType={setText} onCalm={send}
+    onPaste={(s) => (s.includes("```") ? onlyCode(s)?.code ?? null : null) /* AI の答えをまるごと貼ったら、コードだけを取り出す */} />;
 }
 function Row({ arg: a, onReset, children }: { arg: { name: string; label: string; tip: string; type?: Arg["type"] }; onReset?: () => void; children: ReactNode }) {
   return (

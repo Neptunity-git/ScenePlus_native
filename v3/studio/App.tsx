@@ -7,10 +7,13 @@ import { SAMPLES } from "../engine/samples";
 import type { Trouble } from "../engine/shader";
 import type { Backend, Board, Busy, Mine, PanelStart, Settings } from "./backend";
 import * as b from "./board";
+import { AskAi } from "./AskAi";
+import { copyText } from "./copy";
+import type { Draft } from "./draft";
 import { Script, type Drafts } from "./Script";
 import { Detail } from "./Detail";
 import { addFree, cut, removeNode, sameWire } from "./edit";
-import { copyOf, EffectOf, freeName, isMine, newOne, useMine } from "./effects";
+import { copyOf, EffectOf, freeName, isMine, newId, newOne, useMine } from "./effects";
 import { Header } from "./Header";
 import { begin, change, redo, undo, type History } from "./history";
 import { Keyboard } from "./Keyboard";
@@ -43,6 +46,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const [lit, setLit] = useState<ReadonlySet<string>>(new Set());
   const [thumbs, setThumbs] = useState<ReadonlyMap<string, string>>(new Map());
   const [dialog, setDialog] = useState(false);
+  /** 生成AI に頼む画面を出している */
+  const [asking, setAsking] = useState(false);
   const [making, showMaking] = useState<Making | null>(null);
   /** いちばん新しい中身。書きかけのコードのように、あとから届く変更でも、前のもので上書きしないようにする */
   const makingNow = useRef<Making | null>(null);
@@ -136,14 +141,24 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setMaking({ from: id, code, kept: isMine(e), h: begin(isMine(e) ? e : copyOf(e, own.map((x) => x.name))) });
   };
   /** 箱をつないで、初めから作る。これは、開いたときから残る */
-  const openNew = () => {
-    const e = newOne(own.map((x) => x.name));
+  const openNew = (e = newOne(own.map((x) => x.name))) => {
     mine.keep(e);
     setWait(null);
     setNote(null);
     setPicked(null);
     setTroubles([]);
     setMaking({ from: e.id, code: null, kept: true, h: begin(e) });
+  };
+  /** AI の下書きを入れる。開いているものがあれば、それを変える（戻せる）。無ければ、新しく作る */
+  const useDraft = ({ name, graph, show, notes }: Draft) => {
+    setAsking(false);
+    const how = { mode: null, seconds: null, out: null, ...show }, taken = own.filter((e) => e.id !== draft?.id).map((e) => e.name);
+    if (!making) openNew({ version: 2, id: newId(), name: freeName(name || "AI の下書き", taken), shot: 0.5, show: how, ...graph });
+    else {
+      setPicked(null);
+      editNow((now) => ({ ...now, show: how, wires: graph.wires, nodes: graph.nodes.map((n) => ({ ...n, memo: now.nodes.find((o) => o.name === n.name)?.memo ?? null })) }), `AI の下書き ${Date.now()}`);
+    }
+    say(`${graph.nodes.length - 1}個の箱に分けて並べました${notes.length ? `（読めなかったところが ${notes.length} つ）` : ""}${making ? "。↶ で、前に戻せます" : ""}`);
   };
   const edit = (h: History<Mine>) => {
     const making = makingNow.current;
@@ -260,7 +275,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       document.removeEventListener("focusout", later);
     };
   }, []);
-  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog ? "typing" : making ? "making" : "no";
+  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog || asking ? "typing" : making ? "making" : "no";
   useEffect(() => backend.setBusy(busy), [backend, busy]);
   useEffect(() => {
     if (!wait) return;
@@ -355,6 +370,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         <MakeBar key={"bar " + draft.id} name={draft.name} untouched={!making.kept} saving={mine.saving} stopped={engine.why === "stopped"}
           onName={(n) => editNow((now) => ({ ...now, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }), "名前")}
           onUndo={past.length ? () => goBack(undo) : undefined} onRedo={future.length ? () => goBack(redo) : undefined}
+          onAskAi={() => { (document.activeElement as HTMLElement | null)?.blur(); setAsking(true); }}
           onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onAskKey={() => goHome(true)} />
       ) : <Fragment>
       <section className="desk">
@@ -371,7 +387,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onPick={pickKey} onOpen={(code) => openByClick(b.layersOn(board, code)[0], code)} onDropEffect={(code, id) => void put(code, id)} onDropKey={(from, to) => { setWait(null); setChosen({ code: to }); keep(b.swap(board, from, to)); }} />
       </section>
       <main ref={list} className="list" aria-label="エフェクト" onScroll={(e) => { listTop.current = e.currentTarget.scrollTop; }}>
-        <div className="listhead"><h2>わたしのエフェクト</h2><button className="small yellow" onClick={openNew}>＋ 箱をつないで、新しく作る</button></div>
+        <div className="listhead"><h2>わたしのエフェクト</h2><button className="small yellow" onClick={() => openNew()}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={() => setAsking(true)}>AI に下書きを作ってもらう</button></div>
         {own.length > 0 && <div className="cards mine">{own.map(card)}</div>}
         <h2>見本</h2>
         <div className="cards samples">{SAMPLES.map(card)}</div>
@@ -391,7 +407,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         {draft ? <div className="values">
           {troubles.filter((t) => !t.box).map((t, i) => <p key={i} className="trouble">{t.text}</p>)}
           {!box && <Hints />}
-          {box && box.kind !== "screen" && <BoxPanel effect={draft} node={box} troubles={troubles.filter((t) => t.box === box.id)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
+          {box && box.kind !== "screen" && <BoxPanel effect={draft} node={box} troubles={troubles.filter((t) => t.box === box.id)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} onCopy={(text, then) => void copyText(text).then((ok) => say(ok ? then : "コピーできませんでした"))} />}
           <ShowPanel effect={draft} onEdit={editNow} />
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
           onAskKey={askKeyFor} onMake={openMake} onRename={rename} onDelete={deleteMine}
@@ -401,6 +417,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
+      {asking && <AskAi now={draft} onUse={useDraft} onClose={() => setAsking(false)} />}
       <Toast note={note} onClose={() => setNote(null)} />
       <Tips />
     </div>

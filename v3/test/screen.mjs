@@ -288,6 +288,52 @@ async function script() {
   await page.setViewportSize({ width: 1180, height: 780 });
 }
 
+/** 生成AI に頼む文をコピーし、答えを貼る */
+async function ask() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r/g, "")), title = () => page.getByLabel("エフェクトの名前").inputValue();
+  const heart = (s) => "できました。\n```hlsl\n// 名前: どきどきハート\n// 箱: キー\n// 箱: ハート\n// ハートの絵\nfloat4 heart(\n  float2 uv,\n  float3 tint,  // 色 = #ff3366：ハートの色\n  float size  // 大きさ 0..2 = 0.8：大きさ\n) {\n  return float4(tint, 1.0) * step(length(uv), " + s + ");\n}\n// 箱: 光らせる\n// つなぐ: キー.はじけ -> ハート.大きさ\n// つなぐ: ハート -> 光らせる\n// つなぐ: 光らせる -> 画面\n// 値: ハート.大きさ = 0.5..0.8\n// 値: ハート.まるみ = 1\n```\n改造してみてください。";
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("AI に下書きを作ってもらう");
+  await page.getByLabel("作りたいもの").fill("叩くとハートが出る");
+  await open("頼む文をコピー");
+  check("頼む文を、説明書ごとコピーできる", (await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"))) && (await copied()).trimEnd().endsWith("叩くとハートが出る") && (await copied()).includes("- 波紋："), (await copied()).slice(-60));
+  const answer = page.getByLabel("返ってきた答え"), start = page.getByRole("button", { name: "この下書きで始める" });
+  await answer.fill("作れません");
+  check("読めない答えでは、始められない", (await start.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
+  await answer.fill(heart("size"));
+  check("読めた数と、読めなかったところが出る", /箱 3つ・線 3本/.test(await text(".found")) && (await page.locator(".found li").count()) === 1, await text(".found"));
+  await shot("40-ask");
+  await start.click();
+  await page.waitForTimeout(700);
+  await page.locator(".monitor .view").click();
+  check("箱に分かれて並び、すぐ動く", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await title()) === "どきどきハート" && (await painted()) > 0.05, [await title(), await painted()]);
+  await shot("41-asked");
+  await open("AI に頼む");
+  await page.getByLabel("変えたいところ").fill("ゆっくりにして");
+  await open("頼む文をコピー");
+  await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
+  check("変えてもらうときは、いまの中身も入る", (await copied()).includes("# いまのエフェクト\n```\n// 名前: どきどきハート") && (await copied()).includes("// 値: ハート.大きさ = 0.5..0.8"), (await copied()).slice(-300));
+  await answer.fill("// 箱: 波紋\n// つなぐ: 波紋 -> 画面");
+  await open("この答えで、いまのものを変える");
+  check("いまのものが、変わる", (await page.locator(".node").count()) === 2 && (await title()) === "どきどきハート");
+  await open("戻す");
+  check("変える前に、戻せる", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3);
+  await page.locator(".node .head", { hasText: "ハート" }).click();
+  const code = page.getByLabel("箱のコード"), old = await code.inputValue();
+  await code.fill(old.replace("length", "lenth"));
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".toast.on")?.textContent.startsWith("コピーしました"));
+  check("直してもらう文に、コードとまちがいが入る", (await copied()).includes("lenth(uv)") && (await copied()).includes("（打ち間違い？）") || (await copied()).includes("「lenth」の名前が違うか"), (await copied()).slice(-300));
+  await page.evaluate((s) => navigator.clipboard.writeText(s), "直しました。\n```hlsl\n" + old + "\n```\nどうぞ");
+  await code.press("Control+v");
+  await page.waitForTimeout(900);
+  check("答えをまるごと貼ると、コードだけが入って直る", (await code.inputValue()) === old && (await page.locator(".values .trouble").count()) === 0, (await code.inputValue()).slice(0, 200));
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
+
 /** 補完。終わったら、打つ前の文字に戻す */
 async function complete(area, now) {
   const list = page.getByRole("listbox", { name: "書けるもの" }), options = async () => (await list.locator("b").allInnerTexts()).join("|"), picked = () => list.locator("[aria-selected=true] b").innerText();
@@ -520,6 +566,7 @@ try {
 
   await rename();
   await script();
+  await ask();
 
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");

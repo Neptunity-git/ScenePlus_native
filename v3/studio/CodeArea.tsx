@@ -25,10 +25,12 @@ type Props = {
   onType: (text: string) => void;
   /** 打つ手を止めた・ほかの所を押した・欄が消えるとき。日本語の変換中は呼ばない */
   onCalm: () => void;
+  /** 貼られた文字を、欄の全部と入れ替えるなら、入れる文字を返す */
+  onPaste?: (text: string) => string | null;
   /** 書いている行が変わった */
   onLine?: (line: number) => void;
 };
-export function CodeArea({ label, text, bad, mark, paint, suggest, rows, onType, onCalm, onLine }: Props) {
+export function CodeArea({ label, text, bad, mark, paint, suggest, rows, onType, onCalm, onPaste, onLine }: Props) {
   const [at, setAt] = useState({ x: 0, y: 0 }), area = useRef<HTMLTextAreaElement>(null), timer = useRef(0), composing = useRef(false), calm = useRef(onCalm);
   calm.current = onCalm;
   /** 出している候補。at：出したときのカーソル / pick：選んでいる番号（-1 は、まだ選んでいない） */
@@ -99,7 +101,8 @@ export function CodeArea({ label, text, bad, mark, paint, suggest, rows, onType,
       <div className="numbers" aria-hidden><div style={{ translate: `0 ${-at.y}px` }}>{lines.map((_, i) => <i key={i} className={look(i + 1)}>{i + 1}</i>)}</div></div>
       <div className="paper">
         <div className="ink" ref={ink} aria-hidden style={{ translate: `${-at.x}px ${-at.y}px` }}>{lines.map((line, i) => <div key={i} className={look(i + 1)}>{colored(line, i + 1)}{!line && " "}</div>)}</div>
-        <textarea ref={area} aria-label={label} spellCheck={false} wrap="off" rows={rows} value={text} onKeyDown={onKey} onBlur={() => { setPop(null); now(); }}
+        <textarea ref={area} aria-label={label} spellCheck={false} wrap="off" rows={rows} value={text} onKeyDown={onKey}
+          onPaste={(e) => { const s = onPaste?.(e.clipboardData.getData("text")) ?? null; if (s !== null) { e.preventDefault(); insert(0, e.currentTarget.value.length, s, 0); } }} onBlur={() => { setPop(null); now(); }}
           aria-autocomplete="list" aria-controls={pop ? "suggest" : undefined} aria-activedescendant={pop && pop.pick >= 0 ? `suggest-${pop.pick}` : undefined}
           onChange={onInput} onScroll={(e) => setAt({ x: e.currentTarget.scrollLeft, y: e.currentTarget.scrollTop })}
           onCompositionStart={() => { composing.current = true; clearTimeout(timer.current); }} onCompositionEnd={() => { composing.current = false; wait(); offer(); }}
