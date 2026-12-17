@@ -13,6 +13,7 @@ import { copyText } from "./copy";
 import type { Draft } from "./draft";
 import { Script, type Drafts } from "./Script";
 import { Detail } from "./Detail";
+import { kindPane } from "./dock";
 import { useDock } from "./Workspace";
 import { addFree, cut, removeNode, sameWire, setCode } from "./edit";
 import { copyOf, EffectOf, freeName, isMine, newId, newOne, useMine } from "./effects";
@@ -30,7 +31,7 @@ import { copyBox, useShelf } from "./shelf";
 import { SettingsDialog } from "./SettingsDialog";
 import { Tips } from "./Tips";
 import { Toast, type Note } from "./Toast";
-import { Toolbox } from "./Toolbox";
+import { KindPane, Toolbox } from "./Toolbox";
 
 /** 次の操作を待っている。key：割り当てるキー / effect：キーに入れるエフェクト（swap なら、いまのものと替える） */
 export type Wait = { for: "key"; id: string } | { for: "effect"; code: string; swap: boolean } | null;
@@ -419,9 +420,11 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </Fragment>}
       {draft && <Fragment>
         {dock.frame}
-        {dock.shown("tools") && <div className="pane" style={dock.style("tools")}><Toolbox mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox} /></div>}
+        {dock.shown("tools") && <div className="pane" style={dock.style("tools")}><Toolbox mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox}
+          mineSeen={dock.kinds.includes("mine") && dock.shown(kindPane("mine"))} onApart={dock.openKind} onGrab={dock.grabKind} /></div>}
+        {dock.kinds.map((c) => dock.shown(kindPane(c)) && <div key={c} className="pane" style={dock.style(kindPane(c))}><KindPane kind={c} mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox} /></div>)}
         {dock.shown("nodes") && <div className="pane" style={dock.style("nodes")}>
-          <Nodes key={draft.id} effect={draft} picked={pickedNow} views={views.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} /></div>}
+          <Nodes key={draft.id} effect={draft} picked={pickedNow} views={views.current} troubles={troubles} mine={shelf.list} onKeep={shelf.keep} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} /></div>}
         {dock.shown("wiring") && <div className="pane" style={dock.style("wiring")}>
           <Script key={draft.id} effect={draft} picked={pickedNow} drafts={drafts.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} /></div>}
         {dock.shown("code") && <div className="pane boxcode" style={dock.style("code")}>

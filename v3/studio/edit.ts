@@ -2,7 +2,7 @@
 import { boxOf, costOf, liveWires, MAX_COST, nodeOf, portsOf, typeOf, type Arg, type Graph, type Kind, type Node, type Value, type Wire } from "../engine/graph";
 import type { Part } from "../engine/parts";
 import { freeName } from "./effects";
-import { arrange, freeSpot, makeRoom, through, wireUnder, type Spot } from "./layout";
+import { arrange, freeSpot, inSpot, makeRoom, outSpot, through, wireUnder, type Spot } from "./layout";
 
 export const sameWire = (a: Wire, b: Wire) => a.from === b.from && a.out === b.out && a.to === b.to && a.slot === b.slot;
 export function setNode<G extends Graph>(g: G, id: number, part: Partial<Node>): G {
@@ -72,5 +72,15 @@ export function fits(g: Graph, end: End, id: number): string[] {
   const n = nodeOf(g, id);
   if (!n || id === end.id) return [];
   return (end.dir === "out" ? portsOf(n) : boxOf(n).outputs).filter((a) => a.type === end.type).map((a) => a.name);
+}
+/** end につながる口の名前。つながらない箱なら undefined */
+export const joinOf = (end: End, p: Part): string | undefined => (end.dir === "out" ? portsOf(p) : boxOf(p).outputs).find((a) => a.type === end.type)?.name;
+/** 箱を足して、end につなぐ。つながる口が spot に来るように置く（重なるなら、下へずらす） */
+export function addJoined<G extends Graph>(g: G, end: End, p: Part, spot: Spot): { next: G; id: number } | string {
+  const name = joinOf(end, p);
+  if (!name) return "形が違うので、つながりません";
+  const { next, id } = addPart(g, p, spot), n = nodeOf(next, id)!, at = (end.dir === "out" ? inSpot : outSpot)(n, name);
+  const made = connect(setNode(next, id, freeSpot(next, { ...n, x: Math.round(2 * spot.x - at.x), y: Math.round(2 * spot.y - at.y) })), wireOf(end, id, name));
+  return typeof made === "string" ? made : { next: made, id };
 }
 export const wireOf = (end: End, id: number, name: string): Wire => (end.dir === "out" ? { from: end.id, out: end.name, to: id, slot: name } : { from: id, out: name, to: end.id, slot: end.name });

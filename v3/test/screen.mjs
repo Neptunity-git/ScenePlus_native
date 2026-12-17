@@ -159,6 +159,7 @@ async function myBoxes() {
   check("種類を押すと、さがすのをやめて、その種類だけになる", (await text(".toolbox h2")) === "絵を変える" && (await page.getByLabel("箱をさがす").inputValue()) === "", await text(".toolbox h2"));
   await kind("わたしの箱");
   await first.locator(".tile").click();
+  await page.waitForTimeout(100);
   check("道具箱から、値ごと足せる", (await page.getByLabel("箱の名前").inputValue()) === "ひろい波紋" && (await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue()) === "12", await page.getByRole("slider", { name: "輪の数", exact: true }).inputValue());
   await open("AI に頼む");
   check("★ の箱を、生成AI に教えると伝える", (await text(".ask .step")).includes("★ を付けた自分の箱（1つ）"), await text(".ask .step"));
@@ -168,6 +169,94 @@ async function myBoxes() {
   check("道具箱から消しても、使った箱は残る", (await page.locator(".owntile").count()) === 8 && (await page.locator(".node .head", { hasText: "ひろい波紋" }).count()) === 1, await mine());
   await undo();
   check("消したのを、元に戻す", (await mine()).startsWith("ひろい波紋|"), await mine());
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
+/** つながる箱だけを出す小窓と、道具箱の種類を別の枠に出す（ADR 0026） */
+async function joins() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), node = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) });
+  const port = (box, dir, label) => node(box).locator(`.port.${dir}`, { hasText: label }).locator(".shape"), line = () => page.locator(".wires .line").count(), box = (s) => page.locator(s).boundingBox();
+  const joined = page.locator(".join"), names = async () => (await page.locator(".join .tile b").allInnerTexts());
+  /** つかんで、(x, y) で放す */
+  const pull = async (l, to, half) => {
+    const b = await l.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to[0] - 30, to[1] - 10, { steps: 3 });
+    await page.mouse.move(...to, { steps: 3 });
+    await half?.();
+    await page.mouse.up();
+    await page.waitForTimeout(80);
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("＋ 箱をつないで、新しく作る");
+  await page.waitForTimeout(700);
+  const b = await box(".board"), empty = [b.x + b.width * 0.6, b.y + b.height - 30];
+  await pull(port("波紋", "out", "絵"), empty);
+  const list = await names();
+  check("線を何もない所で放すと、つながる箱だけが並ぶ", (await joined.count()) === 1 && list.includes("万華鏡") && list.includes("重ねる") && !["波紋", "キー", "虹の色"].some((n) => list.includes(n)) && (await text(".join > p")) === "「波紋．絵」につながる箱", [list, await text(".join > p")]);
+  check("すぐ打てる。線は、選ぶまで残る", (await page.evaluate(() => document.activeElement.getAttribute("aria-label"))) === "つながる箱をさがす" && (await page.locator(".wires .draft").count()) === 1);
+  await page.waitForTimeout(2500);
+  await shot("80-join");
+  await page.keyboard.press("Escape");
+  check("Esc で閉じると、何も変わらない", (await joined.count()) === 0 && (await page.locator(".node").count()) === 4 && (await page.locator(".wires .draft").count()) === 0);
+  await pull(port("波紋", "out", "絵"), empty);
+  await page.mouse.click(b.x + b.width * 0.4, b.y + 20);
+  check("ほかの所を押しても閉じる", (await joined.count()) === 0 && (await page.locator(".node").count()) === 4);
+  await pull(port("波紋", "in", "輪の太さ"), [b.x + b.width * 0.3, b.y + b.height - 60]);
+  await shot("81-join-number");
+  await page.getByLabel("つながる箱をさがす").fill("ランダム");
+  check("入口からも引ける。言葉でしぼれる", (await names()).join() === "キー", await names());
+  await page.keyboard.press("Enter");
+  check("Enter で足すと、つながっている", (await line()) === 4 && (await page.locator(".node").count()) === 5 && (await text(".toast")).includes("につなぎました") && (await page.getByLabel("箱の名前").inputValue()) === "キー", [await line(), await text(".toast")]);
+  await page.keyboard.press("Control+z");
+  check("1回の「戻す」で、箱も線も戻る", (await line()) === 3 && (await page.locator(".node").count()) === 4, await line());
+  await pull(port("ゆらぎ", "out", "なめらか"), empty);
+  check("同じ形の口がいくつもある箱は、どこにつながるかが出る", (await page.locator(".join .tile", { has: page.locator("b", { hasText: /^波紋$/ }) }).locator("small").innerText()) === "● 輪の数", await text(".join .tile small"));
+  await page.locator(".join .kinds").getByRole("button", { name: "変える", exact: true }).click();
+  check("種類でしぼれる", (await text(".join h2")) === "絵を変える", await text(".join h2"));
+  await shot("82-join-kind");
+  await page.locator(".join .tile").first().click();
+  check("クリックでも足せる", (await line()) === 4 && (await joined.count()) === 0, await line());
+  await pull(port("ゆらぎ", "out", "なめらか"), [1300, 800]);
+  check("ノードの外で放したら、出ない", (await joined.count()) === 0);
+
+  // 種類を、別の枠に出す
+  const before = await box(".board"), tabs = () => page.getByRole("tab").allInnerTexts(), grow = (name) => page.locator(".toolbox nav").getByRole("button", { name, exact: true });
+  await kind("絵を変える");
+  await open("「絵を変える」を別の枠で開く");
+  await kind("数を出す・変える");
+  await open("「数を出す・変える」を別の枠で開く");
+  await kind("絵を出す");
+  const rects = await Promise.all([".toolbox", "section.apart[aria-label='絵を変える']", "section.apart[aria-label='数を出す・変える']"].map(box));
+  check("3つの種類を、同時に見られる", rects.every((r) => r && r.height > 150) && rects[1].y > rects[0].y && rects[2].y > rects[1].y && JSON.stringify(await box(".board")) === JSON.stringify(before), rects);
+  check("道具箱が低くなっても、種類が全部見える", await page.locator(".toolbox nav").evaluate((n) => n.scrollHeight <= n.clientHeight), await page.locator(".toolbox nav").evaluate((n) => [n.scrollHeight, n.clientHeight]));
+  await page.waitForTimeout(500);
+  await shot("83-apart");
+  const count = await page.locator(".node").count();
+  await page.locator(".apart .tile", { hasText: "モザイク" }).click();
+  check("別の枠からも足せる", (await page.locator(".node").count()) === count + 1);
+  await pull(grow("色を作る"), [before.x + 8 + 20, before.y + before.height / 2], () => shot("84-apart-pull"));
+  const color = await box("section.apart[aria-label='色を作る']");
+  check("種類を引っぱって、好きな所に置ける", color && color.x === before.x && (await box(".board")).x > color.x + color.width - 2, [color, await box(".board")]);
+  await open("パネル");
+  await open("エディター");
+  check("行き来しても、出した枠が残る", (await page.locator(".apart").count()) === 3, await tabs());
+  await shot("85-apart-color");
+  await open("「絵を変える」の枠を閉じる");
+  check("出した枠は、閉じられる。初めからある枠には、閉じるボタンが無い", (await page.locator(".apart").count()) === 2 && (await page.locator(".shut").count()) === 2, await tabs());
+  await open("並べ方を戻す");
+  check("並べ方を戻すと、出した枠も消える", (await page.locator(".apart").count()) === 0 && JSON.stringify(await box(".board")) === JSON.stringify(before), await tabs());
+  await page.setViewportSize({ width: 860, height: 600 });
+  await page.waitForTimeout(150);
+  const small = await box(".board");
+  await pull(port("波紋", "out", "絵"), [small.x + small.width - 12, small.y + small.height - 12]);
+  const j = await box(".join");
+  check("小さい窓の隅で放しても、小窓は窓の中に収まる", j && j.x >= 0 && j.y >= 0 && j.x + j.width <= 860 && j.y + j.height <= 600, [j, small]);
+  await shot("86-join-small");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.keyboard.press("Escape");
   await open("パネル");
   await open("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
@@ -803,6 +892,7 @@ try {
   await ask();
   await myBoxes();
   await numbers();
+  await joins();
 
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");
