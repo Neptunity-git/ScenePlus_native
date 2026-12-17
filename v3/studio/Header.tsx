@@ -9,12 +9,28 @@ const WHY: Record<EngineState["why"], string> = {
   picking: "割り当てるキーを待っています",
   making: "いまキーを叩くと、MONITOR で動きます",
 };
-type Props = { backend: Backend; engine: EngineState; full: boolean; toggleKey: Settings["toggleKey"]; onSettings: () => void };
-export function Header({ backend, engine: { on, why, app }, full, toggleKey, onSettings }: Props) {
+type Props = {
+  backend: Backend;
+  engine: EngineState;
+  full: boolean;
+  toggleKey: Settings["toggleKey"];
+  /** エディター（作る画面）を開いている */
+  making: boolean;
+  /** エディターで開くものの名前 */
+  next: string;
+  /** パネルとエディターを入れ替える */
+  onJump: () => void;
+  onSettings: () => void;
+};
+export function Header({ backend, engine: { on, why, app }, full, toggleKey, making, next, onJump, onSettings }: Props) {
   const stopped = why === "stopped", hide = toggleKey === "none" ? "隠す" : "隠す（出し入れのキーでも）";
   return (
     <header>
       <span className="logo">ScenePlus+</span>
+      <nav className="pages" aria-label="画面の切り替え">
+        <button aria-pressed={!making} title="コントロールパネル（Ctrl+Tab）" onClick={() => making && onJump()}>パネル</button>
+        <button aria-pressed={making} title={`「${next}」を、エディターで開く（Ctrl+Tab）`} onClick={() => making || onJump()}>エディター</button>
+      </nav>
       <button className="lever" role="switch" aria-checked={!stopped} aria-label="エンジン（切ると、強制的に止まる）" onClick={() => backend.setStopped(!stopped)}
         title="止めると、どのアプリでもキーを受け取らず、出ているものも消えます">
         <span>エンジン</span><i /><b>{stopped ? "強制オフ" : "自動"}</b>

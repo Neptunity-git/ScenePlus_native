@@ -9,10 +9,13 @@ import { Lab } from "./lab";
 import { allSeen, curve, faceHeight, fit, heightOf, inSpot, NODE_W, outSpot, pathOf, portY, wireCurve, wireUnder, type Spot, type View } from "./layout";
 import { BOX_DATA, dragging } from "./Toolbox";
 
+export type Views = Map<string, View & { size: string }>;
 export type Picked = { node: number } | { wire: Wire } | null;
 type Props = {
   effect: Mine;
   picked: Picked;
+  /** エフェクトごとの、前に見ていた所。画面の大きさが同じなら、開き直したときに、そこへ戻す */
+  views: Views;
   troubles: Trouble[];
   onPick: (p: Picked) => void;
   onChange: (next: Mine, mark: string) => void;
@@ -40,9 +43,9 @@ function drag(e: ReactPointerEvent, onMove: (e: PointerEvent, dx: number, dy: nu
   addEventListener("pointercancel", end);
 }
 
-export function Nodes({ effect, picked, troubles, onPick, onChange, onSay }: Props) {
+export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay }: Props) {
   const board = useRef<HTMLDivElement>(null), lab = useContext(Lab);
-  const [view, setView] = useState<View>({ x: 0, y: 0, zoom: 1 });
+  const [view, setView] = useState<View>(() => views.get(effect.id) ?? { x: 0, y: 0, zoom: 1 });
   /** つかんでいる箱の、いまの場所。放すまでは、しまわない */
   const [held, setHeld] = useState<{ id: number; spot: Spot } | null>(null);
   const [pull, setPull] = useState<Pull | null>(null);
@@ -57,8 +60,9 @@ export function Nodes({ effect, picked, troubles, onPick, onChange, onSay }: Pro
   };
   const ghost = coming && addPart(g, coming.part, coming.spot), under = held ? wireUnder(g, nodeOf(g, held.id)!) : ghost && wireUnder(ghost.next, nodeOf(ghost.next, ghost.id)!);
 
-  // 開いたときと、箱が外にはみ出したときは、全部見えるようにする
-  useLayoutEffect(() => setView(fit(effect, ...size())), [effect.id]);
+  // 初めて開いたときと、箱が外にはみ出したときは、全部見えるようにする
+  useLayoutEffect(() => { if (views.get(effect.id)?.size !== size().join()) setView(fit(effect, ...size())); }, [effect.id]);
+  useEffect(() => void views.set(effect.id, { ...view, size: size().join() }), [view]);
   const count = useRef(effect.nodes.length);
   useEffect(() => {
     if (count.current !== effect.nodes.length && !allSeen(effect, view, ...size())) setView(fit(effect, ...size()));

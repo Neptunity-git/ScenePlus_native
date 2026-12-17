@@ -14,6 +14,8 @@ type Props = {
   chosen: string | null;
   stopped: boolean;
   onPick: (code: string) => void;
+  /** 2回続けてクリックした */
+  onOpen: (code: string) => void;
   onDropEffect: (code: string, id: string) => void;
   onDropKey: (from: string, to: string) => void;
 };
@@ -29,7 +31,7 @@ export function Keyboard(p: Props) {
   );
 }
 
-function Key({ code, board, labels, thumbs, lit, chosen, onPick, onDropEffect, onDropKey }: Props & { code: string }) {
+function Key({ code, board, labels, thumbs, lit, chosen, onPick, onOpen, onDropEffect, onDropKey }: Props & { code: string }) {
   const [over, setOver] = useState(false), effectOf = useContext(EffectOf);
   // 手前のものから順。小さな絵は背景が透明なので、同じ順に重ねると、本番と同じ重なりに見える
   const list = layersOn(board, code).flatMap((id) => effectOf(id) ?? []), [first, second] = list;
@@ -44,7 +46,7 @@ function Key({ code, board, labels, thumbs, lit, chosen, onPick, onDropEffect, o
   const look = ["k", code, !first && "empty", code === chosen && "chosen", lit.has(code) && "hit", over && "over"].filter(Boolean).join(" ");
   return (
     <button className={look} data-key={code} title={list.map((e) => e.name).join(" ＋ ")} style={{ backgroundImage: pics.length ? ["linear-gradient(#0006, #0006)", ...pics].join() : undefined }}
-      draggable={!!first} onClick={() => onPick(code)} onDragStart={(e) => e.dataTransfer.setData("text/x-key", code)}
+      draggable={!!first} onClick={() => onPick(code)} onDoubleClick={() => onOpen(code)} onDragStart={(e) => e.dataTransfer.setData("text/x-key", code)}
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <b>{labels.get(code)}</b>
       {list.length > 1 && <i className="count">{list.length}</i>}

@@ -63,6 +63,7 @@ export function useMine(backend: Backend, first: Mine[], onSaved: (e: Mine) => v
   }, [backend]);
   const keep = useCallback((effect: Mine) => {
     setList((l) => (l.some((e) => e.id === effect.id) ? l.map((e) => (e.id === effect.id ? effect : e)) : [...l, effect].sort((a, b) => (a.id < b.id ? -1 : 1))));
+    if (waiting.current && waiting.current.effect.id !== effect.id) void flush(); // ほかのものの書きかけを、捨てない
     clearTimeout(waiting.current?.timer);
     waiting.current = { effect, timer: window.setTimeout(() => void flush(), CALM) };
     setSaving("waiting");

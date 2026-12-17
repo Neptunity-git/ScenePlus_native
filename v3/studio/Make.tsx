@@ -7,6 +7,7 @@ import type { Trouble } from "../engine/shader";
 import type { Mine } from "./backend";
 import { cut, setCode, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "./effects";
+import { NameInput } from "./Name";
 
 type BarProps = {
   name: string;
@@ -14,7 +15,6 @@ type BarProps = {
   untouched: boolean;
   saving: Saving;
   stopped: boolean;
-  onHome: () => void;
   onName: (name: string) => void;
   /** 無ければ、押せない */
   onUndo?: () => void;
@@ -22,12 +22,11 @@ type BarProps = {
   onTry: () => void;
   onAskKey: () => void;
 };
-export function MakeBar({ name, untouched, saving, stopped, onHome, onName, onUndo, onRedo, onTry, onAskKey }: BarProps) {
+export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onTry, onAskKey }: BarProps) {
   const state = untouched ? "見本です。どこかを変えると、あなたのコピーとして残ります（見本はそのまま）"
     : { saved: "保存してあります（変えると、自動で保存されます）", waiting: "保存しています…", failed: "まだ保存できていません" }[saving];
   return (
     <section className="makebar" aria-label="作る画面">
-      <button onClick={onHome}>◀ コントロールパネル</button>
       <NameInput label="エフェクトの名前" name={name} onName={onName} />
       <span className={saving === "failed" ? "saving bad" : "saving"} role="status">{state}</span>
       <span className="space" />
@@ -108,17 +107,6 @@ export function ShowPanel({ effect, onEdit }: { effect: Mine; onEdit: Edit }) {
   );
 }
 
-/** 打ち終わってから（Enter か、ほかの所を押したとき）決まる名前の欄 */
-function NameInput({ label, name, onName }: { label: string; name: string; onName: (name: string) => void }) {
-  const [text, setText] = useState(name);
-  useEffect(() => setText(name), [name]);
-  const done = () => {
-    if (text.trim() && text.trim() !== name) onName(text.trim());
-    else setText(name);
-  };
-  return <input type="text" aria-label={label} maxLength={40} value={text} onChange={(e) => setText(e.target.value)} onBlur={done}
-    onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }} />;
-}
 /** 打つ手を止めてから、箱に入れるまでのミリ秒 */
 const CALM = 400;
 /** 箱のコードの欄。行の番号を付け、うまく動かない行を光らせる */
