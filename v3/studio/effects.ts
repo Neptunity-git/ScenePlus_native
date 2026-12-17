@@ -20,6 +20,8 @@ export function freeName(name: string, taken: string[], gap = " "): string {
 export const copyOf = (e: Effect, taken: string[]): Mine => ({
   version: 2, id: newId(), name: freeName("わたしの" + e.name, taken), shot: e.shot ?? 0.5, show: { mode: null, seconds: null, out: null, ...e.show }, nodes: e.nodes, wires: e.wires,
 });
+/** 自分のエフェクトを、もう1つ作る。「落雷 2」のコピーは「落雷 3」になる */
+export const twinOf = (e: Mine, taken: string[]): Mine => ({ ...e, id: newId(), name: freeName(e.name.replace(/ \d+$/, ""), [...taken, e.name.replace(/ \d+$/, "")]) });
 /** 箱をつないで、初めから作る */
 export const newOne = (taken: string[]): Mine => copyOf({ id: "", name: "エフェクト", ...starter() }, taken);
 

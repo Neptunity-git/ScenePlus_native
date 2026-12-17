@@ -1,9 +1,10 @@
 // 右下の欄：選んだキー、または選んだエフェクトについて、できること。
 import { useContext } from "react";
 import type { Chosen } from "./App";
-import type { Board } from "./backend";
+import type { Board, Folders } from "./backend";
 import { effectsOn, keysOf, layersOn } from "./board";
 import { EffectOf, isMine } from "./effects";
+import { folderOf } from "./folders";
 import { ORDER } from "./keys";
 import { Layers } from "./Layers";
 import { Name } from "./Name";
@@ -28,8 +29,12 @@ type Props = {
   onRename: (id: string, name: string) => void;
   /** 作ったものを消す */
   onDelete: (id: string) => void;
+  /** 作ったものを、もう1つ作る */
+  onCopy: (id: string) => void;
+  folders: Folders;
+  onMove: (id: string, folder: string | null) => void;
 };
-export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onRename, onDelete }: Props) {
+export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onRename, onDelete, onCopy, folders, onMove }: Props) {
   const effectOf = useContext(EffectOf);
   if (!chosen) return (
     <div className="detail">
@@ -48,7 +53,18 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onAskKey(chosen.id)}>キーに割り当てる</button>
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
-        {isMine(effect) && <button className="small magenta" onClick={() => onDelete(chosen.id)}>このエフェクトを消す</button>}
+        {isMine(effect) && <>
+          {folders.list.length > 0 && <label className="place">フォルダ
+            <select value={folderOf(folders, effect.id)?.id ?? ""} onChange={(e) => { onMove(effect.id, e.target.value || null); e.target.blur(); }}>
+              <option value="">入れていない</option>
+              {folders.list.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            </select>
+          </label>}
+          <div className="row">
+            <button className="small" onClick={() => onCopy(effect.id)}>コピーを作る</button>
+            <button className="small magenta" onClick={() => onDelete(effect.id)}>このエフェクトを消す</button>
+          </div>
+        </>}
       </div>
     );
   }

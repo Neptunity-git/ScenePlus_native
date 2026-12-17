@@ -19,7 +19,7 @@ export async function openBrowser(): Promise<Backend> {
     return { on: why === "ready", why, app: { name: "メモ帳", on: false, fixed: false } };
   };
   const tell = () => heard?.state(state());
-  const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], labels, state: state() };
+  const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], folders: { version: 1, list: [] }, labels, state: state() };
   return {
     boxes: { srcdoc: `<!DOCTYPE html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${csp}"><body><script>${code}</script>` },
     start: async () => start,
@@ -29,6 +29,7 @@ export async function openBrowser(): Promise<Backend> {
     removeEffect: async () => {},
     saveBox: async () => {},
     removeBox: async () => {},
+    setFolders: async () => {},
     setSettings: async (s) => (settings = s),
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],
     setStopped: (s) => { stopped = s; tell(); },

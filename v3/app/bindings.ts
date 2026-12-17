@@ -21,6 +21,8 @@ export const commands = {
 	/** 箱を道具箱に入れる。同じ番号のものは、入れ替える */
 	saveBox: (myBox: MyBox, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("save_box", { myBox }, options)),
 	removeBox: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_box", { id }, options)),
+	/** エフェクトの一覧のフォルダを変えて、保存する */
+	setFolders: (folders: Folders, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_folders", { folders }, options)),
 	setSettings: (settings: Settings, options?: InvokeOptions) => typedError<Settings, string>(__TAURI_INVOKE("set_settings", { settings }, options)),
 	screens: (options?: InvokeOptions) => __TAURI_INVOKE<Screen[]>("screens", undefined, options),
 	/** エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る */
@@ -143,6 +145,19 @@ export type EngineState = {
 	app?: AppJudge | null,
 };
 
+export type Folder = {
+	id: string,
+	name: string,
+	/**  入れたエフェクトの番号 */
+	effects: string[],
+};
+
+export type Folders = {
+	version: number,
+	/**  並んでいる順 */
+	list: Folder[],
+};
+
 export type FullScreenChanged = {
 	full: boolean,
 };
@@ -227,6 +242,7 @@ export type PanelStart = {
 	settings: Settings,
 	effects: Effect[],
 	boxes: MyBox[],
+	folders: Folders,
 	labels: KeyLabel[],
 	state: EngineState,
 };

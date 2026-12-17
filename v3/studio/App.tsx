@@ -16,12 +16,15 @@ import { Detail } from "./Detail";
 import { kindPane } from "./dock";
 import { useDock } from "./Workspace";
 import { addFree, cut, removeNode, sameWire, setCode } from "./edit";
-import { copyOf, EffectOf, freeName, isMine, newId, newOne, useMine } from "./effects";
+import { copyOf, EffectOf, freeName, isMine, newId, newOne, twinOf, useMine } from "./effects";
+import * as F from "./folders";
 import { Header } from "./Header";
 import { begin, change, redo, undo, type History } from "./history";
 import { Keyboard } from "./Keyboard";
 import { nameOf, ORDER } from "./keys";
 import { Lab, openLine } from "./lab";
+import { MINE_DATA } from "./FolderTabs";
+import { Library, type View } from "./Library";
 import { BoxPanel, Hints, MakeBar, ShowPanel, type Edit } from "./Make";
 import { Monitor, type MonitorHandle } from "./Monitor";
 import { Name } from "./Name";
@@ -63,7 +66,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 前にエディターで開いていたもの。パネルと行き来しても、「戻す」の記録と、選んでいた箱が残る */
   const last = useRef<{ making: Making; picked: Picked } | null>(null);
   /** ノードの画面で見ていた所と、一覧を動かした所 */
-  const views = useRef(new Map() as Views), drafts = useRef(new Map() as Drafts), listTop = useRef(0), list = useRef<HTMLElement>(null);
+  const views = useRef(new Map() as Views), drafts = useRef(new Map() as Drafts), listTop = useRef(0), list = useRef<HTMLElement>(null), reveal = useRef(false);
   const dock = useDock();
   /** キーに入れた時刻。続けてクリックしても、エディターが開かないようにする */
   const putAt = useRef(0);
@@ -83,6 +86,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const mine = useMine(backend, start.effects, makeThumb, (why) => say(`保存できませんでした：${why}`));
   /** 道具箱に入れた、自分の箱 */
   const shelf = useShelf(backend, start.boxes, say);
+  const folders = F.useFolders(backend, start.folders, say);
+  const [view, setView] = useState<View>(() => ({ folder: F.lastFolder(start.folders), query: "" }));
+  useEffect(() => F.keepFolder(view.folder), [view.folder]);
   const own = useMemo(() => [...mine.list].reverse(), [mine.list]), draft = making?.h.now;
   const effects = useMemo<Effect[]>(() => [...(draft && !own.some((e) => e.id === draft.id) ? [draft] : []), ...own, ...SAMPLES], [own, draft]);
   const effectOf = useCallback((id: string) => effects.find((e) => e.id === id), [effects]);
@@ -146,9 +152,15 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setPicked(only.length === 1 ? { node: only[0]!.id } : null); // 箱が1つだけなら、値がすぐに見えるように選んでおく
     setMaking({ from: id, code, kept: isMine(e), h: begin(isMine(e) ? e : copyOf(e, own.map((x) => x.name))) });
   };
+  /** 新しくできたものは、いま開いているフォルダに入れる。さがすのをやめて、一覧で見えるようにする */
+  const settle = (id: string) => {
+    setView((v) => ({ ...v, query: "" }));
+    if (view.folder) folders.change((f) => F.moveTo(f, id, view.folder));
+  };
   /** 箱をつないで、初めから作る。これは、開いたときから残る */
   const openNew = (e = newOne(own.map((x) => x.name))) => {
     mine.keep(e);
+    settle(e.id);
     setWait(null);
     setNote(null);
     setPicked(null);
@@ -180,6 +192,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     mine.keep(h.now);
     if (making.kept) return;
     void mine.flush();
+    settle(id);
     const { code, from } = making;
     if (code) keep(b.replace(board, code, from, id)); // キーから開いたなら、そのキーも、変えたほうに替わる
     say(`あなたの「${title}」ができました（見本はそのまま）${code ? `。「${name(code)}」のキーも替わりました` : ""}`);
@@ -261,6 +274,12 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     list.current.scrollTop = listTop.current;
     list.current.querySelector(".card.chosen")?.scrollIntoView({ block: "nearest" });
   }, [isMaking]);
+  // コピーしたものが外にあれば、見えるところまで動かす
+  useLayoutEffect(() => {
+    if (!reveal.current) return;
+    reveal.current = false;
+    list.current?.querySelector(".card.chosen")?.scrollIntoView({ block: "nearest" });
+  });
   /** 2回続けてクリックしたものを、エディターで開く */
   const openByClick = (id: string | undefined, code: string | null) => { if (id && !wait && Date.now() - putAt.current > 600) openMake(id, code); };
   const rename = (id: string, to: string) => {
@@ -271,17 +290,57 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     set({ ...e, name });
     say(`名前を「${name}」に変えました`, () => set(e));
   };
+  const duplicate = (id: string) => {
+    const e = mine.list.find((x) => x.id === id);
+    if (!e) return;
+    const made = twinOf(e, own.map((x) => x.name)), home = F.folderOf(folders.all, id)?.id ?? null;
+    mine.keep(made);
+    void mine.flush();
+    folders.change((f) => F.moveTo(f, made.id, home));
+    setView((v) => ({ folder: v.folder && home, query: "" }));
+    setChosen({ id: made.id });
+    reveal.current = true;
+    say(`コピーの「${made.name}」を作りました`, () => {
+      setChosen({ id });
+      folders.change((f) => F.moveTo(f, made.id, null));
+      mine.remove(made.id).catch((why: Error) => say(`消せませんでした：${why.message}`));
+    });
+  };
+  const moveEffect = (id: string, to: string | null) => {
+    const from = F.folderOf(folders.all, id), into = folders.all.list.find((f) => f.id === to);
+    if (from === into) return;
+    folders.change((f) => F.moveTo(f, id, to));
+    say(into ? `「${effectOf(id)?.name}」を「${into.name}」に入れました` : `「${effectOf(id)?.name}」を「${from!.name}」から出しました`, () => folders.change((f) => F.moveTo(f, id, from?.id ?? null)));
+  };
+  const addFolder = () => {
+    const made = F.newFolder(folders.all);
+    folders.change((f) => F.putFolder(f, made));
+    return made.id;
+  };
+  const dropFolder = (id: string) => {
+    const at = folders.all.list.findIndex((f) => f.id === id), old = folders.all.list[at]!;
+    folders.change((f) => F.dropFolder(f, id));
+    setView({ folder: null, query: "" });
+    say(`フォルダ「${old.name}」を消しました（中のエフェクトは、「全部」に残っています）`, () => folders.change((f) => F.putFolder(f, old, at)));
+  };
+  const placeFolder = (id: string, at: number) => {
+    const from = folders.all.list.findIndex((f) => f.id === id);
+    if (from === at) return;
+    folders.change((f) => F.placeFolder(f, id, at));
+    say(`フォルダ「${folders.all.list[from]!.name}」を動かしました`, () => folders.change((f) => F.placeFolder(f, id, from)));
+  };
   const askKeyFor = (id: string) => {
     (document.activeElement as HTMLElement | null)?.blur();
     setWait({ for: "key", id });
   };
   const deleteMine = (id: string) => {
-    const e = mine.list.find((x) => x.id === id), before = board;
+    const e = mine.list.find((x) => x.id === id), before = board, home = F.folderOf(folders.all, id)?.id ?? null;
     if (!e) return;
     mine.remove(id).then(() => {
       setChosen(null);
       keep(b.forget(board, id));
-      say(`「${e.name}」を消しました`, () => { mine.keep(e); void mine.flush(); keep(before); });
+      folders.change((f) => F.moveTo(f, id, null));
+      say(`「${e.name}」を消しました`, () => { mine.keep(e); void mine.flush(); keep(before); folders.change((f) => F.moveTo(f, id, home)); });
     }, (why: Error) => say(`消せませんでした：${why.message}`));
   };
 
@@ -366,15 +425,17 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     backend.setSettings(s).catch((e: Error) => say(`保存できませんでした：${e.message}`));
   };
 
-  const card = (e: Effect) => {
+  const card = (e: Effect, where?: string, note?: string) => {
     const keys = b.keysOf(board, e.id, ORDER).map((c) => labels.get(c) ?? c);
     return (
       <div key={e.id} className={chosen && "id" in chosen && chosen.id === e.id ? "card chosen" : "card"} draggable onClick={() => pickEffect(e.id)} onDoubleClick={() => openByClick(e.id, null)}
-        onDragStart={(ev) => { if (ev.currentTarget.querySelector("input")) ev.preventDefault(); else ev.dataTransfer.setData("text/x-effect", e.id); }}>
+        onDragStart={(ev) => { if (ev.currentTarget.querySelector("input")) return ev.preventDefault(); ev.dataTransfer.setData("text/x-effect", e.id); if (isMine(e)) ev.dataTransfer.setData(MINE_DATA, e.id); }}>
         <button className="face" aria-label={e.name} title="2回続けてクリックすると、エディターで開きます" style={{ backgroundImage: thumbs.has(e.id) ? `url(${thumbs.get(e.id)})` : undefined }}>
+          {where && <span className="where">{where}</span>}
           {keys.length > 0 && <span className="keys">{keys.slice(0, 5).join(" ")}{keys.length > 5 && " …"}</span>}
         </button>
         <Name name={e.name} onName={isMine(e) ? (n) => rename(e.id, n) : undefined} />
+        {note && <small>{note}</small>}
       </div>
     );
   };
@@ -412,10 +473,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onPick={pickKey} onOpen={(code) => openByClick(b.layersOn(board, code)[0], code)} onDropEffect={(code, id) => void put(code, id)} onDropKey={(from, to) => { setWait(null); setChosen({ code: to }); keep(b.swap(board, from, to)); }} />
       </section>
       <main ref={list} className="list" aria-label="エフェクト" onScroll={(e) => { listTop.current = e.currentTarget.scrollTop; }}>
-        <div className="listhead"><h2>わたしのエフェクト</h2><button className="small yellow" onClick={() => openNew()}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={() => ask("all")}>AI に下書きを作ってもらう</button></div>
-        {own.length > 0 && <div className="cards mine">{own.map(card)}</div>}
-        <h2>見本</h2>
-        <div className="cards samples">{SAMPLES.map(card)}</div>
+        <Library own={own} folders={folders.all} view={view} onView={setView} card={card} onNew={() => openNew()} onAskAi={() => ask("all")}
+          onAdd={addFolder} onRename={(id, n) => folders.change((f) => F.renameFolder(f, id, n))} onDrop={dropFolder} onMove={moveEffect} onPlace={placeFolder} />
       </main>
       </Fragment>}
       {draft && <Fragment>
@@ -440,7 +499,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           ))}</div>
           {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
-          onAskKey={askKeyFor} onMake={openMake} onRename={rename} onDelete={deleteMine}
+          onAskKey={askKeyFor} onMake={openMake} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />}
