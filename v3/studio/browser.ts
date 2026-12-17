@@ -12,7 +12,7 @@ const firstBoard = (): Board => ({ version: 1, now: 0, sets: [{ name: "セット
 
 export async function openBrowser(): Promise<Backend> {
   const code = await (await fetch("./boxes.js")).text();
-  let heard: Heard | null = null, stopped = false, busy = "no";
+  let heard: Heard | null = null, stopped = false, busy = "no", last = "";
   let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
   const state = (): EngineState => {
     const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : busy === "making" ? "making" : "ready";
@@ -30,6 +30,14 @@ export async function openBrowser(): Promise<Backend> {
     saveBox: async () => {},
     removeBox: async () => {},
     setFolders: async () => {},
+    exportHtml: async (name, html) => {
+      const file = `${name.replace(/[\\/:*?"<>|]/g, "_")}.html`, a = document.createElement("a");
+      a.href = last = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      a.download = file;
+      a.click();
+      return { file, folder: "ダウンロード" };
+    },
+    openExported: async (how) => { if (how === "browser") open(last, "_blank", "noopener"); },
     setSettings: async (s) => (settings = s),
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],
     setStopped: (s) => { stopped = s; tell(); },

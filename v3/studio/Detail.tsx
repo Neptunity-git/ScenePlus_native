@@ -25,6 +25,8 @@ type Props = {
   onRemove: (code: string, id: string) => void;
   /** 作る画面で開く。キーから開いたら、変えたときに、そのキーも変えたほうに替わる */
   onMake: (id: string, code: string | null) => void;
+  /** HTML ファイルにする */
+  onExport: (id: string) => void;
   /** 作ったものの名前を変える */
   onRename: (id: string, name: string) => void;
   /** 作ったものを消す */
@@ -34,7 +36,7 @@ type Props = {
   folders: Folders;
   onMove: (id: string, folder: string | null) => void;
 };
-export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onRename, onDelete, onCopy, folders, onMove }: Props) {
+export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onExport, onRename, onDelete, onCopy, folders, onMove }: Props) {
   const effectOf = useContext(EffectOf);
   if (!chosen) return (
     <div className="detail">
@@ -53,6 +55,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onAskKey(chosen.id)}>キーに割り当てる</button>
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
+        <button className="big" data-tip={"HTML に書き出す\n人に渡したり、ブラウザで動かしたりできる、1つのファイルにします"} onClick={() => onExport(chosen.id)}>HTML に書き出す</button>
         {isMine(effect) && <>
           {folders.list.length > 0 && <label className="place">フォルダ
             <select value={folderOf(folders, effect.id)?.id ?? ""} onChange={(e) => { onMove(effect.id, e.target.value || null); e.target.blur(); }}>

@@ -23,6 +23,10 @@ export const commands = {
 	removeBox: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_box", { id }, options)),
 	/** エフェクトの一覧のフォルダを変えて、保存する */
 	setFolders: (folders: Folders, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_folders", { folders }, options)),
+	/** HTML を「ダウンロード」に置く。again なら、前に置いたものと入れ替える */
+	exportHtml: (name: string, html: string, again: boolean, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_html", { name, html, again }, options)),
+	/** 前に置いたものを開く。どのファイルかは画面から受け取らないので、ほかのものは開けない */
+	openExported: (how: OpenHow, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_exported", { how }, options)),
 	setSettings: (settings: Settings, options?: InvokeOptions) => typedError<Settings, string>(__TAURI_INVOKE("set_settings", { settings }, options)),
 	screens: (options?: InvokeOptions) => __TAURI_INVOKE<Screen[]>("screens", undefined, options),
 	/** エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る */
@@ -145,6 +149,12 @@ export type EngineState = {
 	app?: AppJudge | null,
 };
 
+/**  置いた場所。画面に見せるだけの名前 */
+export type Exported = {
+	file: string,
+	folder: string,
+};
+
 export type Folder = {
 	id: string,
 	name: string,
@@ -226,6 +236,8 @@ export type Node = {
 	/**  コードの見た目で、箱の上に書いたコメント。前に作ったものには無い */
 	memo?: string | null,
 };
+
+export type OpenHow = "browser" | "folder";
 
 export type OverlayStart = {
 	/**  いまのセットで使うもの */

@@ -1107,6 +1107,72 @@ try {
     await shot(n);
     check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250 && document.querySelector(".fix button").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
   }
+
+  // ───── HTML に書き出す・入れる（ADR 0014・0030）。絵が同じかは page.mjs で比べる ─────
+  {
+  await page.setViewportSize({ width: 1180, height: 780 });
+  const save = async (press) => {
+    const [d] = await Promise.all([page.waitForEvent("download"), press()]);
+    return { name: d.suggestedFilename(), html: fs.readFileSync(await d.path(), "utf8") };
+  };
+  const give = (html, name = "もらった.html") => page.getByLabel("もらったファイル", { exact: true }).setInputFiles({ name, mimeType: "text/html", buffer: Buffer.from(html) });
+  const said = (t) => until(`document.querySelector(".toast").innerText.includes(${JSON.stringify(t)})`);
+  const names = () => text(".cards.mine .name"), close = () => page.getByRole("button", { name: "閉じる", exact: true }).click();
+  const fromEditor = await save(() => page.getByRole("button", { name: "書き出す", exact: true }).click());
+  await page.locator("dialog.exported").waitFor();
+  await shot("70-exported");
+  check("エディターから書き出せる。鍵が無ければ、鍵の話は出ない", fromEditor.name === "わたしの落雷.html" && (await page.locator(".keysout").count()) === 0, fromEditor.name);
+  await close();
+  await page.getByRole("button", { name: /エディター|パネル/ }).first().click();
+  await page.locator(".cards.samples .card").nth(0).click();
+  const firework = await save(() => open("HTML に書き出す"));
+  await close();
+  await shot("71-detail");
+  check("見本も、そのまま書き出せる", firework.name === "打ち上げ花火.html", firework.name);
+  const before = await names();
+  await give(firework.html);
+  check("同じ中身のものは、増やさずに、それを選ぶ", (await said("同じ中身のものが、もうあります")) && (await names()) === before && (await text(".card.chosen .name")) === "打ち上げ花火", await names());
+  await give(firework.html.replace(/( {2}\w+: )(\d+)(, {2}\/\/)/, (_, a, n, b) => a + (Number(n) + 1) + b));
+  check("メモ帳で値を変えたファイルは、その値で箱に戻り、新しいエフェクトになる", (await said("「打ち上げ花火」を入れました")) && (await names()) === "打ち上げ花火|" + before, await names());
+  await shot("72-taken");
+  await page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
+  check("入れたのを、元に戻せる", await until(`[...document.querySelectorAll(".cards.mine .name")].map((n) => n.innerText).join("|") === ${JSON.stringify(before)}`), await names());
+  const fixed = firework.html.replace("function draw(", "/* 直した */ function draw(").replace("<title>打ち上げ花火", "<title>x");
+  await give(fixed);
+  await page.getByRole("dialog", { name: "手で直したファイル" }).waitFor();
+  await shot("73-touched");
+  await page.getByRole("button", { name: "やめる", exact: true }).click();
+  check("コードを手で直したファイルは、先に聞く。やめれば、何も増えない", (await names()) === before, await names());
+  await give("<!DOCTYPE html><p>ふつうのページ</p>", "page.html");
+  check("箱のデータの無い HTML は、理由を言って断る", await said("箱のデータが入っていません"), await text(".toast"));
+  // 画面に放り込む
+  const carry = (type) => page.evaluate(([type, html]) => {
+    const d = new DataTransfer();
+    d.items.add(new File([html], "x.html", { type: "text/html" }));
+    document.querySelector(".desk").dispatchEvent(new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true }));
+  }, [type, firework.html.replace(/( {2}\w+: )(\d+)(, {2}\/\/)/, (_, a, n, b) => a + (Number(n) + 2) + b)]);
+  await carry("dragover");
+  await page.waitForTimeout(50);
+  await shot("74-dropping");
+  const showing = await page.locator(".panel.dropping").count();
+  await carry("drop");
+  check("画面に放り込んでも入る", showing === 1 && (await said("「打ち上げ花火」を入れました")) && (await names()) === "打ち上げ花火|" + before && (await page.locator(".panel.dropping").count()) === 0, await names());
+  // 鍵を書いたもの
+  await open("中身を変える");
+  const fake = "sk-" + "proj-nise0kagi1nise2kagi3nise4", area2 = page.locator(".boxcode textarea");
+  await area2.fill(`const OPENAI_KEY = "${fake}";\n${await area2.inputValue()}`);
+  const locked = await save(() => page.getByRole("button", { name: "書き出す", exact: true }).click());
+  await page.locator(".keysout").waitFor();
+  await shot("75-keys");
+  check("鍵らしい文字は、抜いて書き出す。手元のものは、そのまま", !locked.html.includes(fake) && (await text(".keysout li")).startsWith("OPENAI_KEY") && (await area2.inputValue()).includes(fake), await text(".keysout"));
+  const again = await save(() => page.getByRole("button", { name: /これは鍵ではない/ }).click());
+  check("鍵ではないと言えば、入れて書き出し直す", again.html.includes(fake) && (await until(() => !document.querySelector(".keysout"))));
+  await close();
+  await area2.fill("function draw(ctx) { nai(); }");
+  await page.waitForTimeout(300);
+  await page.getByRole("button", { name: "書き出す", exact: true }).click();
+  check("動かないものは、書き出さずに、理由を言う", (await said("書き出せません")) && (await page.locator("dialog[open]").count()) === 0, await text(".toast"));
+  }
   check("エラーが無い", errors.length === 0, errors);
 } catch (e) {
   failed++;

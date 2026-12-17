@@ -4,8 +4,9 @@ import type { Effect } from "../engine/effect";
 import { boxOf, liveWires, lookOf, nodeOf, type Kind, type Node } from "../engine/graph";
 import type { Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
+import type { Secret } from "../engine/secrets";
 import type { Trouble } from "../engine/shader";
-import type { Backend, Board, Busy, Mine, MyBox, PanelStart, Settings } from "./backend";
+import type { Backend, Board, Busy, Exported, Mine, MyBox, PanelStart, Settings } from "./backend";
 import * as b from "./board";
 import { AskAi } from "./AskAi";
 import { BoxCode } from "./BoxCode";
@@ -17,6 +18,7 @@ import { kindPane } from "./dock";
 import { useDock } from "./Workspace";
 import { addFree, cut, removeNode, sameWire, setCode } from "./edit";
 import { copyOf, EffectOf, freeName, isMine, newId, newOne, twinOf, useMine } from "./effects";
+import { ExportedDialog, TouchedDialog, useFileDrop } from "./Files";
 import * as F from "./folders";
 import { Header } from "./Header";
 import { begin, change, redo, undo, type History } from "./history";
@@ -29,6 +31,7 @@ import { BoxPanel, Hints, MakeBar, ShowPanel, type Edit } from "./Make";
 import { Monitor, type MonitorHandle } from "./Monitor";
 import { Name } from "./Name";
 import { Nodes, type Picked, type Views } from "./Nodes";
+import { pack, sameAs, unpack, type Unpacked } from "./pack";
 import { SetBar } from "./SetBar";
 import { copyBox, useShelf } from "./shelf";
 import { SettingsDialog } from "./SettingsDialog";
@@ -56,6 +59,10 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 生成AI に頼む画面を出している。box：選んでいる箱だけを頼む */
   const [asking, setAsking] = useState<"all" | "box" | null>(null);
   const ask = (what: "all" | "box") => { (document.activeElement as HTMLElement | null)?.blur(); setAsking(what); };
+  /** 書き出したもの。kept：鍵ではないと言われた文字 */
+  const [exported, setExported] = useState<{ id: string; made: Exported; secrets: Secret[]; kept: ReadonlySet<string> } | null>(null);
+  /** もらったファイルのうち、手で直してあるもの。箱に戻してよいかを聞いている */
+  const [touched, setTouched] = useState<Unpacked | null>(null);
   const [making, showMaking] = useState<Making | null>(null);
   /** いちばん新しい中身。書きかけのコードのように、あとから届く変更でも、前のもので上書きしないようにする */
   const makingNow = useRef<Making | null>(null);
@@ -329,6 +336,60 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     folders.change((f) => F.placeFolder(f, id, at));
     say(`フォルダ「${folders.all.list[from]!.name}」を動かしました`, () => folders.change((f) => F.placeFolder(f, id, from)));
   };
+  // ───── 人に渡すファイル（ADR 0014・0030） ─────
+  const exporting = useRef(false);
+  const exportHtml = async (id: string, kept: ReadonlySet<string> = new Set(), again = false) => {
+    (document.activeElement as HTMLElement | null)?.blur(); // 書きかけの欄を、先に決める
+    const now = makingNow.current, e = now?.kept && now.h.now.id === id ? now.h.now : effectOf(id);
+    if (!e || exporting.current) return;
+    exporting.current = true;
+    try {
+      const r = await pack(e, kept);
+      if ("problem" in r) return say(r.problem);
+      // 1枚描いてみて、動かないものは書き出さない
+      if (!(await monitor.current?.shot(e))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
+      setExported({ id, made: await backend.exportHtml(e.name, r.html, again), secrets: r.secrets, kept });
+    } catch (why) {
+      say(`書き出せませんでした：${(why as Error).message}`);
+    } finally {
+      exporting.current = false;
+    }
+  };
+  /** もらったものを入れる。いつも新しいエフェクトになる。同じ中身のものがもうあれば、増やさずに、それを見せる */
+  const takeIn = ({ effect, keys }: Unpacked) => {
+    setTouched(null);
+    setWait(null);
+    const same = sameAs<Effect>([...own, ...SAMPLES], effect);
+    const made: Mine = { version: 2, id: newId(), ...effect, name: freeName(effect.name, own.map((x) => x.name)) };
+    const { id } = same ?? made;
+    if (making) { if (!same) openNew(made); else if (!making.kept || id !== draft?.id) openMake(id, null); }
+    else {
+      if (same) setView({ folder: null, query: "" });
+      else {
+        mine.keep(made);
+        void mine.flush();
+        settle(id);
+      }
+      setChosen({ id });
+      reveal.current = true;
+    }
+    if (same) return say(`同じ中身のものが、もうあります（「${same.name}」）`);
+    const more = keys.length ? `全部動かすには、あなたの鍵（${keys.join("、")}）が要ります。ただし、通信を使うところは、まだ ScenePlus+ では動きません` : making ? "" : "「中身を変える」で、続きを作れます";
+    say(`「${made.name}」を入れました。${more}`, making ? undefined : () => {
+      setChosen(null);
+      folders.change((f) => F.moveTo(f, id, null));
+      mine.remove(id).catch((why: Error) => say(`消せませんでした：${why.message}`));
+    });
+  };
+  const openFile = async (file: File) => {
+    const r = file.size > 50_000_000 ? { problem: "ファイルが大きすぎます" } : await file.text().then(unpack).catch(() => ({ problem: "ファイルを読めませんでした" }));
+    if ("problem" in r) return say(`「${file.name}」：${r.problem}`);
+    if (r.touched) return setTouched(r);
+    takeLatest.current(r);
+  };
+  const takeLatest = useRef(takeIn);
+  takeLatest.current = takeIn;
+  const dropping = useFileDrop((f) => void openFile(f));
   const askKeyFor = (id: string) => {
     (document.activeElement as HTMLElement | null)?.blur();
     setWait({ for: "key", id });
@@ -356,7 +417,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       document.removeEventListener("focusout", later);
     };
   }, []);
-  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog || asking ? "typing" : making ? "making" : "no";
+  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog || asking || exported || touched ? "typing" : making ? "making" : "no";
   useEffect(() => backend.setBusy(busy), [backend, busy]);
   useEffect(() => {
     if (!wait) return;
@@ -448,14 +509,14 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
 
   return (
     <EffectOf value={effectOf}><Lab value={lab}>
-    <div className={making ? "panel making" : "panel"}>
+    <div className={`panel${making ? " making" : ""}${dropping ? " dropping" : ""}`}>
       <Header backend={backend} engine={engine} full={settings.fullScreen} toggleKey={settings.toggleKey} making={isMaking} next={making ? "" : effectOf(nextMake().id)?.name ?? ""} onJump={jump} onSettings={() => setDialog(true)} />
       {making && draft ? (
         <MakeBar key={"bar " + draft.id} name={draft.name} untouched={!making.kept} saving={mine.saving} stopped={engine.why === "stopped"}
           onName={(n) => editNow((now) => ({ ...now, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }), "名前")}
           onUndo={past.length ? () => goBack(undo) : undefined} onRedo={future.length ? () => goBack(redo) : undefined}
           onAskAi={() => ask("all")} onResetLayout={dock.reset}
-          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onAskKey={() => goHome(true)} />
+          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onExport={() => void exportHtml(making.kept ? draft.id : making.from)} onAskKey={() => goHome(true)} />
       ) : <Fragment>
       <section className="band" aria-label="セット">
         <SetBar board={board} onGo={(i) => { setWait(null); setChosen(null); keep(b.goSet(board, i)); }} onAdd={() => { setWait(null); setChosen(null); keep(b.addSet(board)); }}
@@ -473,7 +534,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onPick={pickKey} onOpen={(code) => openByClick(b.layersOn(board, code)[0], code)} onDropEffect={(code, id) => void put(code, id)} onDropKey={(from, to) => { setWait(null); setChosen({ code: to }); keep(b.swap(board, from, to)); }} />
       </section>
       <main ref={list} className="list" aria-label="エフェクト" onScroll={(e) => { listTop.current = e.currentTarget.scrollTop; }}>
-        <Library own={own} folders={folders.all} view={view} onView={setView} card={card} onNew={() => openNew()} onAskAi={() => ask("all")}
+        <Library own={own} folders={folders.all} view={view} onView={setView} card={card} onNew={() => openNew()} onAskAi={() => ask("all")} onFile={(f) => void openFile(f)}
           onAdd={addFolder} onRename={(id, n) => folders.change((f) => F.renameFolder(f, id, n))} onDrop={dropFolder} onMove={moveEffect} onPlace={placeFolder} />
       </main>
       </Fragment>}
@@ -499,7 +560,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           ))}</div>
           {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
-          onAskKey={askKeyFor} onMake={openMake} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
+          onAskKey={askKeyFor} onMake={openMake} onExport={(id) => void exportHtml(id)} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />}
@@ -507,6 +568,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
       {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} troubles={boxTroubles} shelf={shelf.list} onUse={useDraft} onUseBox={useBox} onClose={() => setAsking(null)} />}
+      {exported && <ExportedDialog key={exported.made.file} made={exported.made} secrets={exported.secrets} onClose={() => setExported(null)}
+        onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void exportHtml(exported.id, new Set([...exported.kept, s.text]), true)} />}
+      {touched && <TouchedDialog name={touched.effect.name} onTake={() => takeIn(touched)} onClose={() => setTouched(null)} />}
       <Toast note={note} onClose={() => setNote(null)} />
       <Tips />
     </div>

@@ -1,0 +1,167 @@
+// 書き出した HTML が、アプリの中と同じ絵になるかを、画面を出さない Edge で、点ごとに比べる（ADR 0011・0016 判断8）。
+// 使い方：npm run web && npm run test:page　（test/out/page/ に、書き出した HTML が残る。違ったものは、2枚の絵も残る）
+import { chromium } from "playwright-core";
+import { runnerImport } from "vite";
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out/page");
+fs.rmSync(out, { recursive: true, force: true });
+fs.mkdirSync(out, { recursive: true });
+const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
+const { ALL, named } = await load("test/cases.ts"), { pack } = await load("studio/pack.ts");
+const browser = await chromium.launch({ channel: "msedge" });
+
+let failed = 0;
+const check = (name, ok, more = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "○" : "×"} ${name}${ok ? "" : `　${JSON.stringify(more)}`}`);
+};
+const b64 = (url) => Buffer.from(url.split(",")[1], "base64");
+async function write(name, effect) {
+  const made = await pack(effect);
+  if (made.problem) throw new Error(`${name}：${made.problem}`);
+  const file = path.join(out, name.replace(/[\\/:*?"<>|（）]/g, "_") + ".html");
+  fs.writeFileSync(file, made.html);
+  return { file, url: pathToFileURL(file).href, html: made.html };
+}
+/** アプリの中の絵。一覧の小さな絵と同じ作り方（engine/worker.ts の shoot） */
+const app = await browser.newPage();
+await app.setContent("<!DOCTYPE html><body></body>");
+await app.evaluate(() => { window.shots = new Map(); addEventListener("message", ({ data: d }) => d.t === "shot" && "png" in d && window.shots.get(d.n)(d.png)); });
+await app.addScriptTag({ path: path.join(root, "dist/boxes.js") });
+let count = 0;
+const inApp = (effect, size) => app.evaluate(async ([n, effect, size]) => {
+  const png = await new Promise((ok) => { window.shots.set(n, ok); postMessage({ t: "shot", n, effect, size }, "*"); });
+  if (!png) return null;
+  return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(new Blob([png], { type: "image/png" })); });
+}, [++count, effect, size]);
+/** 時計・乱数・コマを、手で進められるようにする。乱数は、アプリの中の絵と同じ並び */
+const byHand = () => {
+  let now = 0, seed = 7, waiting = [];
+  performance.now = () => now;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  window.requestAnimationFrame = (f) => waiting.push(f);
+  window.playTo = (at) => {
+    dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA" }));
+    for (let t = 0; t <= at; t += 1 / 60) {
+      now = t * 1000;
+      for (const f of waiting.splice(0)) f(now);
+    }
+    return document.querySelector("#screen").toDataURL("image/png");
+  };
+};
+async function inPage(url, { at, width, height }) {
+  const page = await browser.newPage({ viewport: { width, height } }), errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  await page.addInitScript(byHand);
+  await page.goto(url);
+  const png = await page.evaluate((at) => window.playTo(at), at);
+  await page.close();
+  return { png, errors };
+}
+/** 違う点の割合と、いちばん大きな差。painted は、描かれている点の割合 */
+const compare = (a, b) => app.evaluate(async (urls) => {
+  const [a, b] = await Promise.all(urls.map(async (u) => {
+    const img = await createImageBitmap(await (await fetch(u)).blob(), { premultiplyAlpha: "none" }), c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+    c.drawImage(img, 0, 0);
+    return c.getImageData(0, 0, img.width, img.height);
+  }));
+  if (a.width !== b.width || a.height !== b.height) return { rate: 1, most: 255, painted: 0 };
+  let differ = 0, most = 0, painted = 0;
+  const n = a.data.length / 4;
+  for (let i = 0; i < n; i++) {
+    // 透明な点の色は意味が無いので、黒い背景に重ねたときの差で比べる
+    let d = Math.abs(a.data[i * 4 + 3] - b.data[i * 4 + 3]);
+    for (let k = 0; k < 3; k++) d = Math.max(d, Math.abs(a.data[i * 4 + k] * a.data[i * 4 + 3] - b.data[i * 4 + k] * b.data[i * 4 + 3]) / 255);
+    if (d >= 3) differ++;
+    if (a.data[i * 4 + 3]) painted++;
+    most = Math.max(most, d);
+  }
+  return { rate: differ / n, most: Math.round(most), painted: painted / n };
+}, [a, b]);
+
+/** 違ってよい点の割合。細い線のふちは、アプリの中で同じものを2回描いても、0.007% くらいの点が変わる（GPU の描き方の揺れ） */
+const SAME = 0.0002;
+try {
+  let same = 0, pairs = 0;
+  for (const [i, effect] of ALL.entries()) {
+    const { url } = await write(effect.name, effect);
+    for (const [width, height] of i < 7 ? [[640, 360], [390, 700]] : [[640, 360]]) {
+      const size = { at: effect.shot ?? 0.5, width, height }, mine = await inApp(effect, size), { png, errors } = await inPage(url, size);
+      const diff = mine ? await compare(mine, png) : null, ok = !!diff && diff.rate <= SAME && diff.painted > 0 && !errors.length;
+      pairs++;
+      if (diff?.most === 0) same++;
+      if (!ok || diff.most > 2) check(`アプリと同じ絵：${effect.name}（${width}×${height}。差が3以上の点 ${(diff?.rate * 100).toFixed(4)}%・最大の差 ${diff?.most}）`, ok, { diff, errors });
+      if (!ok && mine) for (const [k, u] of [["app", mine], ["html", png]]) fs.writeFileSync(path.join(out, `${effect.name}-${width}-${k}.png`), b64(u));
+    }
+  }
+  check(`${ALL.length}種を、アプリの中の絵と比べた（縦長の画面も入れて ${pairs} 組。全部の点が同じものは ${same} 組）`, pairs === ALL.length + 7);
+
+  // ───── 本物の時計で動かす ─────
+  const page = await browser.newPage({ viewport: { width: 800, height: 450 } }), errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const seen = () => page.locator("#screen").evaluate((c) => getComputedStyle(c).visibility === "visible" && c.width > 300);
+  const of = (name) => ALL.find((e) => e.name === name), wait = (ms) => page.waitForTimeout(ms);
+  await page.goto((await write("落雷", { ...of("落雷"), show: { mode: "once", seconds: 0.8 } })).url);
+  await page.screenshot({ path: path.join(out, "hint.png") });
+  check("開くと、何をすればよいかが出る", (await page.locator("#hint").innerText()).includes("キーを叩くか、画面をタップ"));
+  await page.keyboard.press("KeyA");
+  await wait(150);
+  check("叩くと出て、説明は消える", (await page.locator("#screen").evaluate((c) => c.width === 800)) && (await page.locator("#hint").count()) === 0);
+  await wait(1500);
+  check("決めた秒がたつと消える", !(await seen()));
+  await page.mouse.click(300, 200);
+  await wait(150);
+  check("クリックでも出る", await seen());
+  await page.goto((await write("ためて放つ", of("ためて放つ"))).url);
+  await page.keyboard.down("KeyA");
+  await wait(600);
+  const held = await seen();
+  await page.keyboard.up("KeyA");
+  await wait(2200);
+  check("「押している間」のものは、離すと、終わりの演出をしてから消える", held && !(await seen()));
+  await page.goto((await write("はじめの形", { ...of("はじめの形"), show: { mode: "toggle" } })).url);
+  await page.keyboard.press("KeyA");
+  await wait(500);
+  const on = await seen();
+  await page.keyboard.press("KeyA");
+  await wait(800);
+  check("「もう一度叩くまで」のものは、もう一度叩くと消える", on && !(await seen()));
+  check("エラーが無い", errors.length === 0, errors);
+
+  const key = "sk-" + "proj-nise0kagi1nise2kagi3nise4", base = of("落雷");
+  const locked = await write("鍵", named("鍵", { ...base, nodes: base.nodes.map((n) => (n.kind === "js" ? { ...n, code: `const OPENAI_KEY = "${key}";\n${n.code}` } : n)) }));
+  await page.goto(locked.url);
+  check("鍵を抜いたファイルは、開くと、自分の鍵が要ることを知らせる", (await page.locator("#needkey").innerText()).includes("OPENAI_KEY") && !locked.html.includes(key));
+  await page.screenshot({ path: path.join(out, "needkey.png") });
+  fs.writeFileSync(locked.file, locked.html.replace(/ここに自分の鍵を入れる:OPENAI_KEY(?=")/, "jibun"));
+  await page.goto(locked.url);
+  check("鍵を書き換えると、知らせは消える", (await page.locator("#needkey").count()) === 0);
+
+  const text = await write("まちがい", base), lines = text.html.split("\n"), at = lines.findIndex((l) => l.includes("function draw("));
+  for (const [name, broken] of [["動かしたときのまちがい", `nai(); `], ["書き方のまちがい", `let let; `]]) {
+    const to = name.startsWith("動") ? lines.findIndex((l, i) => i > at && l.trim().startsWith(") {")) + 1 : at;
+    fs.writeFileSync(text.file, lines.with(to, broken + lines[to]).join("\n"));
+    await page.goto(text.url);
+    await page.keyboard.press("KeyA");
+    await wait(150);
+    const said = await page.locator("#problem").innerText().catch(() => "");
+    check(`${name}は、何行目かを出す`, said.includes(`${to + 1} 行目`), [said, to + 1]);
+  }
+  await page.screenshot({ path: path.join(out, "problem.png") });
+} catch (e) {
+  failed++;
+  console.log("× 途中で止まりました", e);
+} finally {
+  await browser.close();
+}
+console.log(failed ? `${failed} 件が思ったとおりでない` : "全部、思ったとおり");
+process.exit(failed ? 1 : 0);

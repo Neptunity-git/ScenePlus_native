@@ -9,6 +9,7 @@ mod board;
 mod boxes;
 mod effects;
 mod engine;
+mod export;
 mod fit;
 mod focus;
 mod folders;
@@ -24,6 +25,7 @@ use board::{Board, Settings};
 use boxes::MyBox;
 use effects::Effect;
 use engine::{Busy, EngineState};
+use export::{Exported, OpenHow};
 use folders::Folders;
 use panel::PanelAct;
 use store::Saved as _;
@@ -55,6 +57,8 @@ struct Saved {
     boxes: Mutex<Vec<MyBox>>,
     /// エフェクトの一覧のフォルダ
     folders: Mutex<Folders>,
+    /// 最後に書き出したファイル
+    exported: Mutex<Option<PathBuf>>,
     perf: Option<Mutex<std::fs::File>>,
 }
 impl Saved {
@@ -195,6 +199,26 @@ fn set_folders(saved: State<Saved>, folders: Folders) -> Result<(), String> {
     *saved.folders.lock().unwrap() = folders;
     Ok(())
 }
+/// HTML を「ダウンロード」に置く。again なら、前に置いたものと入れ替える
+#[tauri::command]
+fn export_html(app: AppHandle, saved: State<Saved>, name: String, html: String, again: bool) -> Result<Exported, String> {
+    let mut last = saved.exported.lock().unwrap();
+    let path = match last.as_ref().filter(|_| again) {
+        Some(path) => std::fs::write(path, html).map(|_| path.clone()).map_err(|e| e.to_string())?,
+        None => export::write_new(&app.path().download_dir().map_err(|e| e.to_string())?, &name, "html", html.as_bytes())?,
+    };
+    let made = Exported::of(&path);
+    *last = Some(path);
+    Ok(made)
+}
+/// 前に置いたものを開く。どのファイルかは画面から受け取らないので、ほかのものは開けない
+#[tauri::command]
+fn open_exported(saved: State<Saved>, how: OpenHow) -> Result<(), String> {
+    match saved.exported.lock().unwrap().as_ref() {
+        Some(path) => export::open(path, how),
+        None => Err("まだ書き出していません".into()),
+    }
+}
 #[tauri::command]
 fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, String> {
     let settings = Settings { version: Settings::VERSION, ..settings };
@@ -313,6 +337,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             save_box,
             remove_box,
             set_folders,
+            export_html,
+            open_exported,
             set_settings,
             screens,
             set_stopped,
@@ -394,7 +420,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
-    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), perf });
+    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), perf });
 
     open_overlay(app, args, &web, screen)?;
     let panel = open_panel(app, args, &web, full, !is_demo)?;

@@ -1,9 +1,9 @@
 // パネルから本体への入り口。Tauri の機能は、ここからだけ呼ぶ（ADR 0016 判断1）。
 // ふつうのブラウザで開いたときは browser.ts が代わりをするので、自動の確認や、あとでブラウザ版（backlog D2）に使える。
-import { commands, events, type Board, type Busy, type Effect, type EngineState, type Folders, type MyBox, type PanelAct, type PanelStart, type Problem, type Screen, type Settings } from "../app/bindings";
+import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings } from "../app/bindings";
 import type { BoxesPage } from "../engine/stage";
 
-export type { AppJudge, Board, Busy, EngineState, Folder, Folders, KeyLabel, KeySet, MyBox, PanelAct, PanelStart, Problem, Screen, Settings, ToggleKey } from "../app/bindings";
+export type { AppJudge, Board, Busy, EngineState, Exported, Folder, Folders, KeyLabel, KeySet, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, ToggleKey } from "../app/bindings";
 /** 使う人が作ったエフェクト。しまう形 */
 export type Mine = Effect;
 export type Heard = {
@@ -23,6 +23,10 @@ export interface Backend {
   saveBox(b: MyBox): Promise<void>;
   removeBox(id: string): Promise<void>;
   setFolders(folders: Folders): Promise<void>;
+  /** HTML を「ダウンロード」に置く。again なら、前に置いたものと入れ替える */
+  exportHtml(name: string, html: string, again: boolean): Promise<Exported>;
+  /** 前に置いたものを、ブラウザで開くか、入っているフォルダで見せる */
+  openExported(how: OpenHow): Promise<void>;
   setSettings(settings: Settings): Promise<Settings>;
   screens(): Promise<Screen[]>;
   setStopped(stopped: boolean): void;
@@ -48,6 +52,8 @@ const app: Backend = {
   saveBox: async (b) => void orThrow(await commands.saveBox(b)),
   removeBox: async (id) => void orThrow(await commands.removeBox(id)),
   setFolders: async (f) => void orThrow(await commands.setFolders(f)),
+  exportHtml: async (name, html, again) => orThrow(await commands.exportHtml(name, html, again)),
+  openExported: async (how) => void orThrow(await commands.openExported(how)),
   setSettings: async (s) => orThrow(await commands.setSettings(s)),
   screens: () => commands.screens(),
   setStopped: (s) => void commands.setStopped(s),

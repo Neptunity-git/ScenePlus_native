@@ -1,7 +1,7 @@
 # ScenePlus+ v3（作っている途中）
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -19,10 +19,10 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 | フォルダ | 中身 |
 |---|---|
-| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。見本のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts` |
-| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
+| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。見本のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`、鍵を抜くのは `secrets.ts` |
+| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、人に渡すファイルは `pack.ts`（箱のデータを入れる・読む）と `Files.tsx`（画面）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
-| `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`） |
+| `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
 
 `app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
 
@@ -30,9 +30,10 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 ```
 npm run types            型
-npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色
-npm run web              画面をまとめて dist/ に置く（下の3つの前に要る）
+npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色・HTML の書き出しと読み戻し・鍵を抜くところ
+npm run web              画面をまとめて dist/ に置く（下の4つの前に要る）
 npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）
+npm run test:page        書き出した HTML が、アプリの中と同じ絵になるかを、点ごとに比べる（約1分。test/out/page/ に HTML が残る）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断
 npm run test:app         本体を約20秒動かす（先に cargo build --release --manifest-path app/Cargo.toml）。
                          透明な画面に見本が出る。キーは受け取らず、マウスも動かさない

@@ -1,0 +1,67 @@
+// ───── ここから下は、動かすための決まり文句。叩かれるのを待って、出ている間だけ、毎コマ 描く( ) を呼ぶ ─────
+let 始まり = null, 終わり = null, 叩いた = 0;      // 時刻（ミリ秒）。null は「まだ」
+let 回数 = 0, 前の秒 = 0, 閉じた = false;
+const 押している = new Set(), 指す所 = [0.5, 0.5];  // 指す所は、左上が 0,0、右下が 1,1
+
+const 叩く = (名前) => {
+  const 今 = performance.now();
+  document.querySelector("#hint")?.remove();
+  押している.add(名前);
+  if (始まり === null) {                            // 消えていたので、最初から
+    始まり = 今;
+    終わり = null;
+    回数 = 前の秒 = 0;
+    閉じた = false;
+    最初から();
+  } else if (出し方.mode === "toggle" && 終わり === null) 終わり = 今;
+  else 終わり = null;                               // 終わりかけでも、叩けば続く
+  叩いた = 今;
+  回数++;
+};
+const 離す = (名前) => {
+  押している.delete(名前);
+  if (!押している.size && 出し方.mode === "hold" && 始まり !== null) 終わり ??= performance.now();
+};
+const 消す = () => { 始まり = null; canvas.style.visibility = "hidden"; };
+
+const 指す = (e) => { [指す所[0], 指す所[1]] = [e.clientX / innerWidth, e.clientY / innerHeight]; };
+addEventListener("keydown", (e) => { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) 叩く(e.code); });
+addEventListener("keyup", (e) => 離す(e.code));
+addEventListener("pointermove", 指す);
+addEventListener("pointerdown", (e) => { 指す(e); 叩く("pointer"); });
+for (const 名前 of ["pointerup", "pointercancel"]) addEventListener(名前, () => 離す("pointer"));
+addEventListener("blur", () => [...押している].forEach(離す));
+
+const コマ = () => {
+  requestAnimationFrame(コマ);
+  if (始まり === null) return;
+  const 今 = performance.now();
+
+  // いつ消えるか。終わりの演出（endTime）を使うものは、それが済むのを待ってから、0.4秒かけて薄くする
+  if (出し方.mode === "once" && 今 - 叩いた >= 出し方.seconds * 1000) 終わり ??= 今;
+  const endTime = 終わり === null ? 0 : Math.max((今 - 終わり) / 1000, 0);
+  const 濃さ = Math.min(1, 1 - (endTime - (出し方.out ?? 0)) / 0.4);
+  if (濃さ <= 0) return 消す();
+
+  // 画面の大きさ。1280×720 が必ず全部入るように、1 の長さを決める。画面の形が違うと、w か h が大きくなる
+  const 細かさ = Math.min(devicePixelRatio, 2), 幅 = Math.max(Math.round(innerWidth * 細かさ), 1), 高さ = Math.max(Math.round(innerHeight * 細かさ), 1);
+  if (canvas.width !== 幅 || canvas.height !== 高さ) { canvas.width = 幅; canvas.height = 高さ; }
+  const 倍率 = Math.min(幅 / 1280, 高さ / 720), w = 幅 / 倍率, h = 高さ / 倍率;
+
+  const time = (今 - 始まり) / 1000, dt = Math.min(time - 前の秒, 0.1);
+  前の秒 = time;
+  canvas.style.visibility = "visible";
+  try {
+    描く({
+      w, h, 倍率, time, dt, endTime,
+      keyTime: (今 - 叩いた) / 1000, keyCount: 回数, keyHeld: 押している.size ? 1 : 0,
+      mouse: { x: 指す所[0] * w, y: 指す所[1] * h },
+      close: () => { 閉じた = true; },
+    }, 濃さ);
+  } catch (e) {
+    消す();
+    throw e;
+  }
+  if (閉じた) 消す();
+};
+requestAnimationFrame(コマ);
