@@ -92,6 +92,13 @@ function readShow(s: string): Show {
   return { mode: mode ?? null, seconds: mode === "once" ? inside(num(/叩くと\s*(\d+(?:\.\d+)?)/), 0.5, 30) : null, out: inside(num(/演出\s*(\d+(?:\.\d+)?)/), 0.1, 10) };
 }
 
+/** AI が自分で作った箱で、値が、自分で書いた範囲の外にあるとき、値ではなく範囲のほうを直す。範囲が書いていなければ null */
+function widen(n: Node, a: Arg, values: number[]): string | null {
+  const num = "(-?\\d+(?:\\.\\d+)?)", code = n.code.replace(new RegExp(`(\\b${a.name}\\s*,?\\s*//[^\\n：:]*?\\s)${num}\\s*\\.\\.\\s*${num}(?=\\s*=)`), (_, head: string) => `${head}${Math.min(a.min, ...values)}..${Math.max(a.max, ...values)}`);
+  const now = boxOf({ kind: n.kind, code }).inputs.find((x) => x.name === a.name);
+  return now && values.every((v) => v >= now.min && v <= now.max) ? code : null;
+}
+
 type Source = { from: number; out: string };
 /** 絵を「重ねる」の箱で1枚にまとめて、画面につなぐ。先のものほど手前。重すぎるときは、その理由を返す */
 function showAll(g: Graph, [first, ...rest]: Source[]): Graph | string {
@@ -176,14 +183,15 @@ export function readDraft(text: string): Draft | null {
     const { node, port } = find(ref), a = node && named(boxOf(node).inputs, port), bad = (why: string) => void notes.push(`値「${ref} = ${s}」：${why}`);
     if (!a) { bad("その名前の値がありません"); continue; }
     if (a.type === "number") {
-      const [from, to] = s.split(/\s*(?:\.\.|〜|～)\s*/).map(parseFloat), fit = (v: number) => {
-        const now = Math.min(Math.max(v, a.min), a.max);
-        if (now !== v) bad(`${a.min}〜${a.max} に収めました`);
-        return now;
-      };
-      if (!Number.isFinite(from)) { bad("数が読めません"); continue; }
-      g = setValue(g, node!.id, a, fit(from!));
-      if (to !== undefined && Number.isFinite(to)) g = setTo(g, node!.id, a.name, fit(to));
+      const ends = s.split(/\s*(?:\.\.|〜|～)\s*/).map(parseFloat).slice(0, 2);
+      if (!ends.every(Number.isFinite)) { bad("数が読めません"); continue; }
+      if (ends.length > 1 && !liveWires(g).some((w) => w.to === node!.id && w.slot === a.name)) { bad(`線がつながっていないので、初めの値（${a.def}）のままにしました`); continue; }
+      const outside = ends.some((v) => v < a.min || v > a.max), code = outside && node!.code !== partOf(node!.base)?.code ? widen(node!, a, ends) : null;
+      if (code) g = setNode(g, node!.id, { code });
+      else if (outside) bad(`${a.min}〜${a.max} に収めました`);
+      const [from, to] = code ? ends : ends.map((v) => Math.min(Math.max(v, a.min), a.max));
+      g = setValue(g, node!.id, a, from!);
+      if (to !== undefined) g = setTo(g, node!.id, a.name, to);
     } else if (a.type === "color") {
       const c = s.match(/#[0-9a-f]{6}/i)?.[0].toLowerCase();
       if (c) g = setValue(g, node!.id, a, c);
