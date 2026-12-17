@@ -14,6 +14,6 @@ float4 shape(
   // 角に近いほど遠くまで塗ると、星になる
   float edge = size * lerp(cos(w * 0.5) / cos(w * 0.5 - a), 1.0 - a / w * 1.3, sharp);
   float r = length(uv);
-  float v = saturate((edge - r) * 100.0) * saturate((r - edge * hollow) * 100.0 + 1.0 - hollow * 100.0);
+  float v = saturate((edge - r) * 100.0) * saturate((r - edge * hollow) * 100.0 + 1.0 - saturate(hollow * 100.0));
   return float4(tint * v, v);
 }
