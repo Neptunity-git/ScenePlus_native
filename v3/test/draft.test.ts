@@ -61,6 +61,82 @@ test("コードが1つだけの答えは、箱1つにする。コードが無け
   expect(readDraft("すみません、作れません。")).toBe(null);
   expect(onlyCode("直しました。\n```hlsl\n// 箱: 波紋\nfloat4 f(float2 uv) {\n  return 0.0;\n}\n```\nどうぞ")).toEqual({ kind: "hlsl", code: "float4 f(float2 uv) {\n  return 0.0;\n}" });
 });
+/** 本物の生成AI の答え（2026-12-17）。見出しの頭の「//」が無く、絵の入口がない箱に絵をつないでいる */
+const REAL = `箱: キー
+箱: 虹の色
+箱: 図形
+箱: 図形2 = 図形
+箱: 回転する幾何模様
+// 幾何学模様がゆっくり回転しながら、幾重にも重なる芸術的なリングを描く
+float4 geometryArt(
+  float2 uv,
+  float3 tint,        // 色 = #35d9ff：模様の基本色
+  float size,         // 大きさ 0.1..1.5 = 0.85：模様全体の大きさ
+  float rotation,     // 回転 0.0..6.28 = 0.0：模様の回転角度
+  float complexity    // 細かさ 1.0..12.0 = 8.0：幾何模様の細かさ
+) {
+  float2 p = uv / size;
+  float a = atan2(p.y, p.x) + rotation;
+  float r = length(p);
+  float sector = 6.2831853 / complexity;
+  float angle = abs(frac(a / sector + 0.5) - 0.5) * sector;
+  float d = abs(r - (0.42 + 0.12 * cos(angle * complexity)));
+  float line = 1.0 - smoothstep(0.006, 0.018, d);
+  float inner = 1.0 - smoothstep(0.008, 0.02, abs(r - 0.24));
+  float outer = 1.0 - smoothstep(0.008, 0.02, abs(r - 0.68));
+  float glow = exp(-d * 18.0) * 0.35;
+  float alpha = saturate(line + inner + outer + glow);
+  float3 col = tint * (0.65 + 0.35 * cos(a * 3.0 + r * 8.0));
+  return float4(col * alpha, alpha);
+}
+
+箱: 波紋
+箱: 光の粒
+箱: 重ねる
+箱: 光らせる
+
+つなぐ: キー.はじけ -> 虹の色.虹のどこか
+値: 虹の色.白っぽさ = 0.25
+つなぐ: 虹の色.色 -> 図形.色
+値: 図形.角の数 = 6
+値: 図形.大きさ = 0.85
+値: 図形.とがり = 0.65
+値: 図形.回転 = 0.15
+値: 図形.中をぬく = 0.8
+つなぐ: 図形 -> 回転する幾何模様
+つなぐ: キー.でたらめ -> 回転する幾何模様.回転
+値: 回転する幾何模様.大きさ = 0.85
+値: 回転する幾何模様.細かさ = 8.0
+
+値: 波紋.色 = #35d9ff
+値: 波紋.輪の数 = 5
+値: 波紋.輪の太さ = 0.08
+値: 波紋.広がり = 1.4
+
+値: 光の粒.色 = #ff55cc
+値: 光の粒.粒の数 = 12
+値: 光の粒.粒の大きさ = 0.12
+値: 光の粒.のぼる速さ = 0.25
+
+つなぐ: 回転する幾何模様 -> 重ねる.うしろの絵
+つなぐ: 波紋 -> 重ねる.手前の絵
+値: 重ねる.手前の濃さ = 0.75
+つなぐ: 重ねる.重ねた絵 -> 光らせる
+値: 光らせる.広がり = 0.08
+値: 光らせる.強さ = 1.2
+つなぐ: 光らせる -> 画面
+
+出し方: 叩くと 3 秒`;
+test("見出しの頭の「//」が抜けていても、読める", () => {
+  const d = readDraft(REAL)!;
+  expect(d.graph.nodes.length).toBe(10);
+  expect(d.notes).toEqual(["線「図形 -> 回転する幾何模様」：つなげる入口がありません"]);
+  expect(d.show.seconds).toBe(3);
+  expect(wires(d.graph)).toEqual(["キー.pop>虹の色.place", "虹の色.out>図形.tint", "キー.dice>回転する幾何模様.rotation", "回転する幾何模様.out>重ねる.back", "波紋.out>重ねる.front", "重ねる.over>光らせる.picture", "光らせる.out>画面.picture"].sort());
+  const bare = readDraft(HEART.replace(/^\/\/ (名前|箱|つなぐ|値|出し方):/gm, "$1:"))!;
+  expect(bare).toEqual(readDraft(HEART));
+  expect(onlyCode("箱: あ\nfloat4 f(float2 uv) {\n  return 0.0;\n}")?.code).toBe("float4 f(float2 uv) {\n  return 0.0;\n}");
+});
 test("AI に渡す書き方にして、読み直しても、同じもの", () => {
   const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));
   for (const g of [wave, own, ...SAMPLES, ...PARTS.map(demoOf)].map((g) => ({ name: "ため し", show: {}, ...g }))) {

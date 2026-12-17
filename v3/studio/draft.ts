@@ -59,10 +59,12 @@ export function toDraft(g: Drawn): string {
 /** notes：読めなかったところ。あっても、読めたところだけで動かす */
 export type Draft = { name: string; graph: Graph; show: Show; notes: string[] };
 
+/** 見出しの行。AI は、先頭の「//」を抜いて答えることがある */
+const HEAD = /^(?:\/\/\s*)?(名前|箱|つなぐ|値|出し方)\s*[:：]\s*(.+?)\s*$/;
 const fences = (text: string) => [...text.replace(/\r/g, "").matchAll(/```[^\n]*\n([\s\S]*?)(?:```|$)/g)].map((m) => m[1]!);
 /** 箱1つ分のコードだけが書かれていたら、それを取り出す */
 export function onlyCode(text: string): { kind: Kind; code: string } | null {
-  const code = (fences(text)[0] ?? text).replace(/\r/g, "").replace(/^\/\/\s*(箱|つなぐ|値|出し方|名前)\s*[:：].*\n?/gm, "").trim();
+  const code = (fences(text)[0] ?? text).replace(/\r/g, "").split("\n").filter((l) => !HEAD.test(l)).join("\n").trim();
   if (/\bfunction\s+draw\s*\(/.test(code)) return { kind: "js", code };
   return boxOf({ kind: "hlsl", code }).fn && /\b(uv|out)\b/.test(code) ? { kind: "hlsl", code } : null;
 }
@@ -78,7 +80,7 @@ export function readDraft(text: string): Draft | null {
   const boxes: { name: string; base: string; code: string[] }[] = [], links: [string, string][] = [], values: [string, string][] = [];
   let name = "", show: Show = {}, now: (typeof boxes)[number] | null = null;
   for (const raw of lines) {
-    const m = raw.match(/^\/\/\s*(名前|箱|つなぐ|値|出し方)\s*[:：]\s*(.+?)\s*$/);
+    const m = raw.match(HEAD);
     if (!m) { now?.code.push(raw); continue; }
     const body = m[2]!.replace(/(\S)\s+(?:←|\/\/).*$/, "$1"); // 見出しの後ろに付いた説明は落とす
     const [, a, b] = body.match(m[1] === "つなぐ" ? /^(.+?)\s*(?:->|→|⇒|=>)\s*(.+)$/ : /^(.+?)\s*[=＝]\s*(.+)$/) ?? ["", body, ""];
