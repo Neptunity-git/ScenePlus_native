@@ -6,6 +6,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod board;
+mod boxes;
 mod effects;
 mod engine;
 mod fit;
@@ -14,10 +15,12 @@ mod guard;
 mod hook;
 mod keys;
 mod panel;
+mod shelf;
 mod store;
 mod tap;
 
 use board::{Board, Settings};
+use boxes::MyBox;
 use effects::Effect;
 use engine::{Busy, EngineState};
 use panel::PanelAct;
@@ -46,6 +49,8 @@ struct Saved {
     settings: Mutex<Settings>,
     /// 使う人が作ったもの。番号の順
     effects: Mutex<Vec<Effect>>,
+    /// 道具箱に入れた、自分の箱。番号の順
+    boxes: Mutex<Vec<MyBox>>,
     perf: Option<Mutex<std::fs::File>>,
 }
 impl Saved {
@@ -116,14 +121,15 @@ struct PanelStart {
     board: Board,
     settings: Settings,
     effects: Vec<Effect>,
+    boxes: Vec<MyBox>,
     labels: Vec<keys::KeyLabel>,
     state: EngineState,
 }
 #[tauri::command]
 fn start_panel(saved: State<Saved>) -> PanelStart {
     let (board, settings) = (saved.board.lock().unwrap().clone(), saved.settings.lock().unwrap().clone());
-    let effects = saved.effects.lock().unwrap().clone();
-    PanelStart { board, settings, effects, labels: keys::labels(), state: engine::look(|e| e.state()) }
+    let (effects, boxes) = (saved.effects.lock().unwrap().clone(), saved.boxes.lock().unwrap().clone());
+    PanelStart { board, settings, effects, boxes, labels: keys::labels(), state: engine::look(|e| e.state()) }
 }
 /// いまキーがどこへ行くか
 #[tauri::command]
@@ -149,20 +155,30 @@ fn first_board() -> Board {
 #[tauri::command]
 fn save_effect(app: AppHandle, saved: State<Saved>, effect: Effect) -> Result<(), String> {
     let effect = Effect { version: Effect::VERSION, ..effect };
-    effects::save(&saved.dir, &effect)?;
-    let mut all = saved.effects.lock().unwrap();
-    match all.binary_search_by(|e| e.id.cmp(&effect.id)) {
-        Ok(i) => all[i] = effect.clone(),
-        Err(i) => all.insert(i, effect.clone()),
-    }
+    shelf::save(&saved.dir, &effect)?;
+    shelf::put(&mut saved.effects.lock().unwrap(), effect.clone());
     let _ = EffectSaved { effect }.emit(&app);
     Ok(())
 }
 #[tauri::command]
 fn remove_effect(app: AppHandle, saved: State<Saved>, id: String) -> Result<(), String> {
-    effects::remove(&saved.dir, &id)?;
+    shelf::remove::<Effect>(&saved.dir, &id)?;
     saved.effects.lock().unwrap().retain(|e| e.id != id);
     let _ = EffectRemoved { id }.emit(&app);
+    Ok(())
+}
+/// 箱を道具箱に入れる。同じ番号のものは、入れ替える
+#[tauri::command]
+fn save_box(saved: State<Saved>, my_box: MyBox) -> Result<(), String> {
+    let my_box = MyBox { version: MyBox::VERSION, ..my_box };
+    shelf::save(&saved.dir, &my_box)?;
+    shelf::put(&mut saved.boxes.lock().unwrap(), my_box);
+    Ok(())
+}
+#[tauri::command]
+fn remove_box(saved: State<Saved>, id: String) -> Result<(), String> {
+    shelf::remove::<MyBox>(&saved.dir, &id)?;
+    saved.boxes.lock().unwrap().retain(|b| b.id != id);
     Ok(())
 }
 #[tauri::command]
@@ -280,6 +296,8 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             first_board,
             save_effect,
             remove_effect,
+            save_box,
+            remove_box,
             set_settings,
             screens,
             set_stopped,
@@ -351,7 +369,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     };
     let board = store::load::<Board>(&dir.join("keys.json")).tidy();
     let settings: Settings = store::load(&dir.join("settings.json"));
-    let effects = effects::load_all(&dir);
+    let (effects, boxes) = (shelf::load_all(&dir), shelf::load_all(&dir));
     let mut perf = None;
     if is_demo || std::env::args().any(|a| a == "--perf") {
         std::fs::create_dir_all(dir.join("perf"))?;
@@ -360,7 +378,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
-    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), perf });
+    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), perf });
 
     open_overlay(app, args, &web, screen)?;
     let panel = open_panel(app, args, &web, full, !is_demo)?;

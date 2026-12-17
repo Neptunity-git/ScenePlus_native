@@ -1,10 +1,10 @@
 // 使う人が作ったエフェクト（ADR 0016 判断3）。1つに1フォルダ：effects/<番号>/effect.json。
 // 見本は画面の側が持っていて、ここには入らない。見本を変えると、そのコピーが、ここに残る（ADR 0018 判断1）。
-use crate::store::{self, Saved};
+use crate::shelf::Item;
+use crate::store::Saved;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
 #[derive(Serialize, Deserialize, Type, Clone, Copy, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -98,36 +98,28 @@ impl Saved for Effect {
     }
 }
 
-/// しまう場所。番号はフォルダの名前になるので、決まった文字だけを許す（`..` などで、ほかの場所に書かせない）
-fn home(dir: &Path, id: &str) -> Result<PathBuf, String> {
-    let ok = id.len() <= 40 && id.strip_prefix("my-").is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()));
-    if ok { Ok(dir.join("effects").join(id)) } else { Err(format!("エフェクトの番号が正しくありません: {id}")) }
-}
-/// しまってあるものを、番号の順に返す。読めないものは、よけて飛ばす
-pub fn load_all(dir: &Path) -> Vec<Effect> {
-    let Ok(list) = std::fs::read_dir(dir.join("effects")) else { return vec![] };
-    let mut all: Vec<Effect> = list
-        .flatten()
-        .filter_map(|f| {
-            let id = f.file_name().into_string().ok()?;
-            let effect: Effect = store::read_or_old(&home(dir, &id).ok()?.join("effect.json"))?;
-            Some(Effect { id, ..effect })
-        })
-        .collect();
-    all.sort_by(|a, b| a.id.cmp(&b.id));
-    all
-}
-pub fn save(dir: &Path, effect: &Effect) -> Result<(), String> {
-    store::save(&home(dir, &effect.id)?.join("effect.json"), effect)
-}
-pub fn remove(dir: &Path, id: &str) -> Result<(), String> {
-    let home = home(dir, id)?;
-    if home.exists() { std::fs::remove_dir_all(home).map_err(|e| e.to_string()) } else { Ok(()) }
+impl Item for Effect {
+    const PLACE: &str = "effects";
+    const FILE: &str = "effect.json";
+    fn id(&self) -> &str {
+        &self.id
+    }
+    fn set_id(&mut self, id: String) {
+        self.id = id;
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shelf::{self, save};
+    use std::path::{Path, PathBuf};
+    fn load_all(dir: &Path) -> Vec<Effect> {
+        shelf::load_all(dir)
+    }
+    fn remove(dir: &Path, id: &str) -> Result<(), String> {
+        shelf::remove::<Effect>(dir, id)
+    }
     fn effect(id: &str, name: &str) -> Effect {
         let values = [("many".to_string(), Value::Number(12.5)), ("color".to_string(), Value::Text("#ff0000".into()))].into();
         let node = |id, kind, values| Node { id, name: "箱".into(), base: String::new(), kind, code: "function draw(ctx) {}".into(), values, to: [("size".to_string(), 1.5)].into(), x: -3.5, y: 0.0, memo: (id == 1).then(|| "ひとこと".into()) };

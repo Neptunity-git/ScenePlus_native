@@ -6,30 +6,46 @@ import blank from "./blank.hlsl?raw";
 import blankJs from "./blankJs.js?raw";
 import blend from "./blend.hlsl?raw";
 import calc from "./calc.hlsl?raw";
+import clouds from "./clouds.hlsl?raw";
+import counter from "./counter.hlsl?raw";
 import distort from "./distort.hlsl?raw";
 import dots from "./dots.hlsl?raw";
 import ending from "./ending.hlsl?raw";
+import follow from "./follow.js?raw";
+import gauge from "./gauge.js?raw";
 import glow from "./glow.hlsl?raw";
 import gradation from "./gradation.hlsl?raw";
+import gray from "./gray.hlsl?raw";
 import kaleido from "./kaleido.hlsl?raw";
 import key from "./key.hlsl?raw";
 import letters from "./letters.js?raw";
 import mask from "./mask.hlsl?raw";
 import mixColor from "./mixColor.hlsl?raw";
+import mosaic from "./mosaic.hlsl?raw";
 import move from "./move.hlsl?raw";
+import nextColor from "./nextColor.hlsl?raw";
+import outline from "./outline.hlsl?raw";
 import paint from "./paint.hlsl?raw";
 import pointer from "./pointer.hlsl?raw";
 import push from "./push.hlsl?raw";
 import rainbow from "./rainbow.hlsl?raw";
+import range from "./range.hlsl?raw";
+import rays from "./rays.hlsl?raw";
 import ripple from "./ripple.hlsl?raw";
+import sequence from "./sequence.hlsl?raw";
 import shape from "./shape.hlsl?raw";
 import shatter from "./shatter.hlsl?raw";
 import split from "./split.hlsl?raw";
+import spring from "./spring.js?raw";
+import stripes from "./stripes.hlsl?raw";
+import swirl from "./swirl.hlsl?raw";
+import tile from "./tile.hlsl?raw";
+import trail from "./trail.hlsl?raw";
 import wave from "./wave.hlsl?raw";
 
 export type Cat = "make" | "change" | "mix" | "number" | "color" | "own";
-/** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 */
-export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string };
+/** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 / base・values：使う人が道具箱に入れた箱の、もとにした箱と、変えてある値 */
+export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string; base?: string; values?: Record<string, Value> };
 
 const of = (cat: Cat, id: string, name: string, code: string, also = "", kind: Kind = "hlsl"): Part => ({ id: "box:" + id, name, cat, kind, code: code.replace(/\r/g, "").trimEnd(), also });
 // 番号（box:…）は、しまったエフェクトの中に残る。あとから変えない
@@ -38,6 +54,9 @@ export const PARTS: Part[] = [
   of("make", "dots", "光の粒", dots, "星空 雪 パーティクル"),
   of("make", "shape", "図形", shape, "星 丸"),
   of("make", "gradation", "グラデーション", gradation),
+  of("make", "clouds", "もやもや", clouds, "霧 炎 オーラ ノイズ"),
+  of("make", "rays", "集中線", rays, "漫画 スピード 放射"),
+  of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
   of("change", "distort", "ゆがみ", distort, "波"),
@@ -46,6 +65,11 @@ export const PARTS: Part[] = [
   of("change", "glow", "光らせる", glow, "ネオン グロー ぼかし"),
   of("change", "shatter", "砕ける", shatter, "割れる 壊れる"),
   of("change", "split", "色を分ける", split, "グリッチ"),
+  of("change", "outline", "ふちと影", outline, "縁 枠 輪郭 シャドウ 立体"),
+  of("change", "tile", "並べる", tile, "くり返し 敷きつめる パターン 模様"),
+  of("change", "swirl", "渦", swirl, "ねじれ 回転 ブラックホール"),
+  of("change", "mosaic", "モザイク", mosaic, "ドット絵 ピクセル レトロ"),
+  of("change", "gray", "白黒", gray, "モノクロ 灰色 グレー"),
   of("mix", "blend", "重ねる", blend, "合成"),
   of("mix", "mask", "切りぬく", mask, "マスク"),
   of("mix", "push", "絵でゆがめる", push, "レンズ"),
@@ -54,8 +78,16 @@ export const PARTS: Part[] = [
   of("number", "wave", "ゆらぎ", wave, "時間 アニメ 点滅 波"),
   of("number", "pointer", "マウス", pointer, "カーソル"),
   of("number", "calc", "計算", calc, "足し算 かけ算 逆 反転"),
+  of("number", "sequence", "順番に進む", sequence, "時間 タイマー 遅れ 待つ アニメ"),
+  of("number", "counter", "叩くたび次へ", counter, "回数 数える 切り替え 段階"),
+  of("number", "range", "範囲を決める", range, "しきい値 区間"),
+  of("number", "gauge", "連打ゲージ", gauge, "ためる パワー チャージ", "js"),
+  of("number", "spring", "ばね", spring, "はずむ 弾む ゆれる バウンド 物理", "js"),
+  of("number", "follow", "追いかける", follow, "カーソル 遅れ なめらか", "js"),
   of("color", "rainbow", "虹の色", rainbow, "レインボー カラフル"),
   of("color", "mixColor", "色をまぜる", mixColor),
+  of("color", "trail", "色をたどる", trail, "グラデーション 3色"),
+  of("color", "nextColor", "叩くたび次の色", nextColor, "切り替え 順番 カラー"),
   of("own", "blank", "からの箱（HLSL）", blank),
   of("own", "blankJs", "からの箱（JavaScript）", blankJs, "", "js"),
 ];
@@ -67,27 +99,27 @@ export function firstCodeOf(n: Node): { kind: Kind; code: string } | null {
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
-const TRY: Record<string, { values?: Record<string, Value>; move: [string, number, number] }> = {
-  "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] },
+const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
+  "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },
 };
 /** 見せたい箱は、いつも 1 番 */
 export function demoOf(p: Part): Graph {
   const g: Graph = { nodes: [], wires: [] };
-  const add = (id: string, values: Record<string, Value> = {}) => {
-    const d = partOf(id)!, n: Node = { id: g.nodes.length + 1, name: d.name, base: id, kind: d.kind, code: d.code, values: { ...values }, to: {}, x: 0, y: 0 };
+  const add = (d: Part, values: Record<string, Value> = {}) => {
+    const n: Node = { id: g.nodes.length + 1, name: d.name, base: d.base ?? d.id, kind: d.kind, code: d.code, values: { ...values }, to: {}, x: 0, y: 0 };
     g.nodes.push(n);
     return n;
   };
-  const me = add(p.id, TRY[p.id]?.values), box = boxOf(p), type = box.outputs[0]?.type;
+  const base = p.base || p.id, me = add(p, { ...TRY[base]?.values, ...p.values }), box = boxOf(p), type = box.outputs[0]?.type;
   const drive = (slot: string, out: string, from: number, to: number) => {
-    g.wires.push({ from: add("box:wave", { speed: 0.4 }).id, out, to: 1, slot });
+    g.wires.push({ from: add(partOf("box:wave")!, { speed: 0.4 }).id, out, to: 1, slot });
     me.values[slot] = from;
     me.to[slot] = to;
   };
-  box.inputs.filter((a) => a.type === "image").forEach((a, i) => g.wires.push({ from: add("box:" + (FEED[p.id]?.[i] ?? ["shape", "ripple"][i % 2])).id, out: "out", to: 1, slot: a.name }));
-  const move = TRY[p.id]?.move;
+  box.inputs.filter((a) => a.type === "image").forEach((a, i) => g.wires.push({ from: add(partOf("box:" + (FEED[base]?.[i] ?? ["shape", "ripple"][i % 2]))!).id, out: "out", to: 1, slot: a.name }));
+  const move = TRY[base]?.move;
   if (move) drive(move[0], "soft", move[1], move[2]);
   // 受け取った数を変えるだけの箱は、動く数を渡さないと何も起きない
   const a = type && type !== "image" && !/\b(time|mouse|key\w+|endTime)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);

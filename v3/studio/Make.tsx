@@ -2,10 +2,11 @@
 import type { ReactNode } from "react";
 import { howOf, type Mode } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, toOf, valueOf, type Arg, type Node, type Value } from "../engine/graph";
-import type { Mine } from "./backend";
+import type { Mine, MyBox } from "./backend";
 import { cut, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "./effects";
 import { NameInput } from "./Name";
+import { stateOf } from "./shelf";
 
 type BarProps = {
   name: string;
@@ -47,7 +48,8 @@ const MODES: Record<Mode, string> = { once: "叩くと出て、数秒で消え�
 export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 
 /** 選んだ箱の、名前と変えられる値。コードは BoxCode.tsx */
-export function BoxPanel({ effect, node: n, onEdit, onPick }: { effect: Mine; node: Node; onEdit: Edit; onPick: (id: number) => void }) {
+export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep }: { effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void }) {
+  const kept = stateOf(n, shelf);
   const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
   const rename = (name: string) => onEdit((e) => setNode(e, n.id, { name: freeName(name, e.nodes.filter((x) => x.id !== n.id).map((x) => x.name), "") }), mark("名前"));
@@ -74,6 +76,12 @@ export function BoxPanel({ effect, node: n, onEdit, onPick }: { effect: Mine; no
         if (a.type === "image") return <Row key={a.name} arg={a}><div className="from none">（つながっていません）</div></Row>;
         return <Row key={a.name} arg={a} onReset={now === a.def ? undefined : () => set(a, a.def, `${a.name} を戻す`)}><Input arg={a} value={now} onChange={(v) => set(a, v)} /></Row>;
       })}
+      {/* 値を動かした瞬間に出るので、スライダーがずれないように、下に置く */}
+      {kept.is === "in" && <p className="about keepbox">✓ 道具箱に入っています</p>}
+      {kept.is === "new" && <div className="keepbox"><button className="small" data-tip={"道具箱に入れる\nいまの値のまま、ほかのエフェクトでも使えるようになります"} onClick={() => onKeep()}>＋ 道具箱に入れる</button></div>}
+      {kept.is === "old" && <div className="keepbox">
+        <button className="small" data-tip={"道具箱に入っている前のものを、いまの箱に替える\n作ったエフェクトは変わりません"} onClick={() => onKeep(kept.old)}>道具箱の「{kept.old.name}」を、これに替える</button>
+        <button className="small" onClick={() => onKeep()}>別の箱として入れる</button></div>}
     </div>
   );
 }
