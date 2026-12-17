@@ -89,21 +89,22 @@ function draw(dt) {
 });
 
 const part = (id: string, values: Node["values"] = {}) => node(partOf("box:" + id)!.code, values);
-test("説明書の例4：決めた回数を叩くまでは 0 で、そろうと 0 から 1 へ進み、また始められる", () => {
-  const knock = readDraft(GUIDE.match(/^### 例4.*\n([\s\S]*?)(?=\n##)/m)![1]!)!.graph.nodes.find((n) => n.name === "ノック")!, six = [1, 1.1, 1.2, 1.3, 1.4, 1.5], go = (press: number[], s: number) => play(knock, s, press).all.map((v) => Number(v.go));
-  expect(Math.max(...go(six.slice(0, 5), 4))).toBe(0);
-  const once = go(six, 5);
-  expect([once[89], once.at(-1), Math.max(...once) > 0.95]).toEqual([0, 0, true]);
-  expect(once[150]).toBeGreaterThan(once[110]!);
-  expect(Math.max(...go([...six, ...six.map((t) => t + 3)], 6.2).slice(250))).toBeGreaterThan(0.9);
-});
 test("連打ゲージ：叩くとたまり、放っておくと減る", () => {
-  const hits = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], { all } = play(part("gauge"), 6, hits), at = (t: number) => all[Math.round(t * 60)]!;
+  const { all } = play(part("gauge"), 6, [0, 0.1, 0.2, 0.3]), at = (t: number) => all[Math.round(t * 60)]!;
   expect(at(0).power).toBeCloseTo(0.15);
-  expect(at(0.7).power).toBe(1);
-  expect([at(0.7).full, at(2).full]).toEqual([1, 0]);
-  expect(at(2).power).toBeCloseTo(1 - 1.3 * 0.25, 1);
+  expect(at(0.3).power).toBeCloseTo(0.6 - 0.3 * 0.25, 1);
+  expect(at(2).power).toBeCloseTo(0.6 - 2 * 0.25, 1);
   expect(at(6).power).toBe(0);
+  expect(all.every((v) => v.go === 0 && v.full === 0), "いっぱいになるまでは、始まらない").toBe(true);
+});
+test("連打ゲージ：いっぱいになると、進みが 0 から 1 へ1回だけ進み、空に戻って、またためられる", () => {
+  const ten = (from: number) => Array.from({ length: 10 }, (_, i) => from + i / 10), { all } = play(part("gauge", { up: 0.1, down: 0 }), 7, [...ten(0), 1.5, ...ten(4)]), at = (t: number) => all[Math.round(t * 60)]!;
+  expect([at(0.8).go, at(0.8).full]).toEqual([0, 0]);
+  expect([at(0.95).full, Number(at(0.95).go) > 0, Number(at(0.95).go) < 0.1], "ちょうど10回目で始まる").toEqual([1, true, true]);
+  expect(at(1.5).go).toBeGreaterThan(at(1.2).go as number);
+  expect(Math.max(...all.map((v) => Number(v.go)))).toBeGreaterThan(0.95);
+  expect([at(3).go, at(3).full, at(3).power], "放っている間の叩きは、たまらない").toEqual([0, 0, 0]);
+  expect(at(5.2).go, "また始められる").toBeGreaterThan(0);
 });
 test("ばね：はねて、行き先に落ち着く。ゆれている途中で叩くと、勢いが足される", () => {
   const top = (hits: number[], values = {}) => Math.max(...play(part("spring", { kick: 0.15, ...values }), 1, hits).all.map((v) => v.place as number));

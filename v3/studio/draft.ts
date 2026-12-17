@@ -1,5 +1,5 @@
 // AI の下書き（ADR 0010 判断4・ADR 0021）：外の生成AI に頼む文を作り、返ってきた答えを、箱とつながりにする。
-import { boxOf, liveWires, mainType, MARK, nodeOf, screenOf, single, stripComments, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Graph, type Kind, type Node, type PortType } from "../engine/graph";
+import { boxOf, liveWires, mainType, MARK, nodeOf, RANGE, screenOf, single, stripComments, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Graph, type Kind, type Node, type PortType } from "../engine/graph";
 import { howOf, type Mode, type Show } from "../engine/effect";
 import { PARTS, partOf, type Part } from "../engine/parts";
 import { keyOf, named, plainName, refText, toWord } from "./code";
@@ -100,7 +100,7 @@ function readShow(s: string): Show {
 
 /** AI が自分で作った箱で、値が、自分で書いた範囲の外にあるとき、値ではなく範囲のほうを直す。範囲が書いていなければ null */
 function widen(n: Node, a: Arg, values: number[]): string | null {
-  const num = "(-?\\d+(?:\\.\\d+)?)", code = n.code.replace(new RegExp(`(\\b${a.name}\\s*,?\\s*//[^\\n：:]*?\\s)${num}\\s*\\.\\.\\s*${num}(?=\\s*=)`), (_, head: string) => `${head}${Math.min(a.min, ...values)}..${Math.max(a.max, ...values)}`);
+  const code = n.code.replace(new RegExp(`(\\b${a.name}\\s*,?\\s*//[^\\n：:]*?)${RANGE}`), (_, head: string) => `${head}${Math.min(a.min, ...values)}..${Math.max(a.max, ...values)}`);
   const now = boxOf({ kind: n.kind, code }).inputs.find((x) => x.name === a.name);
   return now && values.every((v) => v >= now.min && v <= now.max) ? code : null;
 }
@@ -138,11 +138,33 @@ function stuck(g: Graph, n: Node): string | null {
 }
 const quote = (list: Node[]) => list.map((n) => `「${n.name}」`).join("");
 
+/** コードを、箱1つ分ずつに分ける。箱の関数は、引数にコメントで名前が付いているもの。手伝いの関数や変数は、すぐ後ろの箱に入れる */
+function splitCode(code: string): string[] {
+  const found: string[] = [];
+  let from = 0;
+  for (const m of code.matchAll(/(?:^|\n)[ \t]*(?:(?:void|float4|float3|float)\s+\w+|function\s+draw)\s*\(([^{]*?)\)\s*\{/g)) {
+    if (!/\/\/|\/\*/.test(m[1]!) || m.index < from) continue;
+    const after = m.index + m[0].length, end = code.slice(after).search(/\n\}/); // 箱の関数は、行の頭の } で終わる
+    if (end < 0) return [];
+    found.push(code.slice(from, after + end + 2).trim());
+    from = after + end + 2;
+  }
+  return found;
+}
+type Written = { name: string; base: string; code: string[] };
+/** 見出しを先に全部並べて、コードをあとにまとめて書いた答え（2026-12-17 の確認で、軽いモデルがそうした）を、書いた順に箱へ分ける。数が合わなければ、そのまま */
+function spread(boxes: Written[], known: (b: Written) => boolean): Written[] {
+  const text = (b: Written) => stripComments(b.code.join("\n")).trim(), full = boxes.filter(text), need = boxes.filter((b) => !known(b));
+  if (full.length !== 1 || !need.some((b) => !text(b))) return boxes;
+  const codes = splitCode(full[0]!.code.join("\n"));
+  return codes.length === need.length ? boxes.map((b) => ({ ...b, code: known(b) ? [] : [codes[need.indexOf(b)]!] })) : boxes;
+}
+
 /** 答えを読む。箱が1つも見つからなければ null。mine：頼む文で教えた、自分の箱 */
 export function readDraft(text: string, mine: Part[] = []): Draft | null {
   const lines = bodyOf(text).split("\n"), notes: string[] = [];
-  const boxes: { name: string; base: string; code: string[] }[] = [], links: [string, string][] = [], values: [string, string][] = [];
-  let name = "", show: Show = {}, now: (typeof boxes)[number] | null = null;
+  const boxes: Written[] = [], links: [string, string][] = [], values: [string, string][] = [];
+  let name = "", show: Show = {}, now: Written | null = null;
   for (const raw of lines) {
     const m = raw.match(HEAD);
     if (!m) { now?.code.push(raw); continue; }
@@ -167,8 +189,9 @@ export function readDraft(text: string, mine: Part[] = []): Draft | null {
   }
 
   const end: Node = { ...single("", "").nodes[1]!, id: boxes.length + 1 }, ids = new Map<string, number>([["画面", end.id]]);
-  const nodes = boxes.map(({ name, base, code: list }, i): Node => {
-    const part = [...PARTS, ...mine].find((p) => toWord(p.name) === toWord(base)), own = list.join("\n").trim(), code = stripComments(own).trim() ? own : part?.code ?? "";
+  const partFor = (b: { base: string }) => [...PARTS, ...mine].find((p) => toWord(p.name) === toWord(b.base));
+  const nodes = spread(boxes, (b) => !!partFor(b)).map(({ name, base, code: list }, i): Node => {
+    const part = partFor({ base }), own = list.join("\n").trim(), code = stripComments(own).trim() ? own : part?.code ?? "";
     const kind: Kind = code === part?.code ? part.kind : /\bfunction\s+draw\s*\(/.test(code) ? "js" : "hlsl", { problem } = boxOf({ kind, code });
     if (!code) notes.push(`箱「${name}」は、用意された箱ではなく、コードもありません`);
     else if (problem) notes.push(`箱「${name}」：${problem}`);
@@ -185,14 +208,22 @@ export function readDraft(text: string, mine: Part[] = []): Draft | null {
     return whole !== undefined ? { node: nodeOf(g, whole), port: "" } : { node: nodeOf(g, ids.get(s.slice(0, cut).trim()) ?? -1), port: s.slice(cut + 1).trim() };
   };
   const shown: Source[] = []; // 「画面」につながれた絵。書いた順
-  for (const [a, b] of links) {
+  const queue: [string, string, boolean?][] = [...links], list = (all: { label: string }[]) => all.map((x) => `「${x.label}」`).join("");
+  for (const [a, b, again] of queue) {
     const from = find(a), to = find(b), bad = (why: string) => void notes.push(`線「${a} -> ${b}」：${why}`);
     if (!from.node || !to.node) { bad(`「${from.node ? b : a}」という箱がありません`); continue; }
     const outs = boxOf(from.node).outputs, ins = boxOf(to.node).inputs, isEnd = to.node === nodeOf(g, end.id);
     const out = from.port ? named(outs, from.port) : outs.find((o) => isEnd && o.type === "image") ?? outs[0];
-    if (!out) { bad(from.port ? `「${from.port}」という出口がありません` : "出口がありません"); continue; }
-    const slot = isEnd ? ins[0] : to.port ? named(ins, to.port) : ins.find((x) => x.port && x.type === out.type && !g.wires.some((w) => w.to === to.node!.id && w.slot === x.name));
-    if (!slot) { bad(to.port ? `「${to.port}」という入口がありません` : "つなげる入口がありません"); continue; }
+    if (!out) { bad(from.port ? `「${from.port}」という出口がありません${outs.length ? `（「${from.node.name}」の出口は${list(outs)}）` : ""}` : "出口がありません"); continue; }
+    let slot = isEnd ? ins[0] : to.port ? named(ins, to.port) : ins.find((x) => x.port && x.type === out.type && !g.wires.some((w) => w.to === to.node!.id && w.slot === x.name));
+    if (!slot && to.port) {
+      // 名前が違っていても、AI が作った箱に、0〜1 の数や絵・色を受け取る入口が1つだけ余っていれば、そこにつなぐ。余りは、ほかの線を全部つないでから数える
+      if (!again) { queue.push([a, b, true]); continue; }
+      const ports = ins.filter((x) => x.port), free = to.node.code === partOf(to.node.base)?.code ? [] : ports.filter((x) => x.type === out.type && (x.type !== "number" || (x.min === 0 && x.max === 1)) && !g.wires.some((w) => w.to === to.node!.id && w.slot === x.name));
+      if (free.length === 1) bad(`「${to.port}」という入口が無いので、「${(slot = free[0]!).label}」につなぎました`);
+      else bad(`「${to.port}」という入口がありません（「${to.node.name}」${ports.length ? `の入口は${list(ports)}` : "には、線をつなげる入口がありません"}）`);
+    }
+    if (!slot) { if (!to.port) bad("つなげる入口がありません"); continue; }
     if (!slot.port) { bad(`「${slot.label}」には、線をつなげません`); continue; }
     if (slot.type !== out.type) { bad(`形が違います（${MARK[out.type]} ${TYPE_NAME[out.type]} と ${MARK[slot.type as PortType]} ${TYPE_NAME[slot.type as PortType]}）`); continue; }
     const next = connect(g, { from: from.node.id, out: out.name, to: to.node.id, slot: slot.name }), old = isEnd ? undefined : g.wires.find((w) => w.to === to.node!.id && w.slot === slot.name);

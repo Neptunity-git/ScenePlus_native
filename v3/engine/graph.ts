@@ -47,23 +47,28 @@ export const GIVEN = ["ctx", "w", "h", "time", "dt", "keyTime", "keyCount", "key
 
 export const stripComments = (s: string) => s.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
-/** `色 = #ff9d3c：花の外がわの色` や `光の数 40..400 = 200` を読む */
-function readNote(a: Arg, note: string) {
+const NUM = "-?\\d+(?:\\.\\d+)?";
+/** 範囲の `0..1`。AI は、0〜1 や 0...1 と書くことがある */
+export const RANGE = `(${NUM})\\s*(?:\\.{2,3}|…|〜|～|~)\\s*(${NUM})`;
+const NOTE = new RegExp(`^(.+?)\\s*(?:[（(]?\\s*${RANGE}\\s*[)）]?)?\\s*(?:[=＝]\\s*(.+?))?\\s*$`);
+/** `色 = #ff9d3c：花の外がわの色` や `光の数 40..400 = 200` を読む。範囲や初めの値が無くても、名前は取り出す。init：コードに書いてある初めの値 */
+function readNote(a: Arg, note: string, init = "") {
   // 文字の初めの値（"…"）の中の ： は、説明の始まりと見ない
   const tip = note.match(/^((?:"[^"]*"|「[^」]*」|[^"「：:])*)[：:]\s*(.+)$/);
   if (tip) [note, a.tip] = [tip[1]!.trim(), tip[2]!.trim()];
-  const m = note.match(/^(.+?)\s+(?:(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)\s*)?=\s*(.+?)\s*$/);
-  a.label = (m ? m[1]! : note) || a.name;
-  if (!m || a.role === "out" || a.type === "image") return;
-  if (m[2] !== undefined) [a.min, a.max] = [Number(m[2]), Number(m[3])];
-  const def = m[4]!;
+  const m = note.match(NOTE), def = m?.[4] ?? init;
+  a.label = (m?.[1] ?? "").replace(/^[「『"●◆■\s]+|[」』"、,\s]+$/g, "") || a.name;
+  if (a.role === "out" || a.type === "image") return;
+  if (m?.[2] !== undefined) [a.min, a.max, a.def] = [Number(m[2]), Number(m[3]), (Number(m[2]) + Number(m[3])) / 2];
+  if (!def) return;
   if (/^#[0-9a-f]{6}$/i.test(def)) [a.type, a.def] = ["color", def.toLowerCase()];
   else if (/^["'「]/.test(def)) [a.type, a.def] = ["text", def.slice(1, -1)];
   else a.def = Number.isFinite(parseFloat(def)) ? parseFloat(def) : 0;
 }
 
 function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | string {
-  const words = arg.split(/\s+/).filter((w) => w !== "in"), name = words.at(-1)!, isOut = words[0] === "out";
+  const [head, init] = kind === "js" ? arg.split(/\s*=\s*/) : [arg]; // size = 120 のような書き方
+  const words = head!.split(/\s+/).filter((w) => w !== "in"), name = words.at(-1)!, isOut = words[0] === "out";
   const a: Arg = { name, label: name, tip: "", role: "in", type: "number", port: true, min: 0, max: 1, def: 0.5 };
   if (kind === "js") {
     if (GIVEN.includes(name)) return { ...a, role: "given", port: false };
@@ -76,7 +81,7 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
     a.type = type;
     if (isOut) a.role = "out";
   }
-  readNote(a, note);
+  readNote(a, note, init?.replace(/^["'](#[0-9a-f]{6})["']$/i, "$1"));
   if (a.type === "color" && typeof a.def !== "string") a.def = "#ffffff";
   // time * 速さ の形の値に線をつなぐと絵が大きく飛ぶので、つなげない（ADR 0010 の注意点）
   const safe = name.replace(/\W/g, (c) => "\\" + c), jumps = a.type === "number" && new RegExp(`\\btime\\s*\\*\\s*${safe}\\b|\\b${safe}\\s*\\*\\s*time\\b`).test(plain);
@@ -166,9 +171,12 @@ function parse(kind: Kind, code: string): Box {
   if (!found) return { ...box, problem: js ? "function draw( … ) { が見つかりません" : "箱の関数（float4 名前( … ) { など）が見つかりません" };
   box.fn = found[1]!;
   const plain = stripComments(code);
+  let above = ""; // 引数の上の行に書いてある説明
   for (const line of found[2]!.split("\n")) {
-    const cut = line.indexOf("//"), note = cut < 0 ? "" : line.slice(cut + 2).trim();
+    const cut = line.indexOf("//"), said = cut < 0 ? line.match(/\/\*(.*?)\*\//)?.[1]!.trim() ?? "" : line.slice(cut + 2).trim();
     const names = stripComments(cut < 0 ? line : line.slice(0, cut)).split(",").map((s) => s.trim()).filter(Boolean);
+    const note = said || above;
+    above = names.length ? "" : said;
     names.forEach((name, i) => {
       const a = readArg(kind, name, i === names.length - 1 ? note : "", plain);
       if (typeof a === "string") box.problem ??= a;
