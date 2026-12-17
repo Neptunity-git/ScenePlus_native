@@ -7,6 +7,7 @@ import { SAMPLES } from "../engine/samples";
 import type { Trouble } from "../engine/shader";
 import type { Backend, Board, Busy, Mine, PanelStart, Settings } from "./backend";
 import * as b from "./board";
+import { Script, type Drafts } from "./Script";
 import { Detail } from "./Detail";
 import { addFree, cut, removeNode, sameWire } from "./edit";
 import { copyOf, EffectOf, freeName, isMine, newOne, useMine } from "./effects";
@@ -52,7 +53,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 前にエディターで開いていたもの。パネルと行き来しても、「戻す」の記録と、選んでいた箱が残る */
   const last = useRef<{ making: Making; picked: Picked } | null>(null);
   /** ノードの画面で見ていた所と、一覧を動かした所 */
-  const views = useRef(new Map() as Views), listTop = useRef(0), list = useRef<HTMLElement>(null);
+  const views = useRef(new Map() as Views), drafts = useRef(new Map() as Drafts), listTop = useRef(0), list = useRef<HTMLElement>(null);
+  /** エディターの見た目。どちらも、同じ箱とつながりを映す（ADR 0010 判断2） */
+  const [face, setFace] = useState<"nodes" | "code">("nodes");
   /** キーに入れた時刻。続けてクリックしても、エディターが開かないようにする */
   const putAt = useRef(0);
   const monitor = useRef<MonitorHandle>(null);
@@ -375,7 +378,14 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </main>
       </Fragment>}
       {draft && <Toolbox onAdd={addBox} />}
-      {draft && <Nodes key={"nodes " + draft.id} effect={draft} picked={pickedNow} views={views.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} />}
+      {draft && <div className="middle">
+        {face === "nodes" ? <Nodes key={"nodes " + draft.id} effect={draft} picked={pickedNow} views={views.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} />
+          : <Script key={"code " + draft.id} effect={draft} picked={pickedNow} drafts={drafts.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} />}
+        <nav className="pages" aria-label="見た目の切り替え">
+          <button className="small" aria-pressed={face === "nodes"} title="箱を線でつなぐ" onClick={() => setFace("nodes")}>ノード</button>
+          <button className="small" aria-pressed={face === "code"} title="同じつなぎ方を、文字で書く" onClick={() => setFace("code")}>コード</button>
+        </nav>
+      </div>}
       <aside className="side">
         <Monitor ref={monitor} page={backend.boxes} effects={effects} shown={shown} nudge={look ?? null} onLab={lab.tell} onReady={makeThumbs} />
         {draft ? <div className="values">

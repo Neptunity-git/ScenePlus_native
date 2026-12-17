@@ -53,6 +53,9 @@ pub struct Node {
     pub x: f64,
     #[specta(type = specta_typescript::Number)]
     pub y: f64,
+    /// コードの見た目で、箱の上に書いたコメント。前に作ったものには無い
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memo: Option<String>,
 }
 /// 線。from の箱の出口 out から、to の箱の入口 slot へ
 #[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
@@ -127,7 +130,7 @@ mod tests {
     use super::*;
     fn effect(id: &str, name: &str) -> Effect {
         let values = [("many".to_string(), Value::Number(12.5)), ("color".to_string(), Value::Text("#ff0000".into()))].into();
-        let node = |id, kind, values| Node { id, name: "箱".into(), base: String::new(), kind, code: "function draw(ctx) {}".into(), values, to: [("size".to_string(), 1.5)].into(), x: -3.5, y: 0.0 };
+        let node = |id, kind, values| Node { id, name: "箱".into(), base: String::new(), kind, code: "function draw(ctx) {}".into(), values, to: [("size".to_string(), 1.5)].into(), x: -3.5, y: 0.0, memo: (id == 1).then(|| "ひとこと".into()) };
         let nodes = vec![node(1, Kind::Js, values), node(2, Kind::Hlsl, BTreeMap::new()), node(3, Kind::Screen, BTreeMap::new())];
         let wires = vec![Wire { from: 1, out: "out".into(), to: 3, slot: "picture".into() }];
         Effect { version: Effect::VERSION, id: id.into(), name: name.into(), show: Show { mode: Some(Mode::Own), ..Show::default() }, nodes, wires, shot: 0.5 }

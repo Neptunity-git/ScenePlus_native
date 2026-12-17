@@ -14,7 +14,7 @@ export type Picked = { node: number } | { wire: Wire } | null;
 type Props = {
   effect: Mine;
   picked: Picked;
-  /** エフェクトごとの、前に見ていた所。画面の大きさが同じなら、開き直したときに、そこへ戻す */
+  /** エフェクトごとの、前に見ていた所。画面の大きさと箱の数が同じなら、開き直したときに、そこへ戻す */
   views: Views;
   troubles: Trouble[];
   onPick: (p: Picked) => void;
@@ -53,6 +53,7 @@ export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay
   const [coming, setComing] = useState<{ part: Part; spot: Spot } | null>(null);
 
   const g = held ? setNode(effect, held.id, held.spot) : effect;
+  const now = () => [...size(), effect.nodes.length].join();
   const size = () => [board.current!.clientWidth, board.current!.clientHeight] as const;
   const toWorld = (e: { clientX: number; clientY: number }, v = view): Spot => {
     const r = board.current!.getBoundingClientRect();
@@ -61,8 +62,8 @@ export function Nodes({ effect, picked, views, troubles, onPick, onChange, onSay
   const ghost = coming && addPart(g, coming.part, coming.spot), under = held ? wireUnder(g, nodeOf(g, held.id)!) : ghost && wireUnder(ghost.next, nodeOf(ghost.next, ghost.id)!);
 
   // 初めて開いたときと、箱が外にはみ出したときは、全部見えるようにする
-  useLayoutEffect(() => { if (views.get(effect.id)?.size !== size().join()) setView(fit(effect, ...size())); }, [effect.id]);
-  useEffect(() => void views.set(effect.id, { ...view, size: size().join() }), [view]);
+  useLayoutEffect(() => { if (views.get(effect.id)?.size !== now()) setView(fit(effect, ...size())); }, [effect.id]);
+  useEffect(() => void views.set(effect.id, { ...view, size: now() }), [view, effect.nodes.length]);
   const count = useRef(effect.nodes.length);
   useEffect(() => {
     if (count.current !== effect.nodes.length && !allSeen(effect, view, ...size())) setView(fit(effect, ...size()));

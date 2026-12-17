@@ -19,7 +19,7 @@ export const setCode = <G extends Graph>(g: G, id: number, code: string, kind?: 
 
 /** 箱を足す。spot は左上 */
 export function addPart<G extends Graph>(g: G, p: Part, spot: Spot): { next: G; id: number } {
-  const id = Math.max(0, ...g.nodes.map((n) => n.id)) + 1, name = freeName(p.name, g.nodes.map((n) => n.name));
+  const id = Math.max(0, ...g.nodes.map((n) => n.id)) + 1, name = freeName(p.name, g.nodes.map((n) => n.name), "");
   const n: Node = { id, name, base: p.id, kind: p.kind, code: p.code, values: {}, to: {}, x: Math.round(spot.x), y: Math.round(spot.y) };
   return { next: { ...g, nodes: [...g.nodes, n] }, id };
 }
@@ -28,7 +28,7 @@ export const addFree = <G extends Graph>(g: G, p: Part, spot: Spot): { next: G; 
   return { next: setNode(next, id, freeSpot(next, nodeOf(next, id)!)), id };
 };
 
-const reaches = (g: Graph, from: number, to: number): boolean => from === to || g.wires.some((w) => w.from === from && reaches(g, w.to, to));
+export const reaches = (g: Graph, from: number, to: number): boolean => from === to || g.wires.some((w) => w.from === from && reaches(g, w.to, to));
 /** つなぐ。1つの入口に入る線は1本なので、前の線は外れる。つなげないときは、その理由を返す */
 export function connect<G extends Graph>(g: G, w: Wire): G | string {
   if (reaches(g, w.to, w.from)) return "ぐるっと回るつなぎ方はできません";

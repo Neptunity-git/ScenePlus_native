@@ -1,10 +1,11 @@
 // 作る画面の、上の帯と右の欄（ADR 0010・ADR 0018 判断1）。真ん中のノードは Nodes.tsx。
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { howOf, type Mode } from "../engine/effect";
-import { boxOf, liveWires, mainType, nodeOf, toOf, valueOf, type Arg, type Node, type Value } from "../engine/graph";
+import { boxOf, liveWires, mainType, nodeOf, toOf, valueOf, type Arg, type Box, type Node, type Value } from "../engine/graph";
 import { firstCodeOf } from "../engine/parts";
 import type { Trouble } from "../engine/shader";
 import type { Mine } from "./backend";
+import { CodeArea, isKeyword, type Paint } from "./CodeArea";
 import { cut, setCode, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "./effects";
 import { NameInput } from "./Name";
@@ -47,7 +48,7 @@ export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 export function BoxPanel({ effect, node: n, troubles, onEdit, onPick }: { effect: Mine; node: Node; troubles: Trouble[]; onEdit: Edit; onPick: (id: number) => void }) {
   const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), first = firstCodeOf(n), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
-  const rename = (name: string) => onEdit((e) => setNode(e, n.id, { name: freeName(name, e.nodes.filter((x) => x.id !== n.id).map((x) => x.name)) }), mark("名前"));
+  const rename = (name: string) => onEdit((e) => setNode(e, n.id, { name: freeName(name, e.nodes.filter((x) => x.id !== n.id).map((x) => x.name), "") }), mark("名前"));
   return (
     <div className="box">
       <NameInput label="箱の名前" name={n.name} onName={rename} />
@@ -74,7 +75,7 @@ export function BoxPanel({ effect, node: n, troubles, onEdit, onPick }: { effect
       <h2 className="codehead">コード<span>{n.kind === "js" ? "JavaScript：絵を1枚描く" : mainType(n) === "image" ? "HLSL：点ごとに色を決める" : "HLSL：数や色を決める"}</span></h2>
       {troubles.map((t, i) => <p key={i} className="trouble">{t.line > 0 && `${t.line}行目：`}{t.text}{t.raw && t.raw !== t.text && <small>{t.raw}</small>}</p>).slice(0, 2)}
       {troubles.length > 0 && <p className="about">直るまで、小さな絵は前のまま動きます。</p>}
-      <CodeInput key={n.id} code={n.code} bad={troubles.map((t) => t.line)} onCode={(code) => onEdit((e) => (nodeOf(e, n.id) ? setCode(e, n.id, code) : e), mark("コード"))} />
+      <CodeInput key={n.id} code={n.code} box={box} bad={troubles.map((t) => t.line)} onCode={(code) => onEdit((e) => (nodeOf(e, n.id) ? setCode(e, n.id, code) : e), mark("コード"))} />
       {first && first.code !== n.code && <button className="small" onClick={() => onEdit((e) => setCode(e, n.id, first.code, first.kind), mark("コードを元に戻す"))}>コードを元に戻す</button>}
     </div>
   );
@@ -107,29 +108,21 @@ export function ShowPanel({ effect, onEdit }: { effect: Mine; onEdit: Edit }) {
   );
 }
 
-/** 打つ手を止めてから、箱に入れるまでのミリ秒 */
-const CALM = 400;
-/** 箱のコードの欄。行の番号を付け、うまく動かない行を光らせる */
-function CodeInput({ code, bad, onCode }: { code: string; bad: number[]; onCode: (code: string) => void }) {
-  const [text, setText] = useState(code), [top, setTop] = useState(0), sent = useRef(code), timer = useRef(0), now = useRef({ text, onCode });
-  now.current = { text, onCode };
+/** 箱のコードの欄。口になる言葉には、口と同じ色が付く */
+function CodeInput({ code, box, bad, onCode }: { code: string; box: Box; bad: number[]; onCode: (code: string) => void }) {
+  const [text, setText] = useState(code), sent = useRef(code);
   // 「戻す」などで外から変わったら、合わせる
   useEffect(() => { if (code !== sent.current) { sent.current = code; setText(code); } }, [code]);
   const send = () => {
-    clearTimeout(timer.current);
-    if (now.current.text === sent.current) return;
-    sent.current = now.current.text;
-    now.current.onCode(now.current.text);
+    if (text === sent.current) return;
+    sent.current = text;
+    onCode(text);
   };
-  useEffect(() => send, []); // ほかの箱に移るときは、書きかけを先に入れる
-  const lines = text.split("\n").length;
-  return (
-    <div className="code">
-      <div className="numbers" aria-hidden><div style={{ translate: `0 ${-top}px` }}>{Array.from({ length: lines }, (_, i) => <i key={i} className={bad.includes(i + 1) ? "bad" : undefined}>{i + 1}</i>)}</div></div>
-      <textarea aria-label="箱のコード" spellCheck={false} wrap="off" rows={Math.min(lines + 1, 16)} value={text} onScroll={(e) => setTop(e.currentTarget.scrollTop)} onBlur={send}
-        onChange={(e) => { setText(e.target.value); clearTimeout(timer.current); timer.current = window.setTimeout(send, CALM); }} />
-    </div>
-  );
+  const paint: Paint = (t, before) => {
+    const a = t.type === "word" && before !== "." ? box.args.find((x) => x.name === t.text) : undefined;
+    return a && a.type !== "text" && (a.role === "in" || a.role === "out") ? a.type : a ? "given" : isKeyword(t.text) ? "word" : undefined;
+  };
+  return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} rows={Math.min(text.split("\n").length + 1, 16)} onType={setText} onCalm={send} />;
 }
 function Row({ arg: a, onReset, children }: { arg: { name: string; label: string; tip: string; type?: Arg["type"] }; onReset?: () => void; children: ReactNode }) {
   return (

@@ -14,6 +14,8 @@ export type Node = {
   to: Record<string, number>;
   x: number;
   y: number;
+  /** コードの見た目で、箱の上に書いたコメント */
+  memo?: string | null;
 };
 /** 線。from の箱の出口 out から、to の箱の入口 slot へ */
 export type Wire = { from: number; out: string; to: number; slot: string };
