@@ -118,10 +118,9 @@ export type Effect = {
 	/**  フォルダの名前にもなる番号。画面の側が、作った順に並ぶように付ける */
 	id: string,
 	name: string,
-	code: string,
 	show: Show,
-	/**  コードに書いてある初めの値から、変えたものだけ */
-	values: { [key in string]: Value },
+	nodes: Node[],
+	wires: Wire[],
 	/**  一覧の絵にする時刻（秒） */
 	shot: number,
 };
@@ -168,10 +167,28 @@ export type KeySet = {
 	keys: { [key in string]: string[] },
 };
 
+export type Kind = "hlsl" | "js" | "screen";
+
 export type Mode = "once" | "hold" | "toggle" | "self";
 
 export type MouseMoved = {
 	mouse: [number, number],
+};
+
+/**  箱（ADR 0010）。形の意味は、画面の側の engine/graph.ts */
+export type Node = {
+	id: number,
+	name: string,
+	/**  もとにした箱の番号。無ければ空 */
+	base: string,
+	kind: Kind,
+	code: string,
+	/**  コードに書いてある初めの値から、変えたものだけ */
+	values: { [key in string]: Value },
+	/**  線をつないだ数が 1 のときの値 */
+	to: { [key in string]: number },
+	x: number,
+	y: number,
 };
 
 export type OverlayStart = {
@@ -248,6 +265,14 @@ export type Why =
 "stopped" | "typing" | "picking" | "making" | 
 /**  見分けられないので、文字が打てるほうにしている */
 "unknown";
+
+/**  線。from の箱の出口 out から、to の箱の入口 slot へ */
+export type Wire = {
+	from: number,
+	out: string,
+	to: number,
+	slot: string,
+};
 
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {

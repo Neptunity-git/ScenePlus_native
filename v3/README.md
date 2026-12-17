@@ -1,7 +1,7 @@
 # ScenePlus+ v3（作っている途中）
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面の初めの部分（見本を開いて値を変え、自分のエフェクトとして残す）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・見本5つ）と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は24種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -19,8 +19,8 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 | フォルダ | 中身 |
 |---|---|
-| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。見本のコードは `engine/samples/` |
-| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする |
+| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。見本のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts` |
+| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、箱の変え方は `edit.ts`、置き場所の計算は `layout.ts` |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
 | `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・保存（`store.rs`） |
 
@@ -30,7 +30,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 ```
 npm run types            型
-npm test                 割り当て・出番・引数の読み取り・値の変え方・戻す
+npm test                 割り当て・出番・箱の読み取り・つなぎ方・値の変え方・戻す
 npm run web              画面をまとめて dist/ に置く（下の3つの前に要る）
 npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断

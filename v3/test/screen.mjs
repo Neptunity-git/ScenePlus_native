@@ -37,6 +37,135 @@ async function painted() {
   }, png.toString("base64"));
 }
 
+/** 箱の小さな絵の、何か描かれている点の割合 */
+const face = (canvas) => canvas.evaluate((c) => {
+  const p = new OffscreenCanvas(c.width, c.height).getContext("2d");
+  p.drawImage(c, 0, 0);
+  const d = p.getImageData(0, 0, c.width, c.height).data;
+  let n = 0;
+  for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 60 && d[i + 3] > 30) n++;
+  return n / (d.length / 4);
+});
+/** 箱をつなぐ画面 */
+async function nodes() {
+  const node = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) }), tile = (name) => page.getByRole("button", { name, exact: true }).and(page.locator(".tile"));
+  const port = (box, dir, label) => node(box).locator(`.port.${dir}`, { hasText: label }).locator(".shape"), line = () => page.locator(".wires .line").count();
+  const open = (name) => page.getByRole("button", { name, exact: true }).click();
+  const middle = async (l) => { const b = await l.boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const pull = async (from, to) => {
+    await page.mouse.move(...from);
+    await page.mouse.down();
+    await page.mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, { steps: 3 });
+    await page.mouse.move(...to, { steps: 4 });
+  };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "＋ 箱をつないで、新しく作る" }).click();
+  check("新しく作ると、箱4つがつながって並ぶ", (await page.locator(".node").count()) === 4 && (await line()) === 3, [await page.locator(".node").count(), await line()]);
+  await page.waitForTimeout(900);
+  check("シェーダーの絵が、MONITOR に出る", (await painted()) > 0.1, await painted());
+  const made = await page.waitForFunction(() => [...document.querySelectorAll(".tile canvas")].every((c) => { const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 30) n++; return n > 150; }), null, { timeout: 25000 }).then(() => true, () => false);
+  check("道具箱の24種に、小さな絵ができる", made && (await page.locator(".tile").count()) === 24, await page.locator(".tile").evaluateAll((all) => all.filter((t) => { const c = t.querySelector("canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return !d.some((v, i) => i % 4 === 3 && v > 30); }).map((t) => t.innerText)));
+  for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
+  await shot("20-nodes");
+
+  // 道具箱から、線の上に落とす
+  const a = await middle(port("波紋", "out", "絵")), b = await middle(port("画面", "in", "絵"));
+  await tile("万華鏡").dragTo(page.locator(".board"), { targetPosition: await page.locator(".board").boundingBox().then((r) => ({ x: (a[0] + b[0]) / 2 - r.x, y: (a[1] + b[1]) / 2 - r.y })) });
+  check("線の上に落とすと、間に入る", (await line()) === 4 && (await text(".toast")).includes("線の間に"), [await line(), await text(".toast")]);
+  await page.waitForTimeout(900);
+  check("入れた箱も、動いている絵が出る", (await face(node("万華鏡").locator("canvas"))) > 0.05, await face(node("万華鏡").locator("canvas")));
+  check("選んだ箱の値が、右に出る", (await page.getByLabel("箱の名前").inputValue()) === "万華鏡" && (await page.getByRole("slider", { name: "分ける数", exact: true }).count()) === 1);
+  await shot("21-between");
+
+  // クリックで足して、口から口へ線を引く
+  await tile("キー").click();
+  check("クリックで足せる", (await page.locator(".node").count()) === 6 && (await node("キー").getAttribute("class")).includes("picked"));
+  await page.waitForTimeout(300);
+  await pull(await middle(port("キー", "out", "はじけ")), await middle(port("波紋", "in", "輪の太さ")));
+  check("線を引いている間、つながる口だけが光る", (await page.locator(".port.fits").count()) === 5 + 2 + 1 && (await page.locator(".node.nofit").count()) === 2, [await page.locator(".port.fits").allInnerTexts(), await page.locator(".node.nofit").count()]);
+  await shot("22-pull");
+  await page.mouse.up();
+  check("口から口へ、線を引く", (await line()) === 5, await line());
+  await node("波紋").locator(".head b").click();
+  check("線がつながった値は、0 のときと 1 のときを決められる", (await page.getByRole("slider", { name: "輪の太さ 1 のとき" }).count()) === 1 && (await text(".from")).includes("キー．はじけ"), await text(".from"));
+  await page.waitForTimeout(3000);
+  const calm = await painted();
+  await page.keyboard.press("KeyH");
+  await page.waitForTimeout(200);
+  check("キーを叩くと、数が動いて絵が変わる", (await painted()) > calm + 0.05, [calm, await painted()]);
+  await shot("23-key");
+
+  await pull(await middle(port("キー", "out", "はじけ")), await middle(port("画面", "in", "絵")));
+  await page.mouse.up();
+  check("形が違うと、つながらない", (await line()) === 5 && (await text(".toast")).includes("形が違う"), await text(".toast"));
+  await pull(await middle(port("波紋", "in", "輪の太さ")), [await middle(page.locator(".board")).then((p) => p[0]), 880]);
+  await page.mouse.up();
+  check("つながっている口から引っぱると、線が外れる", (await line()) === 4, await line());
+  await page.keyboard.press("Control+z");
+  check("線を、戻す（Ctrl+Z）", (await line()) === 5, await line());
+
+  // 箱を動かす・外す
+  const before = await node("キー").boundingBox();
+  await pull([before.x + 60, before.y + 12], [before.x + 110, before.y - 30]);
+  await page.mouse.up();
+  const after = await node("キー").boundingBox();
+  check("箱を動かす", Math.abs(after.x - before.x - 50) < 3 && Math.abs(after.y - before.y + 42) < 3, [before, after]);
+  await node("万華鏡").locator(".head b").click();
+  await page.keyboard.press("Delete");
+  check("箱を外すと、前後がつながる", (await page.locator(".node").count()) === 5 && (await line()) === 4, await line());
+
+  // 箱のコードを変える
+  await node("波紋").locator(".head b").click();
+  const code = page.getByLabel("箱のコード"), old = await code.inputValue();
+  await code.fill(old.replace("float r = length(uv);", "float r = lenth(uv);"));
+  await page.waitForTimeout(900);
+  check("書き間違いを、行と日本語で知らせる", /^\d+行目：「lenth」/.test(await text(".trouble")) && (await page.locator(".node.bad").count()) === 1 && (await page.locator(".numbers .bad").count()) === 1, await text(".trouble"));
+  check("直るまで、小さな絵は前のまま", (await face(node("波紋").locator("canvas"))) > 0.05);
+  await shot("24-trouble");
+  await code.fill(old.replace("float r = length(uv);", "float r = abs(uv.x);"));
+  await page.waitForTimeout(900);
+  check("直すと、印が消えて「改造」が付く", (await page.locator(".trouble").count()) === 0 && (await node("波紋").innerText()).includes("改造"), await text(".trouble"));
+  await open("コードを元に戻す");
+  await page.waitForTimeout(100);
+  check("コードを元に戻す", (await code.inputValue()) === old && !(await node("波紋").innerText()).includes("改造"), [(await code.inputValue()).slice(-200), await node("波紋").innerText()]);
+
+  // JavaScript の箱と混ぜる
+  await tile("文字").click();
+  await tile("重ねる").click();
+  await page.getByRole("button", { name: "並べ直す" }).click();
+  await page.waitForTimeout(200);
+  await pull(await middle(port("文字", "out", "絵")), await middle(port("重ねる", "in", "手前の絵")));
+  await page.mouse.up();
+  await pull(await middle(port("虹の色", "out", "色")), await middle(port("文字", "in", "色")));
+  await page.mouse.up();
+  await pull(await middle(port("重ねる", "out", "重ねた絵")), await middle(port("画面", "in", "絵")));
+  await page.mouse.up();
+  await page.getByRole("button", { name: "並べ直す" }).click();
+  await page.waitForTimeout(1200);
+  check("JavaScript の箱の絵を、シェーダーの箱に渡せる。色も受け取れる", (await painted()) > 0.01 && (await face(node("重ねる").locator("canvas"))) > 0.01 && (await page.locator(".trouble, .node.bad").count()) === 0, [await painted(), await text(".trouble")]);
+  await shot("25-mixed");
+  await page.getByLabel("箱をさがす").fill("ネオン");
+  check("思いつきそうな言葉で、さがせる", (await text(".tile b")) === "光らせる", await text(".tile b"));
+  await page.getByLabel("箱をさがす").fill("");
+  await node("ゆらぎ").locator(".port.out").first().hover();
+  check("マウスを乗せると、説明が出る", await page.locator(".tip").waitFor({ timeout: 2000 }).then(() => true, () => false));
+  await page.mouse.move(5, 5);
+
+  // 終わらない繰り返し
+  await node("文字").locator(".head b").click();
+  await code.fill((await code.inputValue()).replace("const chars", "while (true) {}\n  const chars"));
+  const froze = await page.locator(".trouble", { hasText: "終わらない繰り返し" }).waitFor({ timeout: 20000 }).then(() => true, () => false);
+  check("終わらない繰り返しを書いても、パネルは止まらず、知らせる", froze, await text(".trouble"));
+  await page.evaluate(() => document.activeElement.blur());
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(2500);
+  check("戻すと、また動く", (await face(node("波紋").locator("canvas"))) > 0.05 && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
+  await open("◀ コントロールパネル");
+  await page.waitForTimeout(1500);
+  check("作ったものが、一覧に絵つきで並ぶ", (await text(".cards.mine .name")).startsWith("わたしのエフェクト") && (await page.locator(".cards.mine .face").first().getAttribute("style"))?.includes("blob"), await text(".cards.mine .name"));
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
+
 try {
   await page.goto("http://127.0.0.1:4179/");
   await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 5, null, { timeout: 20000 });
@@ -176,7 +305,7 @@ try {
 
   await open("中身を変える");
   await page.waitForTimeout(2600);
-  check("叩かなければ、消えている", (await painted()) < 0.003, await painted()); // 上の境目の線が、0.002 ほど写る
+  check("叩かなければ、消えている", (await painted()) < 0.008, await painted()); // 上の境目の線が、0.006 ほど写る
   await page.keyboard.press("KeyQ");
   await page.waitForTimeout(350);
   const yellow = await painted();
@@ -193,7 +322,6 @@ try {
   await shot("8-changed");
   check("自動で保存される", (await text(".saving")).startsWith("保存してあります"), await text(".saving"));
   const value = (name) => page.getByLabel(name, { exact: true }).inputValue();
-  await page.locator("body").click({ position: { x: 5, y: 300 } });
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press("Control+z");
   check("戻す（Ctrl+Z）", (await value("文字")) === "ドン！" && (await value("うしろの色")) === "#00aaff", [await value("文字"), await value("うしろの色")]);
@@ -217,6 +345,8 @@ try {
   check("一覧に、自分のエフェクトと見本が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 5, await text(".cards .name"));
   await shot("10-mine");
 
+  await nodes();
+
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");
   await page.locator(".values input[type=range]").first().focus();
@@ -228,15 +358,15 @@ try {
   check("作ったものを、キーに割り当てる", (await onKey("KeyQ")) === "わたしの落雷" && (await onKey("KeyS")) === "落雷", [await onKey("KeyQ"), await onKey("KeyS")]);
   await page.locator(".cards.mine .card").nth(0).click();
   await open("このエフェクトを消す");
-  check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "やったー" && (await onKey("KeyQ")) === "", await text(".cards.mine .name"));
+  check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "わたしのエフェクト|やったー" && (await onKey("KeyQ")) === "", await text(".cards.mine .name"));
   await undo.click();
-  check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの落雷|やったー" && (await onKey("KeyQ")) === "わたしの落雷", [await text(".cards.mine .name"), await onKey("KeyQ")]);
+  check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの落雷|わたしのエフェクト|やったー" && (await onKey("KeyQ")) === "わたしの落雷", [await text(".cards.mine .name"), await onKey("KeyQ")]);
   for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
     await page.setViewportSize({ width: w, height: h });
     if (w === 860) { await key("KeyQ").click(); await open("中身を変える"); }
     await page.waitForTimeout(250);
     await shot(n);
-    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= innerWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight));
+    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= innerWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250));
   }
   check("エラーが無い", errors.length === 0, errors);
 } catch (e) {

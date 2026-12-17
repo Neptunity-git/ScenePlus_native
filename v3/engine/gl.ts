@@ -1,0 +1,127 @@
+// シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
+import { troublesOf, VERTEX, type Trouble } from "./shader";
+
+export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
+/** uniform に入れるもの：数・色や場所・数の並び・絵 */
+export type Given = number | number[] | Float32Array | WebGLTexture | undefined;
+
+/** 覚えておくシェーダーの数。超えたら、使っていないものから片付ける */
+const KEEP = 120;
+
+export class Gl {
+  private gl: WebGL2RenderingContext;
+  private vertex: WebGLShader;
+  private known = new Map<string, Program | Trouble[]>();
+  private small: { frame: WebGLFramebuffer; data: Float32Array } | null = null;
+
+  constructor(readonly canvas: OffscreenCanvas) {
+    const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false });
+    if (!gl) throw new Error("この PC では、シェーダー（WebGL2）が使えません");
+    this.gl = gl;
+    this.vertex = this.shader(gl.VERTEX_SHADER, VERTEX);
+    gl.bindVertexArray(gl.createVertexArray());
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  }
+  private shader(type: number, src: string): WebGLShader {
+    const s = this.gl.createShader(type)!;
+    this.gl.shaderSource(s, src);
+    this.gl.compileShader(s);
+    return s;
+  }
+  /** シェーダーを作る。書き間違いがあれば、うまく動かないところの一覧を返す */
+  compile(src: string): Program | Trouble[] {
+    const old = this.known.get(src);
+    if (old) {
+      this.known.delete(src); // 最近使った順に並べる
+      this.known.set(src, old);
+      return old;
+    }
+    const { gl } = this, prog = gl.createProgram(), fragment = this.shader(gl.FRAGMENT_SHADER, src);
+    gl.attachShader(prog, this.vertex);
+    gl.attachShader(prog, fragment);
+    gl.linkProgram(prog);
+    let made: Program | Trouble[];
+    if (gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      const uniforms = new Map<string, WebGLUniformLocation>(), count: number = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
+      for (let i = 0; i < count; i++) {
+        const { name } = gl.getActiveUniform(prog, i)!, at = gl.getUniformLocation(prog, name);
+        if (at) uniforms.set(name, at);
+      }
+      made = { prog, uniforms };
+    } else {
+      made = troublesOf(gl.getShaderInfoLog(fragment) || gl.getProgramInfoLog(prog) || "原因が分からないエラー");
+      gl.deleteProgram(prog);
+    }
+    gl.deleteShader(fragment);
+    this.known.set(src, made);
+    return made;
+  }
+  /** 使っていないシェーダーを片付ける */
+  sweep(using: ReadonlySet<unknown>) {
+    for (const [src, p] of this.known) {
+      if (this.known.size <= KEEP) return;
+      if (using.has(p)) continue;
+      if (!Array.isArray(p)) this.gl.deleteProgram(p.prog);
+      this.known.delete(src);
+    }
+  }
+
+  texture(): WebGLTexture {
+    const { gl } = this, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+    for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  upload(t: WebGLTexture, source: OffscreenCanvas) {
+    const { gl } = this;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+  }
+  drop(t: WebGLTexture) {
+    this.gl.deleteTexture(t);
+  }
+
+  /** 左下の width×height に描く */
+  draw(program: Program, width: number, height: number, give: (name: string) => Given) {
+    const { gl } = this;
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(program.prog);
+    let unit = 0;
+    for (const [name, at] of program.uniforms) {
+      const v = give(name);
+      if (v === undefined) continue;
+      if (typeof v === "number") gl.uniform1f(at, v);
+      else if (v instanceof Float32Array) gl.uniform1fv(at, v);
+      else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(at, v) : gl.uniform3fv(at, v);
+      else {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, v);
+        gl.uniform1i(at, unit++);
+      }
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  /** シェーダーの中で計算した数や色を、count 個ぶん読み戻す */
+  read(program: Program, count: number, give: (name: string) => Given): Float32Array {
+    const { gl } = this;
+    if (!this.small) {
+      gl.getExtension("EXT_color_buffer_float");
+      const t = gl.createTexture(), frame = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 64, 1);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+      this.small = { frame, data: new Float32Array(64 * 4) };
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.small.frame);
+    this.draw(program, 64, 1, give);
+    gl.readPixels(0, 0, Math.min(count, 64), 1, gl.RGBA, gl.FLOAT, this.small.data);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return this.small.data;
+  }
+}

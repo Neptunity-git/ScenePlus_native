@@ -1,17 +1,19 @@
 // 選んだエフェクトを、小さく動かして見せる。クリックで叩ける。描くのは、透明な画面と同じ engine。
 import { useEffect, useImperativeHandle, useRef, type PointerEvent, type Ref } from "react";
-import { howOf, readArgs, type Effect } from "../engine/effect";
-import type { At } from "../engine/messages";
+import { howOf, type Effect } from "../engine/effect";
+import type { At, FromLab } from "../engine/messages";
 import { Stage, type BoxesPage } from "../engine/stage";
+import type { LabLine } from "./lab";
 
-export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; press: (key: string) => void; release: (key: string) => void };
+export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"] };
 type Props = {
   page: BoxesPage;
   effects: Effect[];
   /** 選んだもの。2つ以上なら、重ねて動かす */
   shown: string[];
-  /** 別のものになるたびに、もう一度叩いて見せる（値を変えたとき） */
-  nudge: unknown;
+  /** 別のものになるたびに、もう一度叩いて見せる（中身を変えたとき）。作る画面を開いていなければ null */
+  nudge: string | null;
+  onLab: (m: FromLab) => void;
   onReady: () => void;
   ref: Ref<MonitorHandle>;
 };
@@ -20,16 +22,17 @@ const CENTER: At = [0.5, 0.55];
 /** 値を変え続けている間、叩き直す間隔（ミリ秒） */
 const AGAIN = 500;
 
-export function Monitor({ page, effects, shown, nudge, onReady, ref }: Props) {
+export function Monitor({ page, effects, shown, nudge, onLab, onReady, ref }: Props) {
   const box = useRef<HTMLDivElement>(null), stage = useRef<Stage>(null), playedAt = useRef(0), letGo = useRef(0);
-  const press = (key: string, at: At) => shown.forEach((id) => stage.current!.press(id, key, at));
-  const release = (key: string) => shown.forEach((id) => stage.current!.release(id, key));
-  useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), press: (key) => press(key, CENTER), release }));
+  // 箱ごとの小さな絵も、同じように叩く（作る画面を開いていなければ、何も起きない）
+  const press = (key: string, at: At) => { shown.forEach((id) => stage.current!.press(id, key, at)); stage.current!.lab({ t: "press", key, mouse: at }); };
+  const release = (key: string) => { shown.forEach((id) => stage.current?.release(id, key)); stage.current?.lab({ t: "release", key }); };
+  useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), press: (key) => press(key, CENTER), release, lab: (m) => stage.current?.lab(m) }));
   useEffect(() => {
-    const s = (stage.current = new Stage(box.current!, page));
+    const s = (stage.current = new Stage(box.current!, page, { onLab }));
     onReady();
     return () => s.destroy();
-  }, [page, onReady]);
+  }, [page, onReady, onLab]);
   // 選んだものを先に用意する。値だけが変わったものは、動かしたまま変わる
   useEffect(() => stage.current!.prepare([...effects].sort((a, b) => Number(shown.includes(b.id)) - Number(shown.includes(a.id)))), [page, effects]);
 
@@ -49,12 +52,15 @@ export function Monitor({ page, effects, shown, nudge, onReady, ref }: Props) {
       stage.current?.clear();
     };
   }, [shown.join("\n")]); // 中身が同じなら、動かし直さない
+  const shownNudge = useRef(nudge);
   useEffect(() => {
-    if (!nudge || !shown.length) return;
+    const first = shownNudge.current === null;
+    shownNudge.current = nudge;
+    if (first || nudge === null || !shown.length) return; // 開いたときは、上で1回動かしている
     const again = () => {
       const s = stage.current!, e = effects.find((e) => e.id === shown[0]);
       // もう一度叩くと消えるものは、出ている間は叩かない。変えた値は、そのまま映る
-      const stays = !!e && s.isOn(e.id) && howOf(readArgs(e.code) ?? [], e.show).mode === "toggle";
+      const stays = !!e && s.isOn(e.id) && howOf(e, e.show).mode === "toggle";
       if (!stays) play();
     };
     const t = setTimeout(again, Math.max(playedAt.current + AGAIN - performance.now(), 60));
@@ -70,7 +76,7 @@ export function Monitor({ page, effects, shown, nudge, onReady, ref }: Props) {
       <figcaption>MONITOR</figcaption>
       <div ref={box} className={shown.length ? "view" : "view empty"}
         onPointerDown={(e) => { if (shown.length) { e.currentTarget.setPointerCapture(e.pointerId); press("mouse", at(e)); } }}
-        onPointerMove={(e) => stage.current!.mouse(at(e))}
+        onPointerMove={(e) => { stage.current!.mouse(at(e)); stage.current!.lab({ t: "mouse", mouse: at(e) }); }}
         onPointerUp={() => release("mouse")} />
     </figure>
   );

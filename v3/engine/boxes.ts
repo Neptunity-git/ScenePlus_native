@@ -2,9 +2,10 @@
 // この中は隔離してある（sandbox・CSP）。外とは postMessage でだけ話す。
 import type { FromBoxes, FromWorker, Stat, ToBoxes, ToWorker } from "./messages";
 import type { Effect } from "./effect";
+import { lookOf } from "./graph";
 import workerCode from "./worker.ts?bundle";
 
-type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number };
+type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number; /** 準備が済んだ */ ready: boolean };
 const boxes = new Map<string, Box>();
 let front = 0;
 let size = { width: 1, height: 1 };
@@ -18,13 +19,13 @@ function load(effect: Effect) {
   canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
   canvas.width = canvas.height = 1;
   document.body.append(canvas);
-  const box: Box = { effect, worker, canvas, on: false, askedAt: 0 }, { id } = effect;
+  const box: Box = { effect, worker, canvas, on: false, askedAt: 0, ready: false }, { id } = effect;
   const off = (stat?: Stat) => {
     box.on = false;
     tell({ t: "off", id, stat });
   };
   worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
-    if (data.t === "pong") box.askedAt = 0;
+    if (data.t === "pong") [box.askedAt, box.ready] = [0, true];
     else if (data.t === "off") off(data.stat);
     else if (data.t === "problem") tell({ t: "problem", id, line: data.line, text: data.text });
   };
@@ -35,6 +36,7 @@ function load(effect: Effect) {
   const paper = canvas.transferControlToOffscreen();
   worker.postMessage({ t: "start", effect, canvas: paper } satisfies ToWorker, [paper]);
   worker.postMessage({ t: "size", ...size } satisfies ToWorker);
+  worker.postMessage({ t: "ping" } satisfies ToWorker);
   boxes.set(id, box);
 }
 function unload(id: string) {
@@ -50,7 +52,7 @@ function tune(effect: Effect) {
   const b = boxes.get(effect.id);
   if (!b) return;
   b.effect = effect;
-  b.worker.postMessage({ t: "tune", values: effect.values ?? {} } satisfies ToWorker);
+  b.worker.postMessage({ t: "tune", effect } satisfies ToWorker);
 }
 function shoot(n: number, effect: Effect, size: { at: number; width: number; height: number }) {
   const worker = newWorker();
@@ -65,12 +67,37 @@ function shoot(n: number, effect: Effect, size: { at: number; width: number; hei
   worker.postMessage({ t: "shot", effect, size } satisfies ToWorker);
 }
 
+// ───── 作っている途中のものを、箱ごとの小さな絵にする係。作る画面を開いている間だけ動かす ─────
+let lab: { worker: Worker; askedAt: number; look: string } | null = null;
+/** 固まったときの中身。同じものは、もう動かさない */
+let stuck = "";
+function closeLab() {
+  lab?.worker.terminate();
+  lab = null;
+}
+function toLab(m: Extract<ToBoxes, { t: "lab" }>["m"]) {
+  if (m.t === "close") return closeLab();
+  const look = m.t === "open" ? lookOf(m.effect) : null;
+  if (look !== null && look === stuck) return;
+  if (!lab && (look !== null || m.t === "tiles")) {
+    const worker = newWorker();
+    lab = { worker, askedAt: 0, look: "" };
+    worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+      if (data.t === "pong") { if (lab) lab.askedAt = 0; }
+      else if (data.t === "lab") tell({ t: "lab", m: data.m }, "face" in data.m ? [data.m.face] : []);
+    };
+  }
+  if (lab && look !== null) lab.look = look;
+  lab?.worker.postMessage({ t: "lab", m } satisfies ToWorker);
+}
+
 addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
   if (source !== parent) return;
   if (m.t === "load") return load(m.effect);
   if (m.t === "unload") return unload(m.id);
   if (m.t === "tune") return tune(m.effect);
   if (m.t === "shot") return shoot(m.n, m.effect, m.size);
+  if (m.t === "lab") return toLab(m.m);
   if (m.t === "mouse") return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
   const b = boxes.get(m.id);
   if (!b) return m.t === "press" ? tell({ t: "off", id: m.id }) : undefined;
@@ -81,7 +108,9 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
   b.worker.postMessage((m.t === "press" ? { t: "press", mouse: m.mouse, at: m.at } : { t: m.t }) satisfies ToWorker);
 });
 
-// 固まったもの（無限ループなど）は、呼びかけに返事が無いので見分けられる。止めて作り直す
+// 固まったもの（無限ループなど）は、呼びかけに返事が無いので見分けられる。止めて作り直す。
+// シェーダーを作っている間も返事ができないので、準備が済むまでは長く待つ
+const FROZEN = "動きが止まったので、いったん消しました（終わらない繰り返しがあるかもしれません）";
 setInterval(() => {
   const now = performance.now();
   for (const b of [...boxes.values()]) {
@@ -90,10 +119,18 @@ setInterval(() => {
     } else if (!b.askedAt) {
       b.askedAt = now;
       b.worker.postMessage({ t: "ping" } satisfies ToWorker);
-    } else if (now - b.askedAt > 2500) {
-      tell({ t: "problem", id: b.effect.id, line: 0, text: "動きが止まったので、いったん消しました（終わらない繰り返しがあるかもしれません）" });
+    } else if (now - b.askedAt > (b.ready ? 2500 : 10000)) {
+      tell({ t: "problem", id: b.effect.id, line: 0, text: FROZEN });
       load(b.effect);
     }
+  }
+  if (lab && !lab.askedAt) {
+    lab.askedAt = now;
+    lab.worker.postMessage({ t: "ping" } satisfies ToWorker);
+  } else if (lab && now - lab.askedAt > 8000) {
+    stuck = lab.look;
+    closeLab();
+    tell({ t: "lab", m: { t: "troubles", all: [{ box: 0, line: 0, raw: "", text: FROZEN }] } });
   }
 }, 500);
 

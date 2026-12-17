@@ -1,6 +1,7 @@
 // 使う人が作ったエフェクト：見本からコピーを作る・値を変える・しまう。
 import { createContext, useCallback, useRef, useState } from "react";
-import type { Arg, Effect, Value } from "../engine/effect";
+import type { Effect } from "../engine/effect";
+import { starter } from "../engine/parts";
 import type { Backend, Mine } from "./backend";
 
 /** 番号から、見本か、作ったものを探す */
@@ -17,16 +18,11 @@ export function freeName(name: string, taken: string[]): string {
 }
 /** 見本を、自分のエフェクトにする。見本と見分けられる名前を付ける */
 export const copyOf = (e: Effect, taken: string[]): Mine => ({
-  version: 1, id: newId(), name: freeName("わたしの" + e.name, taken), code: e.code, shot: e.shot ?? 0.5,
-  show: { mode: null, seconds: null, out: null, ...e.show }, values: { ...e.values },
+  version: 2, id: newId(), name: freeName("わたしの" + e.name, taken), shot: e.shot ?? 0.5, show: { mode: null, seconds: null, out: null, ...e.show }, nodes: e.nodes, wires: e.wires,
 });
+/** 箱をつないで、初めから作る */
+export const newOne = (taken: string[]): Mine => copyOf({ id: "", name: "エフェクト", ...starter() }, taken);
 
-export const valueOf = (e: Effect, a: Arg): Value => e.values?.[a.name] ?? a.def;
-/** 初めの値に戻ったものは、書かない */
-export function setValue(e: Mine, a: Arg, v: Value): Mine {
-  const { [a.name]: _, ...rest } = e.values;
-  return { ...e, values: v === a.def ? rest : { ...rest, [a.name]: v } };
-}
 /** スライダーの刻み。範囲の約200分の1で、きりのよい数（0.05・0.1・2 など）にする */
 export function stepOf(min: number, max: number): number {
   const s = (max - min) / 200, p = 10 ** Math.floor(Math.log10(s));

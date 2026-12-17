@@ -1,0 +1,187 @@
+// つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
+// 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
+import { boxOf, liveWires, nodeOf, portsOf, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+
+const GLSL: Record<PortType, string> = { image: "float4", number: "float", color: "float3" };
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+#define float2 vec2
+#define float3 vec3
+#define float4 vec4
+#define half float
+#define fixed float
+#define fixed2 vec2
+#define fixed3 vec3
+#define fixed4 vec4
+#define half2 vec2
+#define half3 vec3
+#define half4 vec4
+#define float2x2 mat2
+#define float3x3 mat3
+#define mul(a, b) ((b) * (a))
+#define input input_
+#define output output_
+#define filter filter_
+#define active active_
+#define lerp mix
+#define frac fract
+#define ddx dFdx
+#define ddy dFdy
+#define saturate(x) clamp(x, 0.0, 1.0)
+#define atan2(y, x) atan(y, x)
+#define fmod(x, y) ((x) - (y) * trunc((x) / (y)))
+uniform float time;
+uniform float keyTime;
+uniform float keyCount;
+uniform float keyHeld;
+uniform float endTime;
+uniform vec2 mouse;
+uniform vec2 screenEdge;
+in vec2 screenUv;
+out vec4 outColor;
+vec4 emptyImage(vec2 p) { return vec4(0.0); }
+`;
+/** 数の動きをグラフにするとき：時刻とキーの値を、横の位置ごとに「その時の値」に置き換えて計算する */
+const PAST = `uniform float now;
+uniform float countNow;
+uniform float pressAge[8];
+uniform float heldFor[8];
+void at(float ago) {
+  time = now - ago; keyTime = 99.0; keyCount = countNow; keyHeld = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float since = pressAge[i] - ago;
+    if (since < 0.0) { keyCount -= 1.0; continue; }
+    keyTime = min(keyTime, since);
+    if (since < heldFor[i]) keyHeld = 1.0;
+  }
+}
+`;
+const PAST_HEAD = HEAD.replace(/uniform float (time|keyTime|keyCount|keyHeld);/g, "float $1;") + PAST;
+/** 頂点のシェーダー。screenUv は、真ん中が 0、上下が ±1 より少し外まで（ADR 0011 判断2） */
+export const VERTEX = `#version 300 es
+uniform vec2 screenEdge;
+out vec2 screenUv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+  screenUv = p * screenEdge;
+  gl_Position = vec4(p, 0.0, 1.0);
+}`;
+
+/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる */
+function part(n: Node, wires: Wire[]): string {
+  const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
+  if (n.kind === "js") return `uniform sampler2D tex${i};
+vec4 box${i}_out(vec2 uv) {
+  vec2 p = uv / screenEdge * 0.5 + 0.5;
+  if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return vec4(0.0);
+  return texture(tex${i}, p);
+}`;
+  let code = n.code;
+  const images: string[] = [], ports = portsOf(n);
+  for (const a of box.args) {
+    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = w && `box${w.from}_${w.out}`;
+    if (a.role === "uv") given.push("uv");
+    else if (a.role === "out") given.push(`o_${a.name}`);
+    else if (a.type === "image") {
+      // 絵の入口は関数で受け取るので、sampler2D の引数は使わない数に置き換える（行の数は変えない）
+      images.push(a.name);
+      lines.push(`#define pick_${a.name}(p) ${from ?? "emptyImage"}(p)`);
+      given.push("0.0");
+      code = code.replace(new RegExp(`\\btex2D\\s*\\(\\s*${a.name}\\s*,`, "g"), `pick_${a.name}(`).replace(new RegExp(`\\bsampler2D\\s+${a.name}\\b`), `float ${a.name}`);
+    } else if (from && a.type === "color") given.push(`${from}(uv)`);
+    else {
+      lines.push(`uniform ${a.type === "color" ? "vec3" : "float"} p${i}_${a.name};`);
+      if (from) lines.push(`uniform float q${i}_${a.name};`);
+      given.push(from ? `lerp(p${i}_${a.name}, q${i}_${a.name}, ${from}(uv))` : `p${i}_${a.name}`);
+    }
+  }
+  // 別の箱と名前がぶつからないように、箱の中の関数の名前には番号を付ける
+  for (const f of box.functions) lines.push(`#define ${f} ${f}_${i}`);
+  lines.push(`#line 1 ${i}`, code, "#line 1 0");
+  const locals = box.outputs.filter((o) => !o.returned).map((o) => `${GLSL[o.type]} o_${o.name};`).join(" "), call = `${box.fn}(${given.join(", ")})`;
+  for (const o of box.outputs) lines.push(`${GLSL[o.type]} box${i}_${o.name}(float2 uv) { ${locals} ${o.returned ? `return ${call};` : `${call}; return o_${o.name};`} }`);
+  for (const f of box.functions) lines.push(`#undef ${f}`);
+  for (const a of images) lines.push(`#undef pick_${a}`);
+  return lines.join("\n");
+}
+/** ids の箱と、その上流を、関数の並びにする */
+const join = (g: Graph, ids: number[], past = false) => {
+  const wires = liveWires(g), all = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen");
+  return [past ? PAST_HEAD : HEAD, ...all.map((n) => part(n, wires))].join("\n");
+};
+
+const FINISH = `
+vec4 finish(vec4 c) {
+  c = max(c, 0.0);
+  c.rgb = min(c.rgb, 1.0);
+  c.a = clamp(max(c.a, max(c.r, max(c.g, c.b))), 0.0, 1.0);
+  return c;
+}
+`;
+/** 画面に出す絵。opacity は、薄くして消すとき */
+export const screenShader = (g: Graph, w: Wire) => `${join(g, [w.from])}${FINISH}uniform float opacity;
+void main() { outColor = finish(box${w.from}_${w.out}(screenUv)) * opacity; }`;
+
+/** 箱の上に出す小さな絵。絵の出口が2つ以上なら、横に並べる。数と色は、これまでの動きのグラフ（右はしが今） */
+export function faceShader(g: Graph, n: Node): string {
+  const { outputs } = boxOf(n), count = `${outputs.length}.0`;
+  if (outputs[0]?.type !== "image") return join(g, [n.id], true) + graphOf(n.id, outputs);
+  return `${join(g, [n.id])}${FINISH}
+void main() {
+  float n = ${count}, along = (screenUv.x / screenEdge.x * 0.5 + 0.5) * n;
+  int k = int(min(floor(along), n - 1.0));
+  vec2 uv = ${outputs.length > 1 ? "vec2((fract(along) * 2.0 - 1.0) * screenEdge.x / n, screenUv.y) * 1.7" : "screenUv"};
+  vec4 c = vec4(0.0);
+  ${outputs.map((o, k) => {
+    const call = `box${n.id}_${o.name}(uv)`;
+    return `if (k == ${k}) c = ${o.type === "image" ? call : o.type === "color" ? `vec4(${call}, 1.0)` : `vec4(vec3(${call}), 1.0)`};`;
+  }).join("\n  ")}
+  outColor = finish(c);
+}`;
+}
+const graphOf = (id: number, outs: Out[]) => `
+vec4 value(int k) {
+  ${outs.map((o, k) => `if (k == ${k}) return vec4(box${id}_${o.name}(vec2(0.0))${o.type === "number" ? ", 0.0, 0.0, 0.0" : o.type === "color" ? ", 1.0" : ""});`).join("\n  ")}
+  return vec4(0.0);
+}
+void main() {
+  vec2 s = screenUv / screenEdge * 0.5 + 0.5;
+  float n = ${outs.length}.0, lane = (1.0 - s.y) * n, step1 = abs(dFdx(s.x)), thick = abs(dFdy(s.y)) * n * 1.9;
+  int k = int(min(floor(lane), n - 1.0));
+  float y = (1.0 - fract(lane) - 0.14) / 0.72;
+  at((1.0 - s.x) * 3.0);
+  vec4 a = value(k);
+  if (a.a > 0.5) { outColor = vec4(clamp(a.rgb, 0.0, 1.0), 1.0); return; }
+  at((1.0 - s.x + step1) * 3.0);
+  float v = clamp(a.x, 0.0, 1.0), w = clamp(value(k).x, 0.0, 1.0);
+  bool on = y > min(v, w) - thick && y < max(v, w) + thick;
+  outColor = on ? vec4(0.22, 1.0, 0.08, 1.0) : y > 0.0 && y < v ? vec4(0.04, 0.2, 0.02, 1.0) : vec4(0.0, 0.0, 0.0, 1.0);
+  if (k > 0 && fract(lane) < thick * 0.5) outColor = vec4(0.06, 0.2, 0.17, 1.0);
+}`;
+
+/** JavaScript の箱につながった数と色を、横1列の点に書き出す（読み戻して、コードに渡す） */
+export const readerShader = (g: Graph, wires: Wire[]) => `${join(g, wires.map((w) => w.from))}
+void main() {
+  int k = int(gl_FragCoord.x);
+  ${wires.map((w, k) => `if (k == ${k}) outColor = vec4(box${w.from}_${w.out}(vec2(0.0))${boxOf(nodeOf(g, w.from)!).outputs.find((o) => o.name === w.out)!.type === "color" ? ", 1.0" : ""});`).join("\n  ")}
+}`;
+
+/** うまく動かないところ。box は箱の番号（分からなければ 0）、line はその箱のコードの行（分からなければ 0） */
+export type Trouble = { box: number; line: number; text: string; raw: string };
+/** シェーダーの英語のエラーを、直し方が分かる日本語にする */
+export function explain(raw: string): string {
+  let m;
+  if (/const int|\bint\b/.test(raw) && /convert|operand|overloaded/.test(raw)) return "整数と小数が混ざっています。1 は 1.0 のように書いてください";
+  if ((m = raw.match(/'(\w+)' : undeclared identifier/))) return `「${m[1]}」という名前が見つかりません（打ち間違い？）`;
+  if ((m = raw.match(/'(\w+)' : no matching overloaded function/))) return `「${m[1]}」の名前が違うか、渡している値の数や種類が合っていません`;
+  if ((m = raw.match(/'(.*?)' : syntax error/))) return `「${m[1]}」のあたりの書き方がおかしいです（; や ) の抜け？）`;
+  if (/function return is not matching/.test(raw)) return "return で返す値の種類が違います（絵は float4、数は float、色は float3 です）";
+  if (/cannot convert|wrong operand types|dimension mismatch/.test(raw)) return "数の個数が合っていません（float2 と float4 を混ぜている、など）";
+  return "コードがうまく動きません";
+}
+export function troublesOf(log: string): Trouble[] {
+  const all = [...log.matchAll(/ERROR: (\d+):(\d+): (.*)/g)].map((m) => ({ box: Number(m[1]), line: Number(m[2]), raw: m[3]!, text: explain(m[3]!) }));
+  return all.length ? all : [{ box: 0, line: 0, raw: log, text: "コードがうまく動きません" }];
+}

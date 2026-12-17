@@ -1,17 +1,20 @@
 import { expect, test } from "vitest";
-import { onlyValuesDiffer, readArgs } from "../engine/effect";
+import { onlyValuesDiffer } from "../engine/effect";
+import { boxOf, valueOf } from "../engine/graph";
 import { SAMPLES } from "../engine/samples";
-import { copyOf, freeName, newId, setValue, snap, stepOf, valueOf } from "../studio/effects";
+import { setValue } from "../studio/edit";
+import { copyOf, freeName, newId, snap, stepOf } from "../studio/effects";
 import { begin, change, redo, undo } from "../studio/history";
 
 test("見本のコピーは、見本を変えない", () => {
   const sample = SAMPLES.find((s) => s.id === "sample:charge")!, mine = copyOf(sample, ["わたしのためて放つ"]);
-  expect(mine).toMatchObject({ name: "わたしのためて放つ 2", code: sample.code, show: { mode: "hold", seconds: null, out: 1.3 }, values: {} });
+  expect(mine).toMatchObject({ name: "わたしのためて放つ 2", nodes: sample.nodes, wires: sample.wires, show: { mode: "hold", seconds: null, out: 1.3 } });
   expect(mine.id).toMatch(/^my-[a-z0-9]+$/);
   expect(onlyValuesDiffer(mine, { ...sample, id: mine.id }), "書いていない出し方と null は、同じ").toBe(true);
-  const size = readArgs(mine.code)!.find((a) => a.name === "size")!, big = setValue(mine, size, 200);
-  expect([valueOf(mine, size), valueOf(big, size), sample.values]).toEqual([120, 200, undefined]);
-  expect(setValue(big, size, 120).values, "初めの値に戻ったら、書かない").toEqual({});
+  const size = boxOf(mine.nodes[0]!).inputs.find((a) => a.name === "size")!, big = setValue(mine, 1, size, 200);
+  expect([valueOf(mine.nodes[0]!, size), valueOf(big.nodes[0]!, size), sample.nodes[0]!.values]).toEqual([120, 200, {}]);
+  expect(onlyValuesDiffer(mine, big)).toBe(true);
+  expect(setValue(big, 1, size, 120).nodes[0]!.values, "初めの値に戻ったら、書かない").toEqual({});
 });
 test("番号は、作った順に並ぶ", async () => {
   const a = newId();
@@ -30,7 +33,7 @@ test("スライダーの刻みは、きりのよい数", () => {
   expect([snap(60, 420, 999), snap(60, 420, -1), snap(1, 1, 5)]).toEqual([420, 60, 1]);
 });
 test("見本の初めの値は、スライダーの刻みに乗っている", () => {
-  for (const s of SAMPLES) for (const a of readArgs(s.code)!) if (!a.given && a.type === "number") expect(snap(a.min, a.max, a.def as number), `${s.name} の ${a.label}`).toBe(a.def);
+  for (const s of SAMPLES) for (const a of boxOf(s.nodes[0]!).inputs) if (a.type === "number") expect(snap(a.min, a.max, a.def as number), `${s.name} の ${a.label}`).toBe(a.def);
 });
 test("戻す・やり直す。続けて動かした分は、1回で戻る", () => {
   let h = change(begin(0), 1, "size", 10_000);

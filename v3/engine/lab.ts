@@ -1,0 +1,169 @@
+// 作っている途中のものを、箱ごとの小さな絵にする係。作る画面を開いている間だけ、専用の Worker の中で動く。
+// 使う人のコードを、パネルの側で動かさないために、絵にしてから渡す（ADR 0016 判断5）。
+import { howOf, onlyValuesDiffer, type Effect } from "./effect";
+import { Gl, type Program } from "./gl";
+import { boxOf, liveWires, mainType, nodeOf, type Node } from "./graph";
+import type { At, FromLab, Tile, ToLab } from "./messages";
+import { Net, type Clock } from "./net";
+import { faceShader, screenShader, type Trouble } from "./shader";
+import { Turn } from "./turn";
+
+type Tell = (m: FromLab, move: Transferable[]) => void;
+type Press = { key: string; at: number; until: number };
+const W = 352, H = 416, WIDE = [320, 180] as const;
+/** 1コマに描く、箱の絵の数 */
+const PER_FRAME = 3;
+
+/** 箱の絵の大きさ（点の数）。画面での大きさの2倍（studio/layout.ts の faceHeight と合わせる） */
+const faceSize = (n: Node): readonly [number, number] =>
+  mainType(n) === "image" ? WIDE : [W, mainType(n) === "color" ? 68 : Math.min(52 * boxOf(n).outputs.length, H)];
+
+class Lab {
+  private gl = new Gl(new OffscreenCanvas(W, H));
+  private effect: Effect | null = null;
+  private net: Net | null = null;
+  private turn: Turn | null = null;
+  private faces = new Map<number, { program: Program | null; dirty: boolean }>();
+  private presses: Press[] = [];
+  private count = 0;
+  private mouse: At = [0.5, 0.5];
+  private startAt = performance.now();
+  private next = 0;
+  private odd = false;
+  private tiles: Tile[] = [];
+  private byKey = new Map<string, Tile>();
+  private hover: { key: string; net: Net; program: Program; node: Node } | null = null;
+  private troubles = { build: new Map<number, Trouble[]>(), run: [] as Trouble[], open: [] as Trouble[], told: "" };
+  constructor(private tell: Tell) {
+    this.frame();
+  }
+
+  hear(m: ToLab) {
+    const now = performance.now();
+    if (m.t === "open") this.open(m.effect);
+    else if (m.t === "mouse") this.mouse = m.mouse;
+    else if (m.t === "press") {
+      this.mouse = m.mouse;
+      if (this.turn?.press(now)) this.restart(now);
+      this.presses = [{ key: m.key, at: now, until: Infinity }, ...this.presses].slice(0, 8);
+      this.count++;
+    } else if (m.t === "release") {
+      for (const p of this.presses) if (p.key === m.key && p.until === Infinity) p.until = now;
+      if (!this.held) this.turn?.release(now);
+    } else if (m.t === "tiles") {
+      this.tiles.push(...m.list);
+      for (const t of m.list) this.byKey.set(t.key, t);
+    } else {
+      this.hover?.net.close();
+      const t = m.key === null ? undefined : this.byKey.get(m.key), made = t && this.look(t);
+      this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)! } : null;
+    }
+  }
+  private get held() {
+    return this.presses.some((p) => p.until === Infinity);
+  }
+  private restart(now: number) {
+    [this.startAt, this.presses, this.count] = [now, [], 0];
+    this.net?.restart();
+  }
+
+  private open(effect: Effect) {
+    const old = this.effect;
+    this.effect = effect;
+    if (old && this.net && onlyValuesDiffer(old, effect)) return this.net.tune(effect);
+    const net = new Net(this.gl, effect), before = this.net;
+    this.troubles.open = net.open(effect.nodes.map((n) => n.id), before ?? undefined);
+    before?.close();
+    this.net = net;
+    this.turn = new Turn(howOf(effect, effect.show));
+    // 作り直すまでは、前の絵のまま動かす
+    const faces = this.faces;
+    this.faces = new Map(effect.nodes.map((n) => [n.id, { program: faces.get(n.id)?.program ?? null, dirty: true }]));
+    this.troubles.build = new Map([...this.troubles.build].filter(([id]) => this.faces.has(id)));
+  }
+  /** 箱1つの絵のシェーダーを作り直す */
+  private build(id: number) {
+    const face = this.faces.get(id)!, g = this.effect!, n = nodeOf(g, id)!, { problem } = boxOf(n);
+    face.dirty = false;
+    this.troubles.build.delete(id);
+    if (problem) return void this.troubles.build.set(id, [{ box: id, line: 0, text: problem, raw: "" }]);
+    if (this.net!.broken([id])) return;
+    const wire = liveWires(g).find((w) => w.to === id);
+    if (n.kind === "screen" && !wire) return void (face.program = null);
+    const made = this.gl.compile(n.kind === "screen" ? screenShader(g, wire!) : faceShader(g, n));
+    if (!Array.isArray(made)) face.program = made;
+    else if (n.kind !== "screen") {
+      // 上流の箱の間違いは、その箱のところで知らせる
+      const own = made.filter((t) => t.box === id || (t.box === 0 && !made.some((x) => x.box)));
+      if (own.length) this.troubles.build.set(id, own.map((t) => ({ ...t, box: id })));
+    }
+    this.gl.sweep(new Set([...[...this.faces.values()].map((f) => f.program), ...this.net!.programs, this.hover?.program]));
+  }
+
+  private frame = () => {
+    requestAnimationFrame(this.frame);
+    this.odd = !this.odd;
+    if (this.odd) return; // 小さな絵なので、1秒に30回で足りる
+    const now = performance.now(), todo = [...this.faces].find(([, f]) => f.dirty);
+    if (todo) this.build(todo[0]);
+    else if (this.tiles.length) this.paintTile(this.tiles.shift()!);
+    if (this.net) this.run(now);
+    if (this.hover) {
+      const { key, net, program, node } = this.hover, clock = demoClock(now / 1000);
+      net.step(clock, ...WIDE);
+      this.paint(net, program, node, clock, (face) => this.tell({ t: "tile", key, face }, [face]));
+    }
+  };
+  private run(now: number) {
+    const net = this.net!, last = this.presses[0], at = this.turn!.tick(now);
+    const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, endTime: at?.endTime ?? 0, mouse: this.mouse };
+    this.troubles.run = net.step(clock, ...WIDE);
+    if (net.closed) net.restart(); // 作っている間は、終わっても最初からくり返す
+    const { open, run, build } = this.troubles, all = [...open, ...run, ...[...build.values()].flat()], sign = JSON.stringify(all);
+    if (sign !== this.troubles.told) {
+      this.troubles.told = sign;
+      this.tell({ t: "troubles", all }, []);
+    }
+    const list = [...this.faces];
+    for (let i = 0; i < Math.min(PER_FRAME, list.length); i++) {
+      const [id, { program }] = list[this.next++ % list.length]!, n = nodeOf(this.effect!, id);
+      if (n) this.paint(net, program, n, clock, (face) => this.tell({ t: "face", id, face }, [face]), now);
+    }
+  }
+  /** 描いて、絵として取り出す。program が無ければ、何も無い絵 */
+  private paint(net: Net, program: Program | null, n: Node, clock: Clock, done: (face: ImageBitmap) => void, now?: number) {
+    const [w, h] = faceSize(n);
+    if (!program) return done(new OffscreenCanvas(w, h).getContext("2d")!.canvas.transferToImageBitmap());
+    const ages = new Float32Array(8).fill(1e6), helds = new Float32Array(8);
+    if (now === undefined) ages.forEach((_, i) => { ages[i] = clock.keyTime + i * BEAT; helds[i] = 0.35; });
+    else this.presses.forEach((p, i) => { ages[i] = (now - p.at) / 1000; helds[i] = p.until === Infinity ? 1e6 : (p.until - p.at) / 1000; });
+    net.draw(program, clock, w, h, { opacity: 1, now: clock.time, countNow: clock.keyCount, "pressAge[0]": ages, "heldFor[0]": helds });
+    void createImageBitmap(this.gl.canvas, 0, H - h, w, h).then(done);
+  }
+
+  private look({ graph, node }: Tile) {
+    const net = new Net(this.gl, graph);
+    net.open([node]);
+    const made = this.gl.compile(faceShader(graph, nodeOf(graph, node)!));
+    return { net, program: Array.isArray(made) ? null : made };
+  }
+  private paintTile(t: Tile) {
+    const { net, program } = this.look(t), clock = demoClock(3.45);
+    net.step(clock, ...WIDE);
+    this.paint(net, program, nodeOf(t.graph, t.node)!, clock, (face) => this.tell({ t: "tile", key: t.key, face }, [face]));
+    net.close();
+  }
+}
+/** 見本用の時計で、キーを叩く間隔（秒） */
+const BEAT = 1.1;
+/** 見本用：決まった間隔でキーを叩き、マウスを回し、4.4秒ごとに終わりかけたことにする */
+function demoClock(time: number): Clock {
+  const count = Math.floor(time / BEAT), keyTime = time - count * BEAT;
+  return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, endTime: Math.max((time % 4.4) - 3.3, 0), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)] };
+}
+
+let lab: Lab | null = null;
+export function hearLab(m: ToLab, tell: Tell) {
+  lab ??= new Lab(tell);
+  lab.hear(m);
+}

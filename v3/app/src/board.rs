@@ -1,5 +1,5 @@
 // キーの割り当て（ADR 0018 判断1・4）と、設定。
-use crate::{keys, store::VERSION};
+use crate::{keys, store::Saved};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::collections::BTreeMap;
@@ -23,13 +23,13 @@ impl Default for Board {
     fn default() -> Self {
         let keys = [("KeyA", "fireworks"), ("KeyS", "lightning"), ("KeyD", "crack"), ("KeyF", "impact"), ("KeyG", "charge")];
         let keys = keys.map(|(k, e)| (k.to_string(), vec![format!("sample:{e}")])).into();
-        Self { version: VERSION, now: 0, sets: vec![KeySet { name: "セット 1".into(), keys }] }
+        Self { version: Self::VERSION, now: 0, sets: vec![KeySet { name: "セット 1".into(), keys }] }
     }
 }
 impl Board {
     /// 画面やファイルから来たものを、決まりに合う形にそろえる
     pub fn tidy(mut self) -> Self {
-        self.version = VERSION;
+        self.version = Self::VERSION;
         for set in &mut self.sets {
             set.name = set.name.trim().chars().take(40).collect();
             if set.name.is_empty() {
@@ -76,6 +76,8 @@ pub enum ToggleKey {
     /// 使わない（タスクバーから出す）
     None,
 }
+impl Saved for Board {}
+impl Saved for Settings {}
 #[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -88,7 +90,7 @@ pub struct Settings {
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { version: VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false }
+        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false }
     }
 }
 

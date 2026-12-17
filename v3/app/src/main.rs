@@ -21,6 +21,7 @@ use board::{Board, Settings};
 use effects::Effect;
 use engine::{Busy, EngineState};
 use panel::PanelAct;
+use store::Saved as _;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::io::Write;
@@ -147,7 +148,7 @@ fn first_board() -> Board {
 /// 作ったエフェクトをしまう。同じ番号のものは、入れ替える
 #[tauri::command]
 fn save_effect(app: AppHandle, saved: State<Saved>, effect: Effect) -> Result<(), String> {
-    let effect = Effect { version: store::VERSION, ..effect };
+    let effect = Effect { version: Effect::VERSION, ..effect };
     effects::save(&saved.dir, &effect)?;
     let mut all = saved.effects.lock().unwrap();
     match all.binary_search_by(|e| e.id.cmp(&effect.id)) {
@@ -166,7 +167,7 @@ fn remove_effect(app: AppHandle, saved: State<Saved>, id: String) -> Result<(), 
 }
 #[tauri::command]
 fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, String> {
-    let settings = Settings { version: store::VERSION, ..settings };
+    let settings = Settings { version: Settings::VERSION, ..settings };
     store::save(&saved.dir.join("settings.json"), &settings)?;
     hook::set_toggle_key(settings.toggle_key);
     let before = std::mem::replace(&mut *saved.settings.lock().unwrap(), settings.clone());
