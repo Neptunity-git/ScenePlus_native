@@ -406,6 +406,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         <Monitor ref={monitor} page={backend.boxes} effects={effects} shown={shown} nudge={look ?? null} onLab={lab.tell} onReady={makeThumbs} />
         {draft ? <div className="values">
           {troubles.filter((t) => !t.box).map((t, i) => <p key={i} className="trouble">{t.text}</p>)}
+          <div className="others">{draft.nodes.filter((n) => n.id !== box?.id && troubles.some((t) => t.box === n.id)).map((n) => (
+            <p key={n.id} className="trouble other"><span>箱「{n.name}」が、うまく動いていません</span><button className="small" onClick={() => setPicked({ node: n.id })}>直し方を見る</button></p>
+          ))}</div>
           {!box && <Hints />}
           {box && box.kind !== "screen" && <BoxPanel effect={draft} node={box} troubles={troubles.filter((t) => t.box === box.id)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} onCopy={(text, then) => void copyText(text).then((ok) => say(ok ? then : "コピーできませんでした"))} />}
           <ShowPanel effect={draft} onEdit={editNow} />

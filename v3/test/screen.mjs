@@ -151,6 +151,34 @@ async function nodes() {
   check("マウスを乗せると、説明が出る", await page.locator(".tip").waitFor({ timeout: 2000 }).then(() => true, () => false));
   await page.mouse.move(5, 5);
 
+  // 叩いている間だけ起きるまちがい
+  await node("文字").locator(".head b").click();
+  const plain = await code.inputValue(), hit = async () => { await page.evaluate(() => document.activeElement.blur()); await page.keyboard.down("a"); await page.waitForTimeout(300); await page.keyboard.up("a"); await page.waitForTimeout(700); };
+  await code.fill(plain.replace("keyTime,", "keyTime, keyHeld,").replace("const chars", "if (keyHeld && size > 200) nai();\n  const chars") + "\n// めも".repeat(80));
+  await page.waitForTimeout(600);
+  await hit();
+  check("叩いている間だけ起きるまちがいも、離したあとに残る", (await text(".values .trouble")).includes("nai is not defined") && (await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).count()) === 1 && (await page.locator(".node.bad").count()) === 1, await text(".values .trouble"));
+  const tall = await page.evaluate(() => [".values", ".values .code", ".values .code textarea"].map((s) => document.querySelector(s).getBoundingClientRect().height));
+  check("長いコードの欄は、右の欄に収まり、どこでも打てる", tall[1] < tall[0] && tall[1] - tall[2] < 4 && tall[2] > 200, tall);
+  await node("波紋").locator(".head b").click();
+  check("ほかの箱を選んでいても、まちがいのある箱が分かる", (await text(".trouble.other")).includes("箱「文字」") && (await page.evaluate(() => { const v = document.querySelector(".values"); v.scrollTop = 9999; return v.scrollTop > 50 && document.querySelector(".trouble.other").getBoundingClientRect().top >= v.getBoundingClientRect().top; })), await text(".values"));
+  await shot("26-trouble-other");
+  await open("直し方を見る");
+  await page.getByRole("slider", { name: "大きさ", exact: true }).fill("100");
+  await page.waitForTimeout(1500);
+  check("値を変えて直ったら、消える", (await page.locator(".trouble, .node.bad").count()) === 0, await text(".trouble"));
+  await code.fill(plain.replace("const chars = ", "const chars = = "));
+  await page.waitForTimeout(700);
+  await node("キー").locator(".head b").click();
+  await page.keyboard.press("Delete");
+  await hit();
+  check("書き間違いは、ほかの箱を外しても残る", (await text(".trouble.other")).includes("箱「文字」"), await text(".trouble"));
+  await page.keyboard.press("Control+z");
+  await node("文字").locator(".head b").click();
+  await code.fill(plain);
+  await page.waitForTimeout(1500); // 1秒たつまでは、次の変更と、1回の「戻す」にまとまる
+  check("コードを直すと、消える", (await page.locator(".trouble, .node.bad").count()) === 0, await text(".trouble"));
+
   // 終わらない繰り返し
   await node("文字").locator(".head b").click();
   await code.fill((await code.inputValue()).replace("const chars", "while (true) {}\n  const chars"));

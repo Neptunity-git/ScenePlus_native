@@ -126,7 +126,7 @@ function CodeInput({ kind, code, box, bad, onCode }: { kind: Kind; code: string;
     const a = t.type === "word" && before !== "." ? box.args.find((x) => x.name === t.text) : undefined;
     return a && a.type !== "text" && (a.role === "in" || a.role === "out") ? a.type : a ? "given" : isKeyword(t.text) ? "word" : undefined;
   };
-  return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} suggest={(text, at, asked) => suggestInside(kind, text, at, asked)} rows={Math.min(text.split("\n").length + 1, 16)} onType={setText} onCalm={send}
+  return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} suggest={(text, at, asked) => suggestInside(kind, text, at, asked)} rows={text.split("\n").length + 1} onType={setText} onCalm={send}
     onPaste={(s) => (s.includes("```") ? onlyCode(s)?.code ?? null : null) /* AI の答えをまるごと貼ったら、コードだけを取り出す */} />;
 }
 function Row({ arg: a, onReset, children }: { arg: { name: string; label: string; tip: string; type?: Arg["type"] }; onReset?: () => void; children: ReactNode }) {
