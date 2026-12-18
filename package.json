@@ -23,7 +23,7 @@
   "license": "ISC",
   "dependencies": {
     "adm-zip": "^0.6.1",
-    "marked": "^18.0.6",
+    "marked": "^18.4.1",
     "node-addon-api": "^8.9.0",
     "node-osc": "^11.7.2",
     "uiohook-napi": "^1.5.5",
