@@ -1022,6 +1022,8 @@ try {
   // 作る画面：見本を開いて値を変えると、自分のエフェクトとして残る
   await page.setViewportSize({ width: 1180, height: 780 });
   const open = (name) => page.getByRole("button", { name, exact: true }).click(), slide = (name, v) => page.getByRole("slider", { name, exact: true }).fill(String(v));
+  // 「書き出す」を押して、出てきた窓から選ぶ（ExportMenu.tsx）
+  const exportAs = async (way) => { await open("書き出す"); await page.getByRole("menuitem", { name: `${way} に書き出す`, exact: true }).click(); };
   await key("KeyF").click();
   await open("中身を変える");
   await page.waitForTimeout(400);
@@ -1118,19 +1120,19 @@ try {
   const give = (html, name = "もらった.html") => page.getByLabel("もらったファイル", { exact: true }).setInputFiles({ name, mimeType: "text/html", buffer: Buffer.from(html) });
   const said = (t) => until(`document.querySelector(".toast").innerText.includes(${JSON.stringify(t)})`);
   const names = () => text(".cards.mine .name"), close = () => page.getByRole("button", { name: "閉じる", exact: true }).click();
-  const fromEditor = await save(() => page.getByRole("button", { name: "書き出す", exact: true }).click());
+  const fromEditor = await save(() => exportAs("HTML"));
   await page.locator("dialog.exported").waitFor();
   await shot("70-exported");
   check("エディターから書き出せる。鍵が無ければ、鍵の話は出ない", fromEditor.name === "わたしの落雷.html" && (await page.locator(".keysout").count()) === 0, fromEditor.name);
   await close();
   await page.getByRole("button", { name: /エディター|パネル/ }).first().click();
   await page.locator(".cards.samples .card").nth(0).click();
-  const firework = await save(() => open("HTML に書き出す"));
+  const firework = await save(() => exportAs("HTML"));
   await close();
   await shot("71-detail");
   check("見本も、そのまま書き出せる", firework.name === "打ち上げ花火.html", firework.name);
   // 画像に書き出す（ADR 0032）。中身は test/out/ に置くので、目でも見る
-  await open("画像に書き出す");
+  await exportAs("画像");
   await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 90000 });
   await shot("73-frames");
   const parts = await page.evaluate(async () => {
@@ -1177,7 +1179,7 @@ try {
   await open("中身を変える");
   const fake = "sk-" + "proj-nise0kagi1nise2kagi3nise4", area2 = page.locator(".boxcode textarea");
   await area2.fill(`const OPENAI_KEY = "${fake}";\n${await area2.inputValue()}`);
-  const locked = await save(() => page.getByRole("button", { name: "書き出す", exact: true }).click());
+  const locked = await save(() => exportAs("HTML"));
   await page.locator(".keysout").waitFor();
   await shot("75-keys");
   check("鍵らしい文字は、抜いて書き出す。手元のものは、そのまま", !locked.html.includes(fake) && (await text(".keysout li")).startsWith("OPENAI_KEY") && (await area2.inputValue()).includes(fake), await text(".keysout"));
@@ -1186,7 +1188,7 @@ try {
   await close();
   await area2.fill("function draw(ctx) { nai(); }");
   await page.waitForTimeout(300);
-  await page.getByRole("button", { name: "書き出す", exact: true }).click();
+  await exportAs("HTML");
   check("動かないものは、書き出さずに、理由を言う", (await said("書き出せません")) && (await page.locator("dialog[open]").count()) === 0, await text(".toast"));
 
   // ───── 箱1つだけを渡す・もらう（ADR 0031） ─────

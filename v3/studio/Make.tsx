@@ -5,6 +5,7 @@ import { boxOf, liveWires, nodeOf, toOf, valueOf, type Arg, type Node, type Valu
 import type { Mine, MyBox } from "./backend";
 import { cut, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "./effects";
+import { ExportMenu, type ExportWays } from "./ExportMenu";
 import { NameInput } from "./Name";
 import { stateOf } from "./shelf";
 
@@ -20,12 +21,11 @@ type BarProps = {
   onRedo?: () => void;
   onAskAi: () => void;
   onTry: () => void;
-  onExport: () => void;
   onAskKey: () => void;
   /** 枠の並べ方を変えてあれば、戻す */
   onResetLayout?: () => void;
-};
-export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onExport, onAskKey, onResetLayout }: BarProps) {
+} & ExportWays;
+export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey, onResetLayout, ...ways }: BarProps) {
   const state = untouched ? "見本です。どこかを変えると、あなたのコピーとして残ります（見本はそのまま）"
     : { saved: "保存してあります（変えると、自動で保存されます）", waiting: "保存しています…", failed: "まだ保存できていません" }[saving];
   return (
@@ -38,7 +38,7 @@ export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRe
       <button title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled={!onRedo} onClick={onRedo}>↷</button>
       <button title="いまのエフェクトを、生成AI に変えてもらう" onClick={onAskAi}>AI に頼む</button>
       <button disabled={stopped} onClick={onTry}>画面に出してみる</button>
-      <button title="人に渡したり、ブラウザで動かしたりできる、HTML のファイルにする" onClick={onExport}>書き出す</button>
+      <ExportMenu {...ways} />
       <button className="yellow" onClick={onAskKey}>キーに割り当てる</button>
     </section>
   );
