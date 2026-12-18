@@ -30,7 +30,7 @@
     "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "@types/node": "^25.6.0",
+    "@types/node": "^26.6.12",
     "@types/uuid": "^11.0.0",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
