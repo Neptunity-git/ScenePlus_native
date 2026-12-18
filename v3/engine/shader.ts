@@ -94,8 +94,8 @@ vec3 then${i}(int k) {
   });
   return lines.join("\n");
 }
-/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる */
-function part(n: Node, wires: Wire[], past: boolean): string {
+/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す） */
+function part(n: Node, wires: Wire[], past: boolean, unity = false): string {
   const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
   if (n.kind === "js") return jsPart(n, past);
   let code = n.code;
@@ -112,9 +112,10 @@ function part(n: Node, wires: Wire[], past: boolean): string {
       code = code.replace(new RegExp(`\\btex2D\\s*\\(\\s*${a.name}\\s*,`, "g"), `pick_${a.name}(`).replace(new RegExp(`\\bsampler2D\\s+${a.name}\\b`), `float ${a.name}`);
     } else if (from && a.type === "color") given.push(`${from}(uv)`);
     else {
-      lines.push(`uniform ${a.type === "color" ? "vec3" : "float"} p${i}_${a.name};`);
+      const color = a.type === "color";
+      lines.push(`uniform ${color ? (unity ? "float4" : "vec3") : "float"} p${i}_${a.name};`);
       if (from) lines.push(`uniform float q${i}_${a.name};`);
-      given.push(from ? `lerp(p${i}_${a.name}, q${i}_${a.name}, ${from}(uv))` : `p${i}_${a.name}`);
+      given.push(from ? `lerp(p${i}_${a.name}, q${i}_${a.name}, ${from}(uv))` : color && unity ? `SP_Color(p${i}_${a.name})` : `p${i}_${a.name}`);
     }
   }
   // 別の箱と名前がぶつからないように、箱の中の関数の名前には番号を付ける
@@ -127,10 +128,13 @@ function part(n: Node, wires: Wire[], past: boolean): string {
   return lines.join("\n");
 }
 /** ids の箱と、その上流を、関数の並びにする */
-const join = (g: Graph, ids: number[], past = false) => {
-  const wires = liveWires(g), all = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen");
-  return [past ? PAST_HEAD : HEAD, ...all.map((n) => part(n, wires, past))].join("\n");
+const join = (g: Graph, ids: number[], past = false) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false)].join("\n");
+const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean) => {
+  const wires = liveWires(g);
+  return upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen").map((n) => part(n, wires, past, unity));
 };
+/** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る */
+export const unityParts = (g: Graph, id: number) => partsOf(g, [id], false, true).join("\n");
 
 const FINISH = `
 vec4 finish(vec4 c) {

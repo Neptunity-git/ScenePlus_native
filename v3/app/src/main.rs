@@ -213,6 +213,14 @@ fn export_html(app: AppHandle, saved: State<Saved>, name: String, html: String, 
     *last = Some(path);
     Ok(made)
 }
+/// Unity の .shader を「ダウンロード」に置く（ADR 0033）。同じ名前があれば、上書きせずに番号を付ける
+#[tauri::command]
+fn export_shader(app: AppHandle, saved: State<Saved>, name: String, text: String) -> Result<Exported, String> {
+    let path = export::write_new(&app.path().download_dir().map_err(|e| e.to_string())?, &name, "shader", text.as_bytes())?;
+    let made = Exported::of(&path);
+    *saved.exported.lock().unwrap() = Some(path);
+    Ok(made)
+}
 /// 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる
 #[tauri::command]
 fn start_frames(app: AppHandle, saved: State<Saved>, name: String) -> Result<Exported, String> {
@@ -362,6 +370,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             remove_box,
             set_folders,
             export_html,
+            export_shader,
             start_frames,
             put_frames,
             end_frames,
