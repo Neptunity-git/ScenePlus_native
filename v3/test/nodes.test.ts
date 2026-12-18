@@ -3,7 +3,7 @@ import { howOf, onlyValuesDiffer } from "../engine/effect";
 import { boxOf, costOf, liveWires, lookOf, MAX_COST, nodeOf, portsOf, shapeOf, soloOf, type Graph } from "../engine/graph";
 import { demoOf, firstCodeOf, PARTS, partOf, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
-import { faceShader, screenShader, troublesOf } from "../engine/shader";
+import { faceShader, mendInts, screenShader, troublesOf } from "../engine/shader";
 import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/edit";
 import { allSeen, fit, heightOf, inSpot, outSpot, wireCurve, wireUnder } from "../studio/layout";
 
@@ -135,6 +135,13 @@ test("シェーダーの文：箱ごとに名前を分け、線は関数の呼�
   expect(src.indexOf("#line 1 1")).toBeLessThan(src.indexOf("#line 1 3"));
   expect(faceShader(g, nodeOf(g, 1)!)).toContain("pressAge");
   expect(troublesOf("ERROR: 3:7: 'foo' : undeclared identifier\n")).toMatchObject([{ box: 3, line: 7, text: "「foo」という名前が見つかりません（打ち間違い？）" }]);
+});
+test("整数と小数のまぜこぜは、箱のコードの中だけを、行の数を変えずに直す", () => {
+  const src = "#version 300 es\nfloat a = 1.0;\n#line 1 3\nfloat f() {\n  float s = 0.0;\n  for (int i = 0; i < 5; i++) {\n    s += i * 3.71 + 2;\n  }\n  int k = 2; float b[3];\n  return s;\n}\n#line 1 0\nint z = 1;";
+  const want = src.replace("for (int i = 0; i < 5; i++) {", "for (int i_n = 0; i_n < 5; i_n++) { float i = float(i_n);").replace("+ 2;", "+ 2.0;");
+  expect(mendInts(src)).toBe(want);
+  expect(mendInts(src).split("\n").length).toBe(src.split("\n").length);
+  expect(troublesOf("ERROR: 3:5: '*' : wrong operand types - no operation '*' exists that takes a left-hand operand of type 'highp int' and a right operand of type 'const highp float'\n")[0]!.text).toContain("float(i)");
 });
 test("入口の口は、箱の番号が残っていれば、もとの箱に戻せる", () => {
   expect(firstCodeOf(starter().nodes[2]!)?.code).toBe(partOf("box:ripple")!.code);

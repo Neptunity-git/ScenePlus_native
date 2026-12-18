@@ -227,6 +227,14 @@ test("口のコメントの書き方がゆれても、名前を読み取る", ()
 });
 /** 本物の生成AI の6回目の答え（2026-12-17）の注意から、形だけを起こしたもの。ためる箱の数を、無い名前の入口につないでいた */
 const lost = (args: string, wires = "") => readDraft(`// 箱: 連打ゲージ\n// 箱: 爆発の進み\n// 進む数\nlet a = 0;\nfunction draw(\n  dt,\n${args}\n) {\n  a += dt;\n  return {\n    go: a // 進み：す\n  };\n}\n// 箱: 波紋\n// つなぐ: 連打ゲージ.ゲージ -> 爆発の進み.進み\n${wires}// つなぐ: 爆発の進み.進み -> 波紋.輪の太さ\n// つなぐ: 波紋 -> 画面`)!;
+/** 本物の ChatGPT の答え（2026-12-18）と haiku の答えから、形だけを起こしたもの。出口が1つの箱の出口に、入口の名前を書いていた。文字の箱の言葉は、書き方を知らなかった */
+test("出口が1つだけの箱は、出口の名前が違っても、そこから出す。文字の箱の言葉を読む", () => {
+  const d = readDraft(`// 箱: 種\n// 叩くたびに変わる数\nfloat seed(\n  float dice // でたらめ 0..1 = 0.5：す\n) {\n  return frac(dice + keyCount * 0.37);\n}\n// 箱: 文字\n// つなぐ: 種.でたらめ -> 文字.はずむ量\n// つなぐ: 文字 -> 画面\n// 値: 文字.文字 = "COMBO!"`)!;
+  expect(d.notes).toEqual(["線「種.でたらめ -> 文字.はずむ量」：「でたらめ」という出口が無いので、「数」から出しました"]);
+  expect(wires(d.graph)).toContain("種.out>文字.bounce");
+  expect(d.graph.nodes.find((n) => n.name === "文字")!.values).toMatchObject({ text: "COMBO!" });
+  expect(GUIDE).toContain('// 値: 文字.文字 = "やったね"');
+});
 test("無い名前の入口への線は、合う入口が1つだけなら、そこにつなぐ。違えば、ある入口を教える", () => {
   const one = lost("  fill, // たまり 0..1 = 0：す\n  long // かかる秒 1..4 = 2：す");
   expect(one.notes).toEqual(["線「連打ゲージ.ゲージ -> 爆発の進み.進み」：「進み」という入口が無いので、「たまり」につなぎました"]);
