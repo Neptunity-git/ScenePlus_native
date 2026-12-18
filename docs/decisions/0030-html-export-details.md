@@ -1,7 +1,7 @@
 # 0030: HTML の書き出しと持ち込みの、細かい形
 
 - 日付: 2026-12-18
-- 状態: 採用中（Claude が決めて作った。発案者の確認はまだ）
+- 状態: 採用中（Claude が決めて作った。2026-12-18 に発案者が実機で確かめた）
 - 補うもの：[ADR 0011](0011-javascript-effect-and-html-export.md) 判断3・[ADR 0012](0012-effect-ending-and-whole-html.md) 判断1・[ADR 0014](0014-package-format.md)。backlog V9 の (1) を作るときに、決まっていなかったところ
 
 ## 判断1: 書き出したファイルは、聞かずに「ダウンロード」に置く
