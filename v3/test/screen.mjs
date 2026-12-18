@@ -1129,6 +1129,22 @@ try {
   await close();
   await shot("71-detail");
   check("見本も、そのまま書き出せる", firework.name === "打ち上げ花火.html", firework.name);
+  // 画像に書き出す（ADR 0032）。中身は test/out/ に置くので、目でも見る
+  await open("画像に書き出す");
+  await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 90000 });
+  await shot("73-frames");
+  const parts = await page.evaluate(async () => {
+    const b64 = (b) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^[^,]*,/, "")); r.readAsDataURL(b); });
+    const clear = async (b) => { const img = await createImageBitmap(b), c = new OffscreenCanvas(img.width, img.height).getContext("2d"); c.drawImage(img, 0, 0); const d = c.getImageData(0, 0, img.width, img.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] === 0) n++; return { width: img.width, height: img.height, clear: n / (d.length / 4) }; };
+    const all = window.frames_, last = all.filter((p) => p.is === "frame").length;
+    return Promise.all(all.map(async (p) => ({ ...p, size: p.data.size, look: p.is === "guide" ? null : await clear(p.data), data: p.is === "guide" ? await p.data.text() : p.is === "sheet" || p.n === Math.round(last / 3) ? await b64(p.data) : null })));
+  });
+  const shots = parts.filter((p) => p.is === "frame"), sheet = parts.find((p) => p.is === "sheet"), guide = parts.find((p) => p.is === "guide");
+  for (const p of parts.filter((p) => p.data && p.is !== "guide")) fs.writeFileSync(path.join(out, p.is === "sheet" ? "73-sheet.png" : "73-frame.png"), Buffer.from(p.data, "base64"));
+  check("画像に書き出すと、1コマ目から番号が続く、1920×1080 の透明な背景の画像になる", shots.length > 10 && shots.every((p, i) => p.n === i + 1 && p.look.width === 1920 && p.look.height === 1080) && shots[0].look.clear > 0.5, shots.map((p) => [p.n, p.look]).slice(0, 3));
+  check("コマ割り画像も入る。格子は 512 ずつ", !!sheet && sheet.look.width === sheet.cols * 512 && sheet.look.height === sheet.rows * 288 && sheet.cols * sheet.rows <= 64, sheet && [sheet.cols, sheet.rows, sheet.look]);
+  check("使い方の文が入り、知らせの枚数と合う", !!guide && guide.data.includes(`打ち上げ花火_${String(shots.length).padStart(4, "0")}.png`) && (await text("dialog[open]")).includes(`${shots.length} 枚`), [shots.length, await text("dialog[open] p")]);
+  await close();
   const before = await names();
   await give(firework.html);
   check("同じ中身のものは、増やさずに、それを選ぶ", (await said("同じ中身のものが、もうあります")) && (await names()) === before && (await text(".card.chosen .name")) === "打ち上げ花火", await names());

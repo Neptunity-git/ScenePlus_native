@@ -67,6 +67,37 @@ function shoot(n: number, effect: Effect, size: { at: number; width: number; hei
   worker.postMessage({ t: "shot", effect, size } satisfies ToWorker);
 }
 
+/** 連番画像を作っている Worker。1コマごとに頼んで返事を待つので、止まったら見分けられる */
+const films = new Map<number, { worker: Worker; limit: number }>();
+function film(n: number, effect: Effect) {
+  const worker = newWorker(), f = { worker, limit: 0 };
+  films.set(n, f);
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+    if (data.t === "problem") return endFilm(n, data.text);
+    if (data.t !== "film") return;
+    clearTimeout(f.limit);
+    tell({ t: "film", n, part: data.part }, "png" in data.part ? [data.part.png] : []);
+    if (data.part.is === "end") endFilm(n);
+  };
+  worker.onerror = (e) => endFilm(n, e.message);
+  askFilm(n, { t: "film", effect });
+}
+/** 頼む。1コマに長くかかりすぎたら、止まったとみなす */
+function askFilm(n: number, m: ToWorker = { t: "more" }) {
+  const f = films.get(n);
+  if (!f) return;
+  f.limit = window.setTimeout(() => endFilm(n, FROZEN), 10000);
+  f.worker.postMessage(m);
+}
+function endFilm(n: number, fail?: string) {
+  const f = films.get(n);
+  if (!f) return;
+  clearTimeout(f.limit);
+  f.worker.terminate();
+  films.delete(n);
+  if (fail !== undefined) tell({ t: "film", n, part: { is: "fail", text: fail } });
+}
+
 // ───── 作っている途中のものを、箱ごとの小さな絵にする係。作る画面を開いている間だけ動かす ─────
 let lab: { worker: Worker; askedAt: number; look: string } | null = null;
 /** 固まったときの中身。同じものは、もう動かさない */
@@ -97,6 +128,9 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
   if (m.t === "unload") return unload(m.id);
   if (m.t === "tune") return tune(m.effect);
   if (m.t === "shot") return shoot(m.n, m.effect, m.size);
+  if (m.t === "film") return film(m.n, m.effect);
+  if (m.t === "more") return askFilm(m.n);
+  if (m.t === "unfilm") return endFilm(m.n);
   if (m.t === "lab") return toLab(m.m);
   if (m.t === "mouse") return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
   const b = boxes.get(m.id);

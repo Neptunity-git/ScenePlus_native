@@ -37,6 +37,10 @@ export async function openBrowser(): Promise<Backend> {
       a.click();
       return { file, folder: "ダウンロード" };
     },
+    // 置いたものは、自動の確認で数えられるように、ページに覚えておくだけ
+    startFrames: async (name) => { (window as { frames_?: unknown[] }).frames_ = []; return { file: `${name}（連番画像）`, folder: "ダウンロード" }; },
+    putFrames: async (part, data) => void (window as { frames_?: unknown[] }).frames_?.push({ ...part, data }),
+    endFrames: async () => {},
     openExported: async (how) => { if (how === "browser") open(last, "_blank", "noopener"); },
     setSettings: async (s) => (settings = s),
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],

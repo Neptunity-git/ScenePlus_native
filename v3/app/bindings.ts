@@ -25,6 +25,12 @@ export const commands = {
 	setFolders: (folders: Folders, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_folders", { folders }, options)),
 	/** HTML を「ダウンロード」に置く。again なら、前に置いたものと入れ替える */
 	exportHtml: (name: string, html: string, again: boolean, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_html", { name, html, again }, options)),
+	/** 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる */
+	startFrames: (name: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("start_frames", { name }, options)),
+	/** 連番画像のフォルダに、1つ置く。data は base64 */
+	putFrames: (part: FramePart, data: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("put_frames", { part, data }, options)),
+	/** 連番画像を置き終えた。keep でなければ（途中でやめた）、置いたものを消す */
+	endFrames: (keep: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("end_frames", { keep }, options),
 	/** 前に置いたものを開く。どのファイルかは画面から受け取らないので、ほかのものは開けない */
 	openExported: (how: OpenHow, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_exported", { how }, options)),
 	setSettings: (settings: Settings, options?: InvokeOptions) => typedError<Settings, string>(__TAURI_INVOKE("set_settings", { settings }, options)),
@@ -156,6 +162,15 @@ export type Folders = {
 	/**  並んでいる順 */
 	list: Folder[],
 };
+
+/**  連番画像のフォルダに置くもの（ADR 0032）。ファイルの名前は、画面から受け取らずに、ここで決める */
+export type FramePart = 
+/**  1から数えた、何コマ目か */
+{ is: "frame"; n: number } | 
+/**  コマ割り画像 */
+{ is: "sheet"; cols: number; rows: number } | 
+/**  使い方の文書 */
+{ is: "guide" };
 
 export type FullScreenChanged = {
 	full: boolean,

@@ -25,7 +25,7 @@ use board::{Board, Settings};
 use boxes::MyBox;
 use effects::Effect;
 use engine::{Busy, EngineState};
-use export::{Exported, OpenHow};
+use export::{Exported, FramePart, Frames, OpenHow};
 use folders::Folders;
 use panel::PanelAct;
 use store::Saved as _;
@@ -59,6 +59,8 @@ struct Saved {
     folders: Mutex<Folders>,
     /// 最後に書き出したファイル
     exported: Mutex<Option<PathBuf>>,
+    /// 書き出している途中の連番画像
+    frames: Mutex<Option<Frames>>,
     perf: Option<Mutex<std::fs::File>>,
 }
 impl Saved {
@@ -211,6 +213,34 @@ fn export_html(app: AppHandle, saved: State<Saved>, name: String, html: String, 
     *last = Some(path);
     Ok(made)
 }
+/// 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる
+#[tauri::command]
+fn start_frames(app: AppHandle, saved: State<Saved>, name: String) -> Result<Exported, String> {
+    let frames = Frames::start(&app.path().download_dir().map_err(|e| e.to_string())?, &name)?;
+    let made = Exported::of(&frames.dir);
+    *saved.exported.lock().unwrap() = Some(frames.dir.clone());
+    *saved.frames.lock().unwrap() = Some(frames);
+    Ok(made)
+}
+/// 連番画像のフォルダに、1つ置く。data は base64
+#[tauri::command]
+fn put_frames(saved: State<Saved>, part: FramePart, data: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    match saved.frames.lock().unwrap().as_mut() {
+        Some(f) => f.put(&part, &bytes),
+        None => Err("書き出しが始まっていません".into()),
+    }
+}
+/// 連番画像を置き終えた。keep でなければ（途中でやめた）、置いたものを消す
+#[tauri::command]
+fn end_frames(saved: State<Saved>, keep: bool) {
+    let Some(f) = saved.frames.lock().unwrap().take() else { return };
+    if !keep {
+        f.throw_away();
+        *saved.exported.lock().unwrap() = None;
+    }
+}
 /// 前に置いたものを開く。どのファイルかは画面から受け取らないので、ほかのものは開けない
 #[tauri::command]
 fn open_exported(saved: State<Saved>, how: OpenHow) -> Result<(), String> {
@@ -332,6 +362,9 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             remove_box,
             set_folders,
             export_html,
+            start_frames,
+            put_frames,
+            end_frames,
             open_exported,
             set_settings,
             screens,
@@ -413,7 +446,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
-    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), perf });
+    app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), frames: Mutex::new(None), perf });
 
     open_overlay(app, args, &web, screen)?;
     let panel = open_panel(app, args, &web, full, !is_demo)?;

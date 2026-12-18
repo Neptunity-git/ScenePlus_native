@@ -1,5 +1,6 @@
 // エフェクト1つを動かす Worker（ADR 0016 判断5）。使う人のコードは、ここでだけ動く。
 import { howOf, type Effect } from "./effect";
+import { cellOf, FILM, gridOf, LONGEST, planOf, SHEET, Thinner } from "./film";
 import { Gl, type Program } from "./gl";
 import { boxOf, liveWires, nodeOf, screenOf, soloOf, type Node } from "./graph";
 import { hearLab } from "./lab";
@@ -143,8 +144,8 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
-/** 一覧に出す小さな絵を、1枚だけ作る。背景は透明。乱数を決めておくので、いつも同じ絵になる */
-async function shoot(effect: Effect, { at, width, height }: ShotSize) {
+/** 乱数を決めておく。いつも同じ絵になる */
+function fixRandom() {
   let seed = 7;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -152,12 +153,67 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+/** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
+async function shoot(effect: Effect, { at, width, height }: ShotSize) {
+  fixRandom();
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
   for (let t = 0; t <= at; t += 1 / 60) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, mouse: [0.5, 0.5] }, 1);
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
+}
+
+/** 受け取った側が、次のコマを頼むまで待つ（置き終える前に、作りすぎないように） */
+let more: (() => void) | null = null;
+const asked = () => new Promise<void>((ok) => (more = ok));
+/** 1回叩いた分を、決まった時刻で描いて、透明な背景の連番画像とコマ割り画像にする（ADR 0028・0032） */
+async function film(effect: Effect) {
+  fixRandom();
+  const { width, height, fps, steps } = FILM, how = howOf(effect, effect.show), plan = planOf(how), cell = cellOf(width, height);
+  const paper = new OffscreenCanvas(width, height), p = open(effect, paper), turn = new Turn(how);
+  const cells = new Thinner<ImageBitmap>(SHEET.most, (b) => b.close());
+  if (p === NOTHING) paper.getContext("2d");
+  p.restart();
+  turn.press(0);
+  let n = 0, count = 1, held = true, again = plan.again, cut = true;
+  for (let s = 0; s <= LONGEST * steps; s++) {
+    const now = (s * 1000) / steps, t = s / steps;
+    if (held && t >= plan.release) {
+      held = false;
+      turn.release(now);
+    }
+    if (again !== null && t >= again) {
+      again = null;
+      count++;
+      turn.press(now);
+    }
+    const at = turn.tick(now);
+    if (at) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse: [0.5, 0.5] }, at.opacity);
+    if (!at || p.closed) {
+      cut = false;
+      break;
+    }
+    if (s % (steps / fps)) continue;
+    // 描いたすぐあとに写す。待っている間に、描いた面が消えることがある
+    const png = paper.convertToBlob({ type: "image/png" });
+    const small = cells.wants(n) ? createImageBitmap(paper, { resizeWidth: cell.width, resizeHeight: cell.height, resizeQuality: "high" }) : null;
+    const data = await (await png).arrayBuffer();
+    if (small) cells.put(n, await small);
+    n++;
+    tell({ t: "film", part: { is: "frame", n, png: data } }, [data]);
+    await asked();
+  }
+  const { cols, rows, picks } = gridOf(cells.list.length);
+  if (picks.length) {
+    const sheet = new OffscreenCanvas(cols * cell.width, rows * cell.height), pen = sheet.getContext("2d")!;
+    picks.forEach((k, i) => pen.drawImage(cells.list[k]!.v, (i % cols) * cell.width, Math.floor(i / cols) * cell.height));
+    const data = await (await sheet.convertToBlob({ type: "image/png" })).arrayBuffer();
+    tell({ t: "film", part: { is: "sheet", cols, rows, count: picks.length, png: data } }, [data]);
+    await asked();
+  }
+  tell({ t: "film", part: { is: "end", frames: n, cut } });
 }
 
 function hear(m: ToWorker) {
@@ -170,6 +226,10 @@ function hear(m: ToWorker) {
       return;
     case "shot":
       return void shoot(m.effect, m.size).catch((e) => tell(problemOf(e)));
+    case "film":
+      return void film(m.effect).catch((e) => tell(problemOf(e)));
+    case "more":
+      return more?.();
     case "lab":
       return hearLab(m.m, (m, move) => tell({ t: "lab", m }, move));
     case "size":
