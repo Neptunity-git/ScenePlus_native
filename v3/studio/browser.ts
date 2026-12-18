@@ -12,11 +12,11 @@ const firstBoard = (): Board => ({ version: 1, now: 0, sets: [{ name: "セット
 
 export async function openBrowser(): Promise<Backend> {
   const code = await (await fetch("./boxes.js")).text();
-  let heard: Heard | null = null, stopped = false, busy = "no";
+  let heard: Heard | null = null, stopped = false, busy = "no", last = "";
   let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
   const state = (): EngineState => {
     const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : busy === "making" ? "making" : "ready";
-    return { on: why === "ready", why, app: { name: "メモ帳", on: false, fixed: false } };
+    return { on: why === "ready", why };
   };
   const tell = () => heard?.state(state());
   const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], folders: { version: 1, list: [] }, labels, state: state() };
@@ -30,11 +30,22 @@ export async function openBrowser(): Promise<Backend> {
     saveBox: async () => {},
     removeBox: async () => {},
     setFolders: async () => {},
+    exportHtml: async (name, html) => {
+      const file = `${name.replace(/[\\/:*?"<>|]/g, "_")}.html`, a = document.createElement("a");
+      a.href = last = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      a.download = file;
+      a.click();
+      return { file, folder: "ダウンロード" };
+    },
+    // 置いたものは、自動の確認で数えられるように、ページに覚えておくだけ
+    startFrames: async (name) => { (window as { frames_?: unknown[] }).frames_ = []; return { file: `${name}（連番画像）`, folder: "ダウンロード" }; },
+    putFrames: async (part, data) => void (window as { frames_?: unknown[] }).frames_?.push({ ...part, data }),
+    endFrames: async () => {},
+    openExported: async (how) => { if (how === "browser") open(last, "_blank", "noopener"); },
     setSettings: async (s) => (settings = s),
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],
     setStopped: (s) => { stopped = s; tell(); },
     setBusy: (b) => { busy = b; tell(); },
-    fixLastApp: () => {},
     act: (a) => { if (a === "toggleFullScreen") heard?.full((settings = { ...settings, fullScreen: !settings.fullScreen }).fullScreen); },
     tryOut: () => {},
     listen: (h) => { heard = h; return () => { heard = null; }; },

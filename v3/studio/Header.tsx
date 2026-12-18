@@ -1,4 +1,4 @@
-// 上の帯：エンジンのレバー・いまキーがどこへ行くか・見分けを直すボタン（ADR 0018 判断3）。
+// 上の帯：エンジンのレバー・いまキーがどこへ行くか（ADR 0018 判断3）。
 import type { Backend, EngineState, Settings } from "./backend";
 
 const WHY: Record<EngineState["why"], string> = {
@@ -22,7 +22,7 @@ type Props = {
   onJump: () => void;
   onSettings: () => void;
 };
-export function Header({ backend, engine: { on, why, app }, full, toggleKey, making, next, onJump, onSettings }: Props) {
+export function Header({ backend, engine: { on, why }, full, toggleKey, making, next, onJump, onSettings }: Props) {
   const stopped = why === "stopped", hide = toggleKey === "none" ? "隠す" : "隠す（出し入れのキーでも）";
   return (
     <header>
@@ -36,12 +36,6 @@ export function Header({ backend, engine: { on, why, app }, full, toggleKey, mak
         <span>エンジン</span><i /><b>{stopped ? "強制オフ" : "自動"}</b>
       </button>
       <span className={on ? "status" : "status off"} role="status">{WHY[why]}</span>
-      {app && !stopped && (
-        <span className="fix">
-          <span>「{app.name}」では、{app.on ? "エフェクトが出ます" : "文字を打てます"}{app.fixed && "（あなたが直しました）"}</span>
-          <button className="small" onClick={() => backend.fixLastApp()}>{app.on ? "違う。文字を打ちたい" : "違う。エフェクトを出したい"}</button>
-        </span>
-      )}
       <span className="space" />
       <button className="small" onClick={onSettings}>設定</button>
       <span className="win">

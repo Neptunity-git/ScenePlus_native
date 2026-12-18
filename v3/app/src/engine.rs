@@ -2,7 +2,6 @@
 // 判断はここの1か所だけで行い、キーのフックは ON を見るだけにする。
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 use tauri::AppHandle;
@@ -40,51 +39,30 @@ pub enum Why {
     /// 見分けられないので、文字が打てるほうにしている
     Unknown,
 }
-/// パネルの前に使っていたアプリの見分け
-#[derive(Serialize, Deserialize, Type, Clone, PartialEq, Debug)]
-pub struct AppJudge {
-    pub name: String,
-    pub on: bool,
-    /// 使う人が直した答えか
-    pub fixed: bool,
-}
 #[derive(Serialize, Deserialize, Type, Event, Clone, PartialEq, Debug)]
 pub struct EngineState {
     pub on: bool,
     pub why: Why,
-    pub app: Option<AppJudge>,
 }
 
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Front {
     Panel,
-    App { exe: String, verdict: Verdict },
-}
-#[derive(Clone, PartialEq, Debug)]
-pub struct LastApp {
-    pub exe: String,
-    pub name: String,
-    pub window: isize,
-    pub verdict: Verdict,
+    App(Verdict),
 }
 pub struct Engine {
     pub stopped: bool,
     pub busy: Busy,
     pub front: Front,
-    pub last: Option<LastApp>,
-    /// 見分けが間違っているアプリを、人が直した答え（true：エフェクトが出る）。ScenePlus+ を閉じるまで覚える
-    fixes: Option<HashMap<String, bool>>,
+    /// パネルの前に使っていたアプリの窓。パネルを隠すと、そこに戻る
+    pub last: Option<isize>,
 }
 impl Engine {
     const fn new() -> Self {
-        let front = Front::App { exe: String::new(), verdict: Verdict::Unknown };
-        Self { stopped: false, busy: Busy::No, front, last: None, fixes: None }
-    }
-    fn fix_of(&self, exe: &str) -> Option<bool> {
-        self.fixes.as_ref()?.get(exe).copied()
+        Self { stopped: false, busy: Busy::No, front: Front::App(Verdict::Unknown), last: None }
     }
     pub fn state(&self) -> EngineState {
-        let why = match &self.front {
+        let why = match self.front {
             _ if self.stopped => Why::Stopped,
             Front::Panel => match self.busy {
                 Busy::No => Why::Ready,
@@ -92,27 +70,11 @@ impl Engine {
                 Busy::Picking => Why::Picking,
                 Busy::Making => Why::Making,
             },
-            Front::App { exe, verdict } => match (self.fix_of(exe), verdict) {
-                (Some(true), _) | (None, Verdict::NotTyping) => Why::Ready,
-                (Some(false), _) | (None, Verdict::Typing) => Why::Typing,
-                (None, Verdict::Unknown) => Why::Unknown,
-            },
+            Front::App(Verdict::NotTyping) => Why::Ready,
+            Front::App(Verdict::Typing) => Why::Typing,
+            Front::App(Verdict::Unknown) => Why::Unknown,
         };
-        let app = self.last.as_ref().map(|l| {
-            let fix = self.fix_of(&l.exe);
-            AppJudge { name: l.name.clone(), on: fix.unwrap_or(l.verdict == Verdict::NotTyping), fixed: fix.is_some() }
-        });
-        EngineState { on: why == Why::Ready, why, app }
-    }
-    /// 前に使っていたアプリの答えを、反対にする。自動と同じ答えになるなら、自動に戻す
-    pub fn fix_last(&mut self) {
-        let (Some(last), Some(now)) = (self.last.clone(), self.state().app) else { return };
-        let fixes = self.fixes.get_or_insert_default();
-        if now.on != (last.verdict == Verdict::NotTyping) {
-            fixes.remove(&last.exe);
-        } else {
-            fixes.insert(last.exe, !now.on);
-        }
+        EngineState { on: why == Why::Ready, why }
     }
 }
 
@@ -149,51 +111,28 @@ pub fn update(app: &AppHandle, change: impl FnOnce(&mut Engine)) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn at(exe: &str, verdict: Verdict) -> Engine {
-        let last = Some(LastApp { exe: exe.into(), name: exe.into(), window: 1, verdict });
-        Engine { front: Front::App { exe: exe.into(), verdict }, last, ..Engine::new() }
+    fn at(verdict: Verdict) -> Engine {
+        Engine { front: Front::App(verdict), ..Engine::new() }
     }
     #[test]
     fn follows_the_front_app() {
-        assert_eq!(at("a", Verdict::NotTyping).state().why, Why::Ready);
-        assert_eq!(at("a", Verdict::Typing).state().why, Why::Typing);
-        assert!(!at("a", Verdict::Unknown).state().on, "見分けられないときは、文字が打てる");
+        assert_eq!(at(Verdict::NotTyping).state().why, Why::Ready);
+        assert_eq!(at(Verdict::Typing).state().why, Why::Typing);
+        assert!(!at(Verdict::Unknown).state().on, "見分けられないときは、文字が打てる");
     }
     #[test]
     fn the_panel_decides_by_itself() {
-        let mut e = Engine { front: Front::Panel, ..at("a", Verdict::Typing) };
+        let mut e = Engine { front: Front::Panel, ..at(Verdict::Typing) };
         assert!(e.state().on);
         e.busy = Busy::Picking;
         assert_eq!(e.state().why, Why::Picking);
     }
     #[test]
     fn the_lever_beats_everything() {
-        let mut e = at("a", Verdict::NotTyping);
+        let mut e = at(Verdict::NotTyping);
         e.stopped = true;
         assert_eq!(e.state().why, Why::Stopped);
         e.front = Front::Panel;
         assert!(!e.state().on);
-    }
-    #[test]
-    fn fixing_changes_only_that_app_and_goes_back() {
-        let mut e = at("a", Verdict::NotTyping);
-        e.fix_last();
-        assert_eq!(e.state().app, Some(AppJudge { name: "a".into(), on: false, fixed: true }));
-        assert!(!e.state().on);
-        e.front = Front::App { exe: "b".into(), verdict: Verdict::NotTyping };
-        assert!(e.state().on, "ほかのアプリは変わらない");
-        e.fix_last();
-        assert_eq!(e.state().app, Some(AppJudge { name: "a".into(), on: true, fixed: false }));
-    }
-    #[test]
-    fn a_fix_survives_when_the_guess_changes() {
-        let mut e = at("a", Verdict::Typing);
-        e.fix_last();
-        assert!(e.state().on);
-        e.front = Front::App { exe: "a".into(), verdict: Verdict::NotTyping };
-        e.last.as_mut().unwrap().verdict = Verdict::NotTyping;
-        assert!(e.state().on);
-        e.fix_last();
-        assert!(!e.state().on, "押せば、必ず反対になる");
     }
 }

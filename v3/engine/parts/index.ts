@@ -93,7 +93,7 @@ export const PARTS: Part[] = [
 ];
 export const partOf = (id: string) => PARTS.find((p) => p.id === id);
 /** もとにした箱のコード。元に戻すときに使う */
-export function firstCodeOf(n: Node): { kind: Kind; code: string } | null {
+export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string } | null {
   return partOf(n.base) ?? SAMPLES.find((s) => s.id === n.base)?.nodes[0] ?? null;
 }
 
@@ -104,27 +104,39 @@ const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["
 const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },
 };
-/** 見せたい箱は、いつも 1 番 */
-export function demoOf(p: Part): Graph {
+/** 見せたい箱は、いつも 1 番。asIs なら、見本用の値（TRY）を使わず、箱の値のまま見せる */
+export function demoOf(p: Part, asIs = false): Graph {
   const g: Graph = { nodes: [], wires: [] };
   const add = (d: Part, values: Record<string, Value> = {}) => {
     const n: Node = { id: g.nodes.length + 1, name: d.name, base: d.base ?? d.id, kind: d.kind, code: d.code, values: { ...values }, to: {}, x: 0, y: 0 };
     g.nodes.push(n);
     return n;
   };
-  const base = p.base || p.id, me = add(p, { ...TRY[base]?.values, ...p.values }), box = boxOf(p), type = box.outputs[0]?.type;
+  const base = p.base || p.id, tried = asIs ? undefined : TRY[base], me = add(p, { ...tried?.values, ...p.values }), box = boxOf(p), type = box.outputs[0]?.type;
   const drive = (slot: string, out: string, from: number, to: number) => {
     g.wires.push({ from: add(partOf("box:wave")!, { speed: 0.4 }).id, out, to: 1, slot });
     me.values[slot] = from;
     me.to[slot] = to;
   };
   box.inputs.filter((a) => a.type === "image").forEach((a, i) => g.wires.push({ from: add(partOf("box:" + (FEED[base]?.[i] ?? ["shape", "ripple"][i % 2]))!).id, out: "out", to: 1, slot: a.name }));
-  const move = TRY[base]?.move;
+  const move = tried?.move;
   if (move) drive(move[0], "soft", move[1], move[2]);
   // 受け取った数を変えるだけの箱は、動く数を渡さないと何も起きない
   const a = type && type !== "image" && !/\b(time|mouse|key\w+|endTime)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);
   if (a) drive(a.name, type === "color" ? "saw" : "soft", a.min, a.max);
   return g;
+}
+/** 箱1つを、人に見せるための形（ADR 0031 判断1）。道具箱の小さな絵と同じつなぎ方の見本を、画面につなぐ。数は図形の大きさに、色は図形の色にして見せる */
+export function showOf(p: Part): Graph {
+  const { nodes, wires } = demoOf(p, true), out = boxOf(p).outputs[0], add = (n: Omit<Node, "id">) => nodes.push({ ...n, id: nodes.length + 1 });
+  if (out && out.type !== "image") {
+    const { name, kind, code } = partOf("box:shape")!, slot = out.type === "color" ? "tint" : "size";
+    const id = add({ name, base: "box:shape", kind, code, values: out.type === "color" ? {} : { size: 0.2 }, to: out.type === "color" ? {} : { size: 1.2 }, x: 0, y: 0 });
+    wires.push({ from: 1, out: out.name, to: id, slot });
+  }
+  const last = out?.type === "image" ? 1 : nodes.length;
+  wires.push({ from: last, out: last === 1 ? out?.name ?? "" : "out", to: add(single("", "").nodes[1]!), slot: "picture" });
+  return { nodes: nodes.map((n) => (n.id === 1 || n.kind === "screen" ? n : { ...n, name: `見本用の${n.name}` })), wires };
 }
 /** 「新しく作る」で、初めに置いてあるもの。つなぎ方が見て分かるように、3種類の線を1本ずつ入れる */
 export function starter(): Graph {

@@ -1,6 +1,6 @@
 // 作る画面の、上の帯と右の欄（ADR 0010・ADR 0018 判断1）。真ん中のノードは Nodes.tsx。
 import type { ReactNode } from "react";
-import { howOf, type Mode } from "../engine/effect";
+import { howOf, MODES, type Mode } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, toOf, valueOf, type Arg, type Node, type Value } from "../engine/graph";
 import type { Mine, MyBox } from "./backend";
 import { cut, setNode, setTo, setValue } from "./edit";
@@ -20,11 +20,12 @@ type BarProps = {
   onRedo?: () => void;
   onAskAi: () => void;
   onTry: () => void;
+  onExport: () => void;
   onAskKey: () => void;
   /** 枠の並べ方を変えてあれば、戻す */
   onResetLayout?: () => void;
 };
-export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey, onResetLayout }: BarProps) {
+export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onExport, onAskKey, onResetLayout }: BarProps) {
   const state = untouched ? "見本です。どこかを変えると、あなたのコピーとして残ります（見本はそのまま）"
     : { saved: "保存してあります（変えると、自動で保存されます）", waiting: "保存しています…", failed: "まだ保存できていません" }[saving];
   return (
@@ -37,18 +38,17 @@ export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRe
       <button title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled={!onRedo} onClick={onRedo}>↷</button>
       <button title="いまのエフェクトを、生成AI に変えてもらう" onClick={onAskAi}>AI に頼む</button>
       <button disabled={stopped} onClick={onTry}>画面に出してみる</button>
+      <button title="人に渡したり、ブラウザで動かしたりできる、HTML のファイルにする" onClick={onExport}>書き出す</button>
       <button className="yellow" onClick={onAskKey}>キーに割り当てる</button>
     </section>
   );
 }
 
-const MODES: Record<Mode, string> = { once: "叩くと出て、数秒で消える", hold: "押している間だけ出る", toggle: "もう一度叩くまで出る", self: "エフェクトが自分で終わる" };
-
 /** 変え方。いまの中身を受け取って、変えたあとのものを返す。mark は、どこを変えたか（続けて変えたぶんを、1回で戻せるようにまとめる印） */
 export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 
 /** 選んだ箱の、名前と変えられる値。コードは BoxCode.tsx */
-export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep }: { effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void }) {
+export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGive }: { effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void; /** 道具箱の箱を、人に渡すファイルにする */ onGive: (b: MyBox) => void }) {
   const kept = stateOf(n, shelf);
   const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
@@ -77,7 +77,8 @@ export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep }: { e
         return <Row key={a.name} arg={a} onReset={now === a.def ? undefined : () => set(a, a.def, `${a.name} を戻す`)}><Input arg={a} value={now} onChange={(v) => set(a, v)} /></Row>;
       })}
       {/* 値を動かした瞬間に出るので、スライダーがずれないように、下に置く */}
-      {kept.is === "in" && <p className="about keepbox">✓ 道具箱に入っています</p>}
+      {kept.is === "in" && <div className="keepbox"><span className="about">✓ 道具箱に入っています</span>
+        <button className="small" data-tip={"人に渡す\nこの箱だけを、HTML のファイルに書き出します"} onClick={() => onGive(kept.old)}>箱だけを書き出す</button></div>}
       {kept.is === "new" && <div className="keepbox"><button className="small" data-tip={"道具箱に入れる\nいまの値のまま、ほかのエフェクトでも使えるようになります"} onClick={() => onKeep()}>＋ 道具箱に入れる</button></div>}
       {kept.is === "old" && <div className="keepbox">
         <button className="small" data-tip={"道具箱に入っている前のものを、いまの箱に替える\n作ったエフェクトは変わりません"} onClick={() => onKeep(kept.old)}>道具箱の「{kept.old.name}」を、これに替える</button>

@@ -3,6 +3,7 @@ import { boxOf, onScreen, shapeOf, stripComments, type Graph } from "./graph";
 
 /** 出し方。once：数秒で消える / hold：押している間 / toggle：もう一度叩くまで / self：コードが close() で自分で終わる */
 export type Mode = "once" | "hold" | "toggle" | "self";
+export const MODES: Record<Mode, string> = { once: "叩くと出て、数秒で消える", hold: "押している間だけ出る", toggle: "もう一度叩くまで出る", self: "エフェクトが自分で終わる" };
 /** 使う人が選んだ出し方。書いていないものは、コードを見て決める */
 export type Show = { mode?: Mode | null; seconds?: number | null; out?: number | null };
 export type Effect = Graph & { id: string; name: string; show?: Show; /** 一覧の絵にする時刻（秒） */ shot?: number };

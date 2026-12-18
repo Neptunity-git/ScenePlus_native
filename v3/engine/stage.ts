@@ -1,7 +1,11 @@
 // エフェクトを並べて動かす側。箱専用の小窓を1枚持ち、出す・止める・片付けるを頼む（ADR 0012 判断2）。
 // 透明な画面と、パネルの中の見本（MONITOR・一覧の絵）の両方で使う。Tauri の機能は使わない。
 import { onlyValuesDiffer, type Effect } from "./effect";
+import type { FilmPart } from "./film";
 import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
+
+/** 連番画像の部品を1つ受け取る。返した Promise が済むと、次を頼む */
+export type OnFilm = (part: FilmPart | { is: "fail"; text: string }) => Promise<void>;
 
 /** 同時に出せる数。超えたら、古いものから急いで消す */
 export const MAX_ON = 8;
@@ -28,6 +32,7 @@ export class Stage {
   /** 出ているもの → 押しているキー。後ろほど、最近叩いた */
   private on = new Map<string, Set<string>>();
   private shots = new Map<number, (png: ArrayBuffer | null) => void>();
+  private films = new Map<number, OnFilm>();
   private hear: (e: MessageEvent<FromBoxes>) => void;
 
   constructor(parent: HTMLElement, page: BoxesPage, private to: Listeners = {}) {
@@ -47,6 +52,10 @@ export class Stage {
       else if (data.t === "off") {
         if (this.on.delete(data.id)) this.to.onCount?.(this.on.size);
         if (data.stat) this.to.onStat?.(data.id, data.stat);
+      } else if (data.t === "film") {
+        const n = data.n, on = this.films.get(n), last = data.part.is === "end" || data.part.is === "fail";
+        if (last) this.films.delete(n);
+        void on?.(data.part).then(() => { if (!last && this.films.has(n)) this.send({ t: "more", n }); });
       } else if (data.t === "shot") {
         this.shots.get(data.n)?.(data.png);
         this.shots.delete(data.n);
@@ -123,6 +132,15 @@ export class Stage {
     const n = ++Stage.count;
     this.send({ t: "shot", n, effect, size: { at: effect.shot ?? 0.5, width, height } });
     return new Promise((ok) => this.shots.set(n, ok));
+  }
+  /** 1回叩いた分を、連番画像にする。戻り値を呼ぶと、やめる */
+  film(effect: Effect, on: OnFilm): () => void {
+    const n = ++Stage.count;
+    this.films.set(n, on);
+    this.send({ t: "film", n, effect });
+    return () => {
+      if (this.films.delete(n)) this.send({ t: "unfilm", n });
+    };
   }
   private static count = 0;
 }

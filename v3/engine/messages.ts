@@ -1,5 +1,6 @@
 // 外の画面（透明な画面・パネル）と、箱専用の小窓と、その中の Worker のやりとり
 import type { Effect } from "./effect";
+import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
 import type { Trouble } from "./shader";
 
@@ -28,6 +29,9 @@ export type FromLab =
 export type ToWorker =
   | { t: "start"; effect: Effect; canvas: OffscreenCanvas }
   | { t: "shot"; effect: Effect; size: ShotSize }
+  /** 連番画像を作る。1コマずつ返すので、受け取ったら more で次を頼む */
+  | { t: "film"; effect: Effect }
+  | { t: "more" }
   | { t: "lab"; m: ToLab }
   | { t: "size"; width: number; height: number }
   | { t: "tune"; effect: Effect }
@@ -44,6 +48,7 @@ export type FromWorker =
   | { t: "off"; stat: Stat }
   | { t: "problem"; line: number; text: string }
   | { t: "shot"; png: ArrayBuffer }
+  | { t: "film"; part: FilmPart }
   | { t: "lab"; m: FromLab }
   | { t: "pong" };
 
@@ -53,6 +58,11 @@ export type ToBoxes =
   | { t: "unload"; id: string }
   | { t: "tune"; effect: Effect }
   | { t: "shot"; n: number; effect: Effect; size: ShotSize }
+  | { t: "film"; n: number; effect: Effect }
+  /** 次のコマを頼む */
+  | { t: "more"; n: number }
+  /** やめる */
+  | { t: "unfilm"; n: number }
   | { t: "lab"; m: ToLab | { t: "close" } }
   | { t: "mouse"; mouse: At }
   | { t: "press"; id: string; mouse: At; at: number }
@@ -63,4 +73,5 @@ export type FromBoxes =
   | { t: "off"; id: string; stat?: Stat }
   | { t: "problem"; id: string; line: number; text: string }
   | { t: "lab"; m: FromLab }
-  | { t: "shot"; n: number; png: ArrayBuffer | null };
+  | { t: "shot"; n: number; png: ArrayBuffer | null }
+  | { t: "film"; n: number; part: FilmPart | { is: "fail"; text: string } };

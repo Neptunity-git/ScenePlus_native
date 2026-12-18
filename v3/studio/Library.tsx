@@ -4,6 +4,7 @@ import type { Effect } from "../engine/effect";
 import { SAMPLES } from "../engine/samples";
 import type { Folders, Mine } from "./backend";
 import { folderOf, found } from "./folders";
+import { OpenFile } from "./Files";
 import { FolderTabs } from "./FolderTabs";
 
 /** 見ている所。folder が null なら全部 */
@@ -18,6 +19,8 @@ type Props = {
   card: (e: Effect, where?: string, note?: string) => ReactNode;
   onNew: () => void;
   onAskAi: () => void;
+  /** もらったファイルを入れる */
+  onFile: (f: File) => void;
   /** フォルダを足す。戻り値は、その番号 */
   onAdd: () => string;
   onRename: (id: string, name: string) => void;
@@ -25,7 +28,7 @@ type Props = {
   onMove: (effect: string, to: string | null) => void;
   onPlace: (id: string, at: number) => void;
 };
-export function Library({ own, folders, view, onView, card, onNew, onAskAi, onAdd, onRename, onDrop, onMove, onPlace }: Props) {
+export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFile, onAdd, onRename, onDrop, onMove, onPlace }: Props) {
   /** 名前を変えているフォルダ */
   const [naming, setNaming] = useState<string | null>(null);
   const q = view.query.trim(), now = folders.list.find((f) => f.id === view.folder);
@@ -38,7 +41,7 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onAd
   const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), samples = SAMPLES.flatMap(hit);
   return <>
     <section className="own-effects">
-      <div className="listhead"><h2>わたしのエフェクト</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に下書きを作ってもらう</button></div>
+      <div className="listhead"><h2>わたしのエフェクト</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に下書きを作ってもらう</button><OpenFile onFile={onFile} /></div>
       {(own.length > 0 || folders.list.length > 0) && <div className="folders">
         <input type="text" placeholder="エフェクトをさがす" aria-label="エフェクトをさがす" value={view.query} onChange={(e) => onView({ ...view, query: e.target.value })} />
         <FolderTabs own={own} folders={folders} open={q ? undefined : now?.id ?? null} naming={naming} onNaming={setNaming} onGo={go}

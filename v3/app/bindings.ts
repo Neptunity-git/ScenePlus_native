@@ -23,13 +23,21 @@ export const commands = {
 	removeBox: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_box", { id }, options)),
 	/** エフェクトの一覧のフォルダを変えて、保存する */
 	setFolders: (folders: Folders, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_folders", { folders }, options)),
+	/** HTML を「ダウンロード」に置く。again なら、前に置いたものと入れ替える */
+	exportHtml: (name: string, html: string, again: boolean, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_html", { name, html, again }, options)),
+	/** 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる */
+	startFrames: (name: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("start_frames", { name }, options)),
+	/** 連番画像のフォルダに、1つ置く。data は base64 */
+	putFrames: (part: FramePart, data: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("put_frames", { part, data }, options)),
+	/** 連番画像を置き終えた。keep でなければ（途中でやめた）、置いたものを消す */
+	endFrames: (keep: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("end_frames", { keep }, options),
+	/** 前に置いたものを開く。どのファイルかは画面から受け取らないので、ほかのものは開けない */
+	openExported: (how: OpenHow, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_exported", { how }, options)),
 	setSettings: (settings: Settings, options?: InvokeOptions) => typedError<Settings, string>(__TAURI_INVOKE("set_settings", { settings }, options)),
 	screens: (options?: InvokeOptions) => __TAURI_INVOKE<Screen[]>("screens", undefined, options),
 	/** エンジンの強制オフのレバー。出ているものも消える。起動し直すと自動に戻る */
 	setStopped: (stopped: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_stopped", { stopped }, options),
 	setBusy: (busy: Busy, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_busy", { busy }, options),
-	/** 前に使っていたアプリの見分けを反対にして、そのアプリに戻る */
-	fixLastApp: (options?: InvokeOptions) => __TAURI_INVOKE<void>("fix_last_app", undefined, options),
 	panelAct: (act: PanelAct, options?: InvokeOptions) => __TAURI_INVOKE<void>("panel_act", { act }, options),
 	/** パネルから、画面に出してみる */
 	tryOut: (effects: string[], down: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("try_out", { effects, down }, options),
@@ -91,14 +99,6 @@ export const tauriEvents = {
 };
 
 /* Types */
-/**  パネルの前に使っていたアプリの見分け */
-export type AppJudge = {
-	name: string,
-	on: boolean,
-	/**  使う人が直した答えか */
-	fixed: boolean,
-};
-
 export type Board = {
 	version: number,
 	/**  いま使っているセット */
@@ -142,7 +142,12 @@ export type EffectSaved = {
 export type EngineState = {
 	on: boolean,
 	why: Why,
-	app?: AppJudge | null,
+};
+
+/**  置いた場所。画面に見せるだけの名前 */
+export type Exported = {
+	file: string,
+	folder: string,
 };
 
 export type Folder = {
@@ -157,6 +162,15 @@ export type Folders = {
 	/**  並んでいる順 */
 	list: Folder[],
 };
+
+/**  連番画像のフォルダに置くもの（ADR 0032）。ファイルの名前は、画面から受け取らずに、ここで決める */
+export type FramePart = 
+/**  1から数えた、何コマ目か */
+{ is: "frame"; n: number } | 
+/**  コマ割り画像 */
+{ is: "sheet"; cols: number; rows: number } | 
+/**  使い方の文書 */
+{ is: "guide" };
 
 export type FullScreenChanged = {
 	full: boolean,
@@ -226,6 +240,8 @@ export type Node = {
 	/**  コードの見た目で、箱の上に書いたコメント。前に作ったものには無い */
 	memo?: string | null,
 };
+
+export type OpenHow = "browser" | "folder";
 
 export type OverlayStart = {
 	/**  いまのセットで使うもの */

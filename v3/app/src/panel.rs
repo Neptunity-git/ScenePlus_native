@@ -35,7 +35,7 @@ pub fn show(app: &AppHandle) {
 /// 隠して、前に使っていたアプリに戻る。タスクバーには残る
 pub fn hide(app: &AppHandle) {
     let Some(w) = window(app) else { return };
-    let last = engine::look(|e| e.last.as_ref().map(|l| l.window));
+    let last = engine::look(|e| e.last);
     let _ = w.minimize();
     if let Some(h) = last.map(|h| HWND(h as _)) {
         unsafe {
