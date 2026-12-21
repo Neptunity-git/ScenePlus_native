@@ -66,9 +66,11 @@ function levelOf(n: Node): number | null {
 export const looksAround = (g: Graph) => onScreen(g).some((n) => n.kind === "hlsl" && swap(n.code.replace(/\r/g, "")) !== n.code.replace(/\r/g, ""));
 /** 目の場所が前へ進む道具を使っているか */
 export const rides = (g: Graph) => onScreen(g).some((n) => /\bskyEye\s*\(/.test(n.code) || n.code.includes("t * 0.15), r = normalize("));
+/** 初めからある素材のうち、叩いた瞬間だけ見えるもの。叩いたことにしないと、真っ黒になる */
+const ONCE = ["sample:thunder", "sample:confetti"];
 /** 背景にするときの、初めの置き方 */
 export function skyOf(g: Graph): Sky {
   const screen = screenOf(g), last = screen && liveWires(g).find((w) => w.to === screen.id), nodes = onScreen(g).filter((n) => n.kind === "hlsl");
   const levels = nodes.sort((a, b) => Number(b.id === last?.from) - Number(a.id === last?.from)).map(levelOf).filter((x) => x !== null);
-  return { level: Math.min(Math.max(levels[0] ?? 0, -1), 1), size: looksAround(g) ? 3.4 : 2, every: 0 };
+  return { level: Math.min(Math.max(levels[0] ?? 0, -1), 1), size: looksAround(g) ? 3.4 : 2, every: nodes.some((n) => ONCE.includes(n.base)) ? SKY_EVERY : 0 };
 }

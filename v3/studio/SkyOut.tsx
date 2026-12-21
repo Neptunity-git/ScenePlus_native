@@ -50,7 +50,7 @@ function Around({ page, effect, look }: { page: BoxesPage; effect: Effect; look:
 type Props = { page: BoxesPage; effect: Effect; onExport: (sky: Sky) => void; onClose: () => void };
 export function SkyDialog({ page, effect, onExport, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), look = useRef<Look>({ turn: 0, up: 0, touched: false });
-  const [again, setAgain] = useState(false), first = useMemo(() => skyOf(effect), [effect]);
+  const first = useMemo(() => skyOf(effect), [effect]), [again, setAgain] = useState(first.every > 0);
   const sky = { ...first, every: again ? SKY_EVERY : 0 };
   useEffect(() => { dialog.current!.showModal(); }, []);
   const close = () => dialog.current!.close();
@@ -59,10 +59,10 @@ export function SkyDialog({ page, effect, onExport, onClose }: Props) {
       <h1>ワールドの背景にする</h1>
       <p>Unity・VRChat のワールドを囲む空（スカイボックス）にします。<b>引っぱると、後ろも真上も見回せます。</b></p>
       <Around key={String(again)} page={page} effect={{ ...effect, id: "sky", show: { mode: "toggle" }, sky }} look={look} />
-      <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> {SKY_EVERY}秒ごとに、叩いたことにする（稲妻のような、叩いた瞬間だけ見えるもの向き）</label>
+      <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> {SKY_EVERY}秒ごとに、叩いたことにする（稲妻のような、叩いた瞬間だけ見えるもの向き。真っ黒なときは、入れてみてください）</label>
       <p className="about">{looksAround(effect)
-        ? "見わたす景色を描く道具を使っているので、その景色は、どちらを向いても本物のように続きます。"
-        : "平らな絵を、丸いレンズのように広げています。真横を向くと、鏡のような合わせ目が見えます。「夜の街」や「海」のような見わたす景色を AI に頼むと、合わせ目の無い背景になります。"}</p>
+        ? "街や海のような、見わたす景色を描く道具を使っているので、そこは、どちらを向いても続きます。空や雲を平らな絵で描いているときは、真横を向くと、空に鏡のような合わせ目が見えます。"
+        : "平らな絵を、丸いレンズのように広げています。真横を向くと、鏡のような合わせ目が見えます。「夜の街」や「海」のような見わたす景色を AI に頼むと、街や水面は、どちらを向いても続きます。"}</p>
       <div className="row"><button onClick={close}>やめる</button><span className="space" /><button className="yellow" onClick={() => { close(); onExport(sky); }}>書き出す</button></div>
     </dialog>
   );

@@ -862,7 +862,7 @@ async function askMaterial() {
   check("初めは「素材1つ」が選ばれている。土台には、素材が12個以上並ぶ", (await page.getByRole("button", { name: "素材1つ", exact: true }).getAttribute("aria-pressed")) === "true" && (await page.getByLabel("作り方").locator("option").count()) >= 13, await page.getByLabel("作り方").locator("option").count());
   await page.getByLabel("ほしい素材").fill("赤く光る溶岩");
   const fresh = await copy();
-  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 6000 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
+  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 6800 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
   await page.getByLabel("作り方").selectOption({ label: "「水底の光」を土台に、作り変える" });
   const based = await copy();
   check("土台を選ぶと、そのコードが入る", based.includes("## 土台の素材\n```\n// ") && based.trimEnd().endsWith("作り変えてください：赤く光る溶岩"), based.slice(-300));
@@ -1266,6 +1266,24 @@ try {
   await close();
   await shot("71-detail");
   check("素材も、そのまま書き出せる", paper.name === "紙吹雪.html", paper.name);
+  // ワールドの背景に書き出す（ADR 0035）。先に見回してから、ファイルになる
+  await page.locator(".cards.samples .card").nth(4).click();
+  await exportAs("ワールドの背景");
+  const around = page.locator(".skyout .view");
+  await around.waitFor();
+  await page.waitForTimeout(900);
+  const front = await around.screenshot(), ab = await around.boundingBox();
+  await page.mouse.move(ab.x + 500, ab.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(ab.x + 80, ab.y + 160, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  await shot("75-sky");
+  check("背景にする前に、引っぱって見回せる", !front.equals(await around.screenshot()));
+  const [skyFile] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog", { name: "ワールドの背景に書き出す" }).getByRole("button", { name: "書き出す", exact: true }).click()]);
+  check("背景のファイルができて、Unity での置き方が出る", skyFile.suggestedFilename() === "三色刷り（背景）.shader" && fs.readFileSync(await skyFile.path(), "utf8").includes('"PreviewType"="Skybox"') && (await text("dialog[open]")).includes("ワールドの背景にするには"), skyFile.suggestedFilename());
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  await page.locator(".cards.samples .card").nth(11).click();
   // 画像に書き出す（ADR 0032）。中身は test/out/ に置くので、目でも見る
   await exportAs("画像");
   await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 90000 });

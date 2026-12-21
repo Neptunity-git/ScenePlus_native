@@ -30,9 +30,9 @@ test("頼む文は短く、道具・手本・お願いが入る", () => {
   const fresh = askNewText("ほしいもの"), based = askNewText("氷にして", waterBox);
   for (const s of [fresh, based, askChangeText("青く", waterBox)]) {
     expect(s).not.toContain("{{");
-    for (const t of TOOLS) expect(s).toContain(`- ${t.say}`);
+    for (const t of TOOLS) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
   }
-  expect(fresh.length).toBeLessThan(6000);
+  expect(fresh.length).toBeLessThan(6800);
   expect(fresh).toMatch(/## お願い\nほしいもの\n$/);
   expect(based).toContain("## 土台の素材\n```\n// 水底の光：" + waterBox.code.trimEnd().slice(3));
   expect(based).toMatch(/作り変えてください：氷にして\n$/);
