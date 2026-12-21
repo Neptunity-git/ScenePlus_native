@@ -1,7 +1,7 @@
-// エフェクトの一覧：自分のもの（フォルダに分けられる。ADR 0027）と、見本。
+// エフェクトの一覧：自分のもの（フォルダに分けられる。ADR 0027）と、初めから入っている素材（ADR 0034）。
 import { useState, type ReactNode } from "react";
 import type { Effect } from "../engine/effect";
-import { SAMPLES } from "../engine/samples";
+import { CLEARS, COVERS } from "../engine/samples";
 import type { Folders, Mine } from "./backend";
 import { folderOf, found } from "./folders";
 import { OpenFile } from "./Files";
@@ -33,15 +33,15 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
   const [naming, setNaming] = useState<string | null>(null);
   const q = view.query.trim(), now = folders.list.find((f) => f.id === view.folder);
   const go = (folder: string | null) => onView({ folder, query: "" });
-  // さがしている間は、フォルダをまたいで、見本からも、見つかったものを全部並べる
+  // さがしている間は、フォルダをまたいで、素材からも、見つかったものを全部並べる
   const hit = (e: Effect) => {
     const where = folderOf(folders, e.id)?.name, box = q ? found(e, q, where) : "";
     return box === null ? [] : [card(e, q || !now ? where : undefined, box && `箱：${box}`)];
   };
-  const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), samples = SAMPLES.flatMap(hit);
+  const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit);
   return <>
     <section className="own-effects">
-      <div className="listhead"><h2>わたしのエフェクト</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に下書きを作ってもらう</button><OpenFile onFile={onFile} /></div>
+      <div className="listhead"><h2>わたしの素材と作品</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に下書きを作ってもらう</button><OpenFile onFile={onFile} /></div>
       {(own.length > 0 || folders.list.length > 0) && <div className="folders">
         <input type="text" placeholder="エフェクトをさがす" aria-label="エフェクトをさがす" value={view.query} onChange={(e) => onView({ ...view, query: e.target.value })} />
         <FolderTabs own={own} folders={folders} open={q ? undefined : now?.id ?? null} naming={naming} onNaming={setNaming} onGo={go}
@@ -54,7 +54,8 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
       {mine.length > 0 && <div className="cards mine">{mine}</div>}
       {now && !q && !mine.length && <p className="none">まだ空です。「全部」にあるエフェクトをつかんで、「{now.name}」の上に置くと入ります。このフォルダを開いたまま新しく作ったものも、ここに入ります。</p>}
     </section>
-    {samples.length > 0 && <><h2>見本</h2><div className="cards samples">{samples}</div></>}
-    {q && !mine.length && !samples.length && <p className="none">見つかりませんでした</p>}
+    {covers.length > 0 && <><h2>素材：画面をおおう</h2><div className="cards samples">{covers}</div></>}
+    {clears.length > 0 && <><h2>素材：うしろが透ける</h2><div className="cards samples">{clears}</div></>}
+    {q && !mine.length && !covers.length && !clears.length && <p className="none">見つかりませんでした</p>}
   </>;
 }

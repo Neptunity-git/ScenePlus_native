@@ -3,11 +3,11 @@ import { expect, test } from "vitest";
 import { boxOf, mainType, single, soloOf, type Graph, type Node } from "../engine/graph";
 import { JsBox, type Clock } from "../engine/net";
 import { partOf } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
 import { faceShader, PAST_POINTS, screenShader } from "../engine/shader";
 import { addPart, connect } from "../studio/edit";
 import { readDraft, GUIDE } from "../studio/draft";
 import { catOf } from "../studio/shelf";
+import { JS } from "./cases";
 import { suggestInside } from "../studio/suggest";
 
 const js = (code: string) => ({ kind: "js" as const, code });
@@ -47,7 +47,7 @@ function draw(dt, keyCount, up /* 量 */) {
 test("ctx があれば、絵の出口も付く。いままでの箱は、絵だけのまま", () => {
   expect(outs("function draw(ctx, w) { return { x }; }")).toEqual(["out image 絵：", "x number x："]);
   expect(outs("function draw(ctx) { if (a) return; ctx.fill(); }")).toEqual(["out image 絵："]);
-  for (const s of SAMPLES) expect(outs(s.nodes[0]!.code), s.name).toEqual(["out image 絵："]);
+  for (const s of JS) expect(outs(s.nodes[0]!.code), s.name).toEqual(["out image 絵："]);
 });
 test("出口がおかしいときは、直し方を言う", () => {
   const problem = (code: string) => boxOf(js(code)).problem;

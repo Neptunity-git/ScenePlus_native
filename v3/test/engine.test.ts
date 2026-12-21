@@ -4,9 +4,10 @@ import { boxOf, single } from "../engine/graph";
 import { SAMPLES } from "../engine/samples";
 import { Turn } from "../engine/turn";
 
-test("見本は、どれも引数を読み取れて、変えられる値がある", () => {
+test("素材は、どれも引数を読み取れて、変えられる値がある", () => {
   expect(new Set(SAMPLES.map((s) => s.id)).size).toBe(SAMPLES.length);
   for (const s of SAMPLES) {
+    expect([boxOf(s.nodes[0]!).problem, s.nodes[0]!.kind, s.nodes.length, s.show], `${s.name}：箱1つで、消え方は同じ`).toEqual([null, "hlsl", 2, { mode: "once", seconds: 4 }]);
     const values = boxOf(s.nodes[0]!).inputs;
     expect(values.length, s.name).toBeGreaterThan(2);
     for (const a of values) {

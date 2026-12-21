@@ -19,9 +19,12 @@ pub struct Board {
     pub sets: Vec<KeySet>,
 }
 impl Default for Board {
-    /// 見本5つを、となり合う A・S・D・F・G に置く。残りは空
+    /// 初めから入っている素材を、画面をおおう8つは Q〜I に、うしろが透ける4つは A〜F に置く。残りは空（ADR 0034）
     fn default() -> Self {
-        let keys = [("KeyA", "fireworks"), ("KeyS", "lightning"), ("KeyD", "crack"), ("KeyF", "impact"), ("KeyG", "charge")];
+        let keys = [
+            ("KeyQ", "chrome"), ("KeyW", "marble"), ("KeyE", "sand"), ("KeyR", "fractal"), ("KeyT", "riso"), ("KeyY", "water"), ("KeyU", "circle"), ("KeyI", "tube"),
+            ("KeyA", "thunder"), ("KeyS", "burning"), ("KeyD", "glass"), ("KeyF", "confetti"),
+        ];
         let keys = keys.map(|(k, e)| (k.to_string(), vec![format!("sample:{e}")])).into();
         Self { version: Self::VERSION, now: 0, sets: vec![KeySet { name: "セット 1".into(), keys }] }
     }
@@ -98,11 +101,11 @@ impl Default for Settings {
 mod tests {
     use super::*;
     #[test]
-    fn first_board_has_five_samples() {
+    fn first_board_has_every_material() {
         let b = Board::default().tidy();
         assert_eq!(b, Board::default());
-        assert_eq!(b.effects().len(), 5);
-        assert_eq!(b.keys()["KeyG"], ["sample:charge"]);
+        assert_eq!(b.effects().len(), 12);
+        assert_eq!(b.keys()["KeyF"], ["sample:confetti"]);
     }
     #[test]
     fn tidies_what_does_not_fit() {

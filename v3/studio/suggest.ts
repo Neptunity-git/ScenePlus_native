@@ -94,7 +94,7 @@ export function suggestWiring(text: string, at: number, g: Graph, names: Names, 
       return a.type === "image" ? (image ? `${key}: ${image.insert}` : emptyImage(key)) : `${key}: ${JSON.stringify(a.def)}`;
     });
     const all = next === "(" ? kind : boxLines(kind, args).join("\n").replace(/^箱\./, "").replace(/;$/, tail);
-    return { label: label(kind), insert: head(kind) + all, type: mainType(o), detail: part ? (o.kind === "js" ? "JavaScript" : "") : "見本", tip: about, also: `${kind} ${o.base.replace(/^\w+:/, "")} ${part?.also ?? ""}` };
+    return { label: label(kind), insert: head(kind) + all, type: mainType(o), detail: part ? (o.kind === "js" ? "JavaScript" : "") : "素材", tip: about, also: `${kind} ${o.base.replace(/^\w+:/, "")} ${part?.also ?? ""}` };
   });
   /** 行の終わりなら、次の値を続けて書けるように , を付ける */
   const comma = (list: Suggestion[]) => (!/^[^\S\n]*(\n|$|\/\/)/.test(after) ? list : list.map((s) => (s.back ? { ...s, insert: s.insert + ",", back: s.back + 1 } : { ...s, insert: s.insert + "," })));

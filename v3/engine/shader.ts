@@ -98,7 +98,7 @@ vec3 then${i}(int k) {
 function part(n: Node, wires: Wire[], past: boolean, unity = false): string {
   const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
   if (n.kind === "js") return jsPart(n, past);
-  let code = n.code;
+  let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
     const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = w && `box${w.from}_${w.out}`;
@@ -207,6 +207,33 @@ export function mendInts(src: string): string {
     if (/\bint\b|\[/.test(line)) return line;
     return line.replace(/(?<![\w.])(\d+)(?![\w.])/g, "$1.0");
   }).join("\n");
+}
+/** float3 に数1つを入れたときなどのエラーか。HLSL はそのまま広げてくれるが、GLSL はできない */
+export const mixesSizes = (raw: string) => /cannot convert|dimension mismatch/.test(raw);
+/** 「float3 x = 数;」を「float3 x = float3(数);」にする。AI がよく書く形。組み立てに失敗したときだけ使う（gl.ts）。右がもともと float3 でも、そのまま通る */
+export const mendWide = (src: string) => src.replace(/^([ \t]*)float([23]) (\w+) = ([^;\n]+);/gm, (all, sp: string, n: string, name: string, x: string) => {
+  let deep = 0;
+  for (const c of x) if ((deep += c === "(" ? 1 : c === ")" ? -1 : 0) === 0 && c === ",") return all; // 1行に2つ以上の変数
+  return `${sp}float${n} ${name} = float${n}(${x});`;
+});
+/** 「float3(数)」を、Unity でも通る「((float3)(数))」にする。中身が1つだけの書き方は、GLSL にしか無い */
+export function castWide(code: string): string {
+  let out = "", from = 0;
+  for (const m of code.matchAll(/\b(?:float|vec|half|fixed)[234]\s*\(/g)) {
+    if (m.index < from) continue;
+    let deep = 1, i = m.index + m[0].length, many = false;
+    for (; i < code.length && deep; i++) {
+      const c = code[i]!;
+      if (c === "(") deep++;
+      else if (c === ")") deep--;
+      else if (c === "," && deep === 1) many = true;
+    }
+    const inside = code.slice(m.index + m[0].length, i - 1);
+    if (deep) break;
+    out += code.slice(from, m.index) + (many || !inside.trim() ? m[0] + castWide(inside) + ")" : `((${m[0].slice(0, -1).trim()})(${castWide(inside)}))`);
+    from = i;
+  }
+  return out + code.slice(from);
 }
 /** シェーダーの英語のエラーを、直し方が分かる日本語にする */
 export function explain(raw: string): string {

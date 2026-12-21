@@ -25,10 +25,16 @@ interface Picture {
   paint(clock: Clock, opacity: number): void;
   /** コードが close() を呼んだ */
   readonly closed: boolean;
+  /** シェーダーで、画面の点を1つずつ計算する。重いときは、細かさを落とせる */
+  readonly heavy: boolean;
+  /** 前のコマに頼らない。好きな時刻の絵を、いきなり描ける */
+  readonly free: boolean;
 }
 
 /** JavaScript の箱1つだけのもの。シェーダーを通さずに、そのまま画面に描く */
 class Solo implements Picture {
+  readonly heavy = false;
+  readonly free = false;
   private box: JsBox;
   constructor(node: Node, private ctx: OffscreenCanvasRenderingContext2D) {
     this.box = new JsBox(node, ctx);
@@ -64,6 +70,7 @@ class Solo implements Picture {
 
 /** 箱をつないだもの。シェーダーで描く */
 class Mixed implements Picture {
+  readonly heavy = true;
   private net: Net;
   private program: Program;
   constructor(effect: Effect, from: ReturnType<typeof liveWires>[number], private canvas: OffscreenCanvas) {
@@ -84,6 +91,9 @@ class Mixed implements Picture {
   get closed() {
     return this.net.closed;
   }
+  get free() {
+    return !this.net.programs.length;
+  }
   restart() {
     this.net.restart();
   }
@@ -97,7 +107,7 @@ class Mixed implements Picture {
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false, heavy: false, free: true };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -114,6 +124,21 @@ let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], held = false, count 
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
+/** 描く面の細かさ。1 なら画面のまま。重い PC では落として、なめらかさを守る。消えるまでは上げない（出ている間に、くっきり・ぼんやりをくり返さないように） */
+let fine = 1, slow = 0, watched = 0;
+const COARSEST = 0.35;
+function watch(gap: number) {
+  slow += (Math.min(gap, 100) - slow) * 0.1;
+  if (++watched < 20) return;
+  watched = 0;
+  if (slow > 24) fine = Math.max(fine * 0.8, COARSEST);
+}
+/** 出るたびに、前がなめらかだったら、少しだけ細かく戻してみる */
+function rewatch() {
+  if (slow && slow < 18) fine = Math.min(fine * 1.12, 1);
+  [slow, watched] = [16, 0];
+}
+
 /** 消す。描く面は小さく縮めて待つ（ADR 0012 判断2） */
 function finish() {
   turn?.stop();
@@ -125,7 +150,8 @@ function frame() {
   if (!running || !canvas || !picture || !turn) return;
   const now = performance.now(), at = turn.tick(now);
   if (!at) return finish();
-  if (canvas.width !== size.width || canvas.height !== size.height) [canvas.width, canvas.height] = [size.width, size.height];
+  const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
+  if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
     picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse }, at.opacity);
   } catch (e) {
@@ -133,6 +159,7 @@ function frame() {
     return finish();
   }
   if (drawnAt) {
+    if (picture.heavy) watch(now - drawnAt);
     stat.frames++;
     [stat.width, stat.height] = [canvas.width, canvas.height];
     stat.seconds += (now - drawnAt) / 1000;
@@ -160,7 +187,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
-  for (let t = 0; t <= at; t += 1 / 60) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, mouse: [0.5, 0.5] }, 1);
+  for (let t = 0; t <= at; t += 1 / 60) if (!p.free || t + 1 / 60 > at) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, mouse: [0.5, 0.5] }, 1);
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
 }
@@ -243,6 +270,7 @@ function hear(m: ToWorker) {
       held = true;
       if (turn.press(performance.now())) {
         picture.restart();
+        rewatch();
         [stat, waiting, drawnAt, count] = [noStat(), [], 0, 0];
       }
       count++;

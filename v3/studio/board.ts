@@ -25,6 +25,11 @@ export const forget = (b: Board, id: string): Board => ({
   ...b,
   sets: b.sets.map((s) => ({ ...s, keys: Object.fromEntries(Object.entries(s.keys).map(([k, ids]) => [k, ids.filter((x) => x !== id)] as const).filter(([, ids]) => ids.length)) })),
 });
+/** もう無いエフェクトを、全部のセットのキーから外す。無ければ、そのまま返す */
+export function known(b: Board, ids: ReadonlySet<string>): Board {
+  const gone = new Set(b.sets.flatMap((s) => Object.values(s.keys).flat()).filter((id) => !ids.has(id)));
+  return [...gone].reduce(forget, b);
+}
 export const clearKeys = (b: Board) => change(b, { keys: {} });
 export const rename = (b: Board, name: string) => (name.trim() ? change(b, { name: name.trim().slice(0, 40) }) : b);
 export const goSet = (b: Board, i: number): Board => ({ ...b, now: Math.min(Math.max(i, 0), b.sets.length - 1) });

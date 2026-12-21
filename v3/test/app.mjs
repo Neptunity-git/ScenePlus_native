@@ -12,7 +12,7 @@ const put = (id, effect) => {
   fs.mkdirSync(path.join(dir, "effects", id), { recursive: true });
   fs.writeFileSync(path.join(dir, "effects", id, "effect.json"), JSON.stringify({ id, show: { mode: null, seconds: null, out: null }, shot: 0.5, ...effect }));
 };
-put("my-a1old", { version: 1, name: "前の形", code: fs.readFileSync(path.join(root, "engine/samples/impact.js"), "utf8"), values: { word: "前の形" } });
+put("my-a1old", { version: 1, name: "前の形", code: fs.readFileSync(path.join(root, "test/js/impact.js"), "utf8"), values: { word: "前の形" } });
 const part = (id, name, kind = "hlsl") => ({ id, name, base: name && "box:" + name, kind, code: name ? fs.readFileSync(path.join(root, "engine/parts", name + ".hlsl"), "utf8") : "", values: {}, to: {}, x: id * 230, y: 0 });
 put("my-a2glow", { version: 2, name: "光る波紋", nodes: [part(1, "ripple"), part(2, "glow"), part(3, "glow"), part(4, "", "screen")], wires: [1, 2, 3].map((from) => ({ from, out: "out", to: from + 1, slot: "picture" })) });
 const app = spawn(path.join(root, "app/target/release/sceneplus.exe"), ["demo", dir], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9337" } });
@@ -39,8 +39,8 @@ try {
   check("パネルと透明な画面が開く", !!panel && !!overlay, pages().map((p) => p.url()));
   const errors = [];
   for (const p of [panel, overlay]) p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 7, null, { timeout: 15000 });
-  check("見本と、しまってあったものの、小さな絵ができる", true);
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 14, null, { timeout: 30000 });
+  check("素材と、しまってあったものの、小さな絵ができる", true);
   check("前の形のファイルも読める", (await panel.locator(".cards.mine .name").allInnerTexts()).join("|") === "光る波紋|前の形", await panel.locator(".cards.mine .name").allInnerTexts());
   const sample = (i) => panel.locator(".cards.samples .card").nth(i);
   const labels = await panel.locator(".k b").allInnerTexts();
@@ -65,29 +65,29 @@ try {
   await panel.locator(".folderstrip .tab").waitFor();
   check("開いていたフォルダから始まる", (await panel.locator(".folderstrip .tab").getAttribute("aria-pressed")) === "true" && (await panel.locator(".cards.mine .name").allInnerTexts()).join() === "光る波紋");
   await panel.locator(".folders .tab", { hasText: "全部" }).click();
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 7, null, { timeout: 15000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 14, null, { timeout: 30000 });
   await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();
   await sample(2).click();
   await wait(300);
-  check("割り当てが、ファイルに残る", saved().sets[0].keys.Space?.[0] === "sample:crack", saved());
+  check("割り当てが、ファイルに残る", saved().sets[0].keys.Space?.[0] === "sample:sand", saved());
   await panel.locator(".toast").waitFor();
   await panel.getByRole("button", { name: "外す", exact: true }).click();
   await wait(300);
   check("外すと、ファイルからも消える", !saved().sets[0].keys.Space);
 
-  // 見本を変えると、コピーがファイルに残り、キーが替わり、透明な画面に出る
+  // 素材を変えると、コピーがファイルに残り、キーが替わり、透明な画面に出る
   const mine = () => (fs.existsSync(path.join(dir, "effects")) ? fs.readdirSync(path.join(dir, "effects")).filter((id) => !id.startsWith("my-a")) : []);
   await panel.locator("[data-key=KeyF]").click();
   await panel.getByRole("button", { name: "中身を変える" }).click();
   await wait(500);
   check("開いただけでは、何も残らない", mine().length === 0, mine());
-  await panel.getByRole("slider", { name: "大きさ", exact: true }).fill("300");
-  await panel.getByLabel("文字", { exact: true }).fill("できた");
+  await panel.getByRole("slider", { name: "紙の大きさ", exact: true }).fill("2");
+  await panel.getByLabel("金の色", { exact: true }).fill("#00aaff");
   await wait(900);
   const [id] = mine(), file = () => JSON.parse(fs.readFileSync(path.join(dir, "effects", id, "effect.json"), "utf8"));
-  check("変えると、コピーがファイルに残る", mine().length === 1 && file().name === "わたしのドン！" && file().version === 2 && file().nodes[0].values.size === 300 && file().nodes[0].values.word === "できた", id && file());
+  check("変えると、コピーがファイルに残る", mine().length === 1 && file().name === "わたしの紙吹雪" && file().version === 2 && file().nodes[0].values.size === 2 && file().nodes[0].values.gold === "#00aaff", id && file());
   check("開いたキーが、コピーに替わる", saved().sets[0].keys.KeyF?.[0] === id, saved());
   await panel.screenshot({ path: path.join(root, "test/out/app-make.png") });
   await panel.getByRole("button", { name: "画面に出してみる" }).click();
@@ -144,7 +144,7 @@ try {
   console.log("× 途中で止まりました", e);
 }
 const code = await Promise.race([ended, wait(40000).then(() => "終わらない")]);
-check("見本を全部出して、自分で終わる", code === 0, code);
+check("素材を全部出して、自分で終わる", code === 0, code);
 const perf = fs.readdirSync(path.join(dir, "perf")).flatMap((f) => fs.readFileSync(path.join(dir, "perf", f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l).v));
 check("エフェクトのエラーが無い", !perf.some((v) => v.problem), perf.filter((v) => v.problem));
 check("作ったものが、透明な画面に出た", perf.some((v) => v.frames && v.id?.startsWith("my-")), perf.map((v) => v.id));
@@ -152,8 +152,8 @@ for (const id of ["my-a1old", "my-a2glow"]) check(`${id} が、透明な画面�
 const glow = perf.find((v) => v.frames && v.id === "my-a2glow");
 if (glow) console.log(`　シェーダーの箱（光る波紋）：${glow.width}×${glow.height}、${(glow.frames / glow.seconds).toFixed(1)}fps、25ms を超えたコマ ${glow.longFrames}/${glow.frames}、キーの知らせ→描くまで ${glow.late[0]?.toFixed(1)}ms`);
 const runs = perf.filter((v) => v.frames), late = runs.flatMap((v) => v.late).sort((a, b) => a - b);
-// 拡大率によっては、2px 大きくなる
-check("描く面が、画面と同じ大きさ（つぶれていない）", runs.length > 0 && runs.every((v) => [v.width, v.height].every((n, i) => Math.abs(n - screenSize[i]) <= 2)), [runs.map((v) => [v.width, v.height]), screenSize]);
+// 拡大率によっては、2px 大きくなる。重いときは、縦横の比はそのままで、細かさを落とす
+check("描く面が、画面と同じ形（つぶれていない）", runs.length > 0 && runs.every((v) => v.width <= screenSize[0] + 2 && Math.abs(v.width / v.height - screenSize[0] / screenSize[1]) < 0.02), [runs.map((v) => [v.width, v.height]), screenSize]);
 const sum = (k) => runs.reduce((n, v) => n + v[k], 0);
 console.log(`　${runs[0]?.width}×${runs[0]?.height}、${(sum("frames") / sum("seconds")).toFixed(1)}fps、25ms を超えたコマ ${sum("longFrames")}/${sum("frames")}、キーの知らせ→描くまで 中央 ${late[late.length >> 1]?.toFixed(1)}ms・最大 ${late.at(-1)?.toFixed(1)}ms`);
 // WebView は、本体より少し遅れて終わる

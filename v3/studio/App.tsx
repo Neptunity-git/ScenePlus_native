@@ -53,7 +53,7 @@ type Making = { from: string; code: string | null; kept: boolean; h: History<Min
 type Out = { effect: Effect; box?: MyBox };
 
 export function App({ backend, start }: { backend: Backend; start: PanelStart }) {
-  const [board, setBoard] = useState(start.board);
+  const [board, setBoard] = useState(() => b.known(start.board, new Set([...SAMPLES, ...start.effects].map((e) => e.id))));
   const [settings, setSettings] = useState(start.settings);
   const [engine, setEngine] = useState(start.state);
   const [chosen, setChosen] = useState<Chosen>(null);
@@ -128,6 +128,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     else keepWithUndo(next, swap ? `${key}を${effect}に替えました` : `${key}に${effect}を重ねました（${ids.length}つ一緒に出ます）`);
     return ids;
   };
+  // アプリから無くなった素材が、キーに残っていたら外す。外さないと、何も出ないキーが、ほかのアプリに届かない
+  useEffect(() => { if (board !== start.board) keep(board); }, []); // 開いたときに1回だけ
   /** 変えて、元に戻すボタンを出す */
   const keepWithUndo = (next: Board, text: string) => {
     const before = board;
@@ -211,7 +213,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     settle(id);
     const { code, from } = making;
     if (code) keep(b.replace(board, code, from, id)); // キーから開いたなら、そのキーも、変えたほうに替わる
-    say(`あなたの「${title}」ができました（見本はそのまま）${code ? `。「${name(code)}」のキーも替わりました` : ""}`);
+    say(`あなたの「${title}」ができました（もとの素材はそのまま）${code ? `。「${name(code)}」のキーも替わりました` : ""}`);
   };
   const editNow: Edit = (f, mark) => {
     const h = makingNow.current?.h, next = h && f(h.now);

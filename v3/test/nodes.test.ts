@@ -3,7 +3,8 @@ import { howOf, onlyValuesDiffer } from "../engine/effect";
 import { boxOf, costOf, liveWires, lookOf, MAX_COST, nodeOf, portsOf, shapeOf, soloOf, type Graph } from "../engine/graph";
 import { demoOf, firstCodeOf, PARTS, partOf, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
-import { faceShader, mendInts, screenShader, troublesOf } from "../engine/shader";
+import { JS } from "./cases";
+import { faceShader, mendInts, mendWide, screenShader, troublesOf } from "../engine/shader";
 import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/edit";
 import { allSeen, fit, heightOf, inSpot, outSpot, wireCurve, wireUnder } from "../studio/layout";
 
@@ -55,11 +56,9 @@ test("線を何もない所で放したとき、つながる箱だけが選べ�
   }
   expect(addJoined(g, color, part("万華鏡"), spot)).toContain("形が違う");
 });
-test("見本は、JavaScript の箱1つのまま、速い描き方で動く", () => {
-  for (const s of SAMPLES) {
-    expect(soloOf(s)?.name).toBe(s.name);
-    expect(firstCodeOf(s.nodes[0]!)?.code).toBe(s.nodes[0]!.code);
-  }
+test("JavaScript の箱1つだけなら、速い描き方で動く。素材は、もとのコードに戻せる", () => {
+  for (const s of JS) expect(soloOf(s)?.name).toBe(s.name);
+  for (const s of SAMPLES) expect(firstCodeOf(s.nodes[0]!)?.code).toBe(s.nodes[0]!.code);
   expect(soloOf(starter())).toBeNull();
 });
 test("値・名前・場所を変えただけなら、作り直さない", () => {
@@ -146,4 +145,8 @@ test("整数と小数のまぜこぜは、箱のコードの中だけを、行�
 test("入口の口は、箱の番号が残っていれば、もとの箱に戻せる", () => {
   expect(firstCodeOf(starter().nodes[2]!)?.code).toBe(partOf("box:ripple")!.code);
   expect(portsOf(starter().nodes[3]!).map((a) => a.name)).toEqual(["picture"]);
+});
+test("float3 に数1つを入れる書き方を、GLSL で通る形にする", () => {
+  expect(mendWide("  float3 c = noise(p) * 0.5;\n  float2 a = f(p, q);")).toBe("  float3 c = float3(noise(p) * 0.5);\n  float2 a = float2(f(p, q));");
+  expect(mendWide("  float3 c = a, d = b;"), "1行に2つ以上なら、触らない").toBe("  float3 c = a, d = b;");
 });

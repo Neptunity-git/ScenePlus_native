@@ -4,9 +4,10 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { boxOf } from "../engine/graph";
 import { starter } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
 import { toUnity } from "../engine/unity";
-import { ALL } from "./cases";
+import { castWide } from "../engine/shader";
+import { SAMPLES } from "../engine/samples";
+import { ALL, JS } from "./cases";
 
 const named = <T extends object>(name: string, g: T) => ({ ...g, id: name, name });
 const ok = (r: ReturnType<typeof toUnity>) => {
@@ -35,7 +36,14 @@ test("色の値は float4 で受け取り、画面の色に戻して箱に渡す
 });
 
 test("JavaScript の箱が入っていれば断り、画像の書き出しをすすめる印を付ける", () => {
-  for (const e of SAMPLES) expect(toUnity(e)).toMatchObject({ js: true });
+  for (const e of JS) expect(toUnity(e)).toMatchObject({ js: true });
+  for (const e of SAMPLES) expect(toUnity(e), e.name).toHaveProperty("shader");
+});
+
+test("中身が1つだけの float3(…) は、Unity でも通る形にする", () => {
+  expect(castWide("float3 a = float3(0.5); float2 b = float2(1.0, 2.0);")).toBe("float3 a = ((float3)(0.5)); float2 b = float2(1.0, 2.0);");
+  expect(castWide("c = float3(dot(a, b)) + vec2(vec3(x).x, 1.0);")).toBe("c = ((float3)(dot(a, b))) + vec2(((vec3)(x)).x, 1.0);");
+  expect(castWide("float4 f(float2 uv) { return float4(uv, 0.0, 1.0); }")).toBe("float4 f(float2 uv) { return float4(uv, 0.0, 1.0); }");
 });
 
 test("HLSL の箱だけのものは、どれも書き出せる。括弧の数も合う", () => {

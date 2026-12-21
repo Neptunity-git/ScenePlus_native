@@ -8,7 +8,7 @@ const labels = ALL.split(" ").map((s) => {
   const cut = s.indexOf(":");
   return cut < 0 ? { code: s, label: s.replace(/^(Digit|Key|Numpad)/, "") } : { code: s.slice(0, cut), label: s.slice(cut + 1) };
 });
-const firstBoard = (): Board => ({ version: 1, now: 0, sets: [{ name: "セット 1", keys: Object.fromEntries(["KeyA", "KeyS", "KeyD", "KeyF", "KeyG"].map((k, i) => [k, [SAMPLES[i]!.id]])) }] });
+const firstBoard = (): Board => ({ version: 1, now: 0, sets: [{ name: "セット 1", keys: Object.fromEntries(["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyA", "KeyS", "KeyD", "KeyF"].map((k, i) => [k, [SAMPLES[i]!.id]])) }] });
 
 export async function openBrowser(): Promise<Backend> {
   const code = await (await fetch("./boxes.js")).text();
