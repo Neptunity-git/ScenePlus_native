@@ -107,7 +107,10 @@ export function realTools(code: string, keep = ""): string {
   return next;
 }
 /** AI がよくする書き方の違いを、そろえる。最後の引数のうしろの「)」がコメントの前にあると、主役の関数が見つからない。float3(0.5) は、Unity では動かない */
-const tidy = (code: string) => code.replace(/(\n[ \t]*float3?\s+\w+)[ \t]*\)([ \t]*\/\/[^\n]*)\n\s*\{/g, "$1$2\n) {")
+const tidy = (code: string) => code
+  // 1行目の「名前」という字まで、そのまま写してくる（「// 名前：雨の窓辺 — 雨粒の向こうの街」）
+  .replace(/^\s*\/\/[ \t]*(?:素材の)?名前[ \t]*[：:][ \t]*([^\n]*)/, (_, s: string) => `// ${/[：:]/.test(s) ? s : s.replace(/\s*(?:[—―–]+|\s-\s)\s*/, "：")}`)
+  .replace(/(\n[ \t]*float3?\s+\w+)[ \t]*\)([ \t]*\/\/[^\n]*)\n\s*\{/g, "$1$2\n) {")
   .replace(/\bfloat([234])\(\s*(-?\d+(?:\.\d*)?)\s*\)/g, (_, n: string, x: string) => `float${n}(${Array(Number(n)).fill(x).join(", ")})`);
 /** AI の答えのコードを、そのまま箱に入れられる形にする。keep：土台か、いまのコード */
 export const finishCode = (code: string, keep = "") => withTools(realTools(tidy(code), withoutTools(keep)));

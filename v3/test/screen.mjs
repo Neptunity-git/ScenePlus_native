@@ -394,6 +394,7 @@ async function joins() {
   check("入口からも引ける。言葉でしぼれる", (await names()).join() === "キー", await names());
   await page.keyboard.press("Enter");
   check("Enter で足すと、つながっている", (await line()) === 4 && (await page.locator(".node").count()) === 5 && (await text(".toast")).includes("につなぎました") && (await page.getByLabel("箱の名前").inputValue()) === "キー", [await line(), await text(".toast")]);
+  await page.waitForTimeout(100); // 人の速さ。足してから 0.02 秒は、欄に打っている途中の扱いが残る
   await page.keyboard.press("Control+z");
   check("1回の「戻す」で、箱も線も戻る", (await line()) === 3 && (await page.locator(".node").count()) === 4, await line());
   await pull(port("ゆらぎ", "out", "なめらか"), empty);

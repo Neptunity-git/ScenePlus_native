@@ -44,6 +44,8 @@ test("答えから、名前とコードを取り出し、呼んだ道具だけ�
   expect(functions.sort()).toEqual(["cells", "dice", "film", "lava", "neon", "noise", "spread"]); // spread が noise を、noise が dice を使う
   expect(m.code.startsWith("// 溶岩：")).toBe(true);
   expect(readMaterial(LAVA.replace("溶岩：", "とても長い説明の文が、名前の代わりに書いてある"))!.name).toBe("AI の素材");
+  // 2026-12-22 の ChatGPT の2回目の「雨の窓」：「名前」という字まで写してきた
+  for (const head of ["名前：溶岩 — ", "素材の名前: 溶岩：", "名前：溶岩 - "]) expect(readMaterial(LAVA.replace("溶岩：", head))!.code, head).toBe(m.code);
   expect(readMaterial(LAVA)!.code, "囲みが無くても読む").toBe(m.code);
   expect(withTools(m.code), "2回足さない").toBe(m.code);
   expect(readMaterial("作れません")).toBeNull();
