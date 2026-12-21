@@ -1,7 +1,7 @@
 # 0033: Unity の `.shader` への書き出しの、細かい形
 
 - 日付: 2026-12-18
-- 状態: 採用中（判断1・2は発案者が選んだ。ほかは Claude が決めて作った。発案者の確認はまだ）
+- 状態: 採用中（判断1・2は発案者が選んだ。ほかは Claude が決めて作った。2026-12-22 に発案者が、Unity で使えることを確かめた）
 - 補うもの：[ADR 0008](0008-ai-code-box-and-unity-export.md) 判断1・5（Built-in の Unlit の `.shader` 1つ。持っていけないものは決まった値にする）、
   [ADR 0028](0028-image-sequence-export.md) 判断3（`.shader` は HLSL の箱だけで作ったものに限る）。backlog V9 の (4)
 
