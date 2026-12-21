@@ -1,5 +1,5 @@
 // シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
-import { troublesOf, VERTEX, type Trouble } from "./shader";
+import { mendInts, mixesInts, troublesOf, VERTEX, type Trouble } from "./shader";
 
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
 /** uniform に入れるもの：数・色や場所・数の並び・絵 */
@@ -37,6 +37,16 @@ export class Gl {
       this.known.set(src, old);
       return old;
     }
+    let made = this.build(src);
+    // 整数と小数のまぜこぜだけなら、直してもう1回。それでもだめなら、もとのまちがいを見せる
+    if (Array.isArray(made) && made.some((t) => mixesInts(t.raw))) {
+      const again = this.build(mendInts(src));
+      if (!Array.isArray(again)) made = again;
+    }
+    this.known.set(src, made);
+    return made;
+  }
+  private build(src: string): Program | Trouble[] {
     const { gl } = this, prog = gl.createProgram(), fragment = this.shader(gl.FRAGMENT_SHADER, src);
     gl.attachShader(prog, this.vertex);
     gl.attachShader(prog, fragment);
@@ -54,7 +64,6 @@ export class Gl {
       gl.deleteProgram(prog);
     }
     gl.deleteShader(fragment);
-    this.known.set(src, made);
     return made;
   }
   /** 使っていないシェーダーを片付ける */

@@ -214,7 +214,9 @@ export function readDraft(text: string, mine: Part[] = []): Draft | null {
     const from = find(a), to = find(b), bad = (why: string) => void notes.push(`線「${a} -> ${b}」：${why}`);
     if (!from.node || !to.node) { bad(`「${from.node ? b : a}」という箱がありません`); continue; }
     const outs = boxOf(from.node).outputs, ins = boxOf(to.node).inputs, isEnd = to.node === nodeOf(g, end.id);
-    const out = from.port ? named(outs, from.port) : outs.find((o) => isEnd && o.type === "image") ?? outs[0];
+    let out = from.port ? named(outs, from.port) : outs.find((o) => isEnd && o.type === "image") ?? outs[0];
+    // 出口が1つだけなら、名前が違っても、そこから出す。AI は、出口の名前を知らずに、入口の名前を書くことがある（2026-12-18 の ChatGPT の答え）
+    if (!out && outs.length === 1) bad(`「${from.port}」という出口が無いので、「${(out = outs[0]!).label}」から出しました`);
     if (!out) { bad(from.port ? `「${from.port}」という出口がありません${outs.length ? `（「${from.node.name}」の出口は${list(outs)}）` : ""}` : "出口がありません"); continue; }
     let slot = isEnd ? ins[0] : to.port ? named(ins, to.port) : ins.find((x) => x.port && x.type === out.type && !g.wires.some((w) => w.to === to.node!.id && w.slot === x.name));
     if (!slot && to.port) {

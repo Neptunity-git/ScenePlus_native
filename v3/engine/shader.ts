@@ -191,10 +191,27 @@ void main() {
 
 /** うまく動かないところ。box は箱の番号（分からなければ 0）、line はその箱のコードの行（分からなければ 0） */
 export type Trouble = { box: number; line: number; text: string; raw: string };
+/** 整数と小数をまぜて計算したときのエラーか。HLSL はまぜてよいが、GLSL はできない */
+export const mixesInts = (raw: string) => /const int|\bint\b/.test(raw) && /convert|operand|overloaded/.test(raw);
+/** 整数と小数がまざった箱のコードを、GLSL で通る形にする。AI はよくまぜる（2026-12-18 の確認では、for の数え数 i に小数を掛けていた）。
+ * 組み立てに失敗したときだけ使う（gl.ts）。for (int i …) { の i は、小数の写しに替え、ほかの行の整数の数字は小数にする。
+ * int や [ ] のある行は、整数のままでよいので触らない。行の数は変えない（まちがいの行の番号がずれないように） */
+export function mendInts(src: string): string {
+  let inBox = false;
+  return src.split("\n").map((line) => {
+    const mark = line.match(/^#line 1 (\d+)$/);
+    if (mark) inBox = mark[1] !== "0";
+    if (!inBox || mark || /^\s*#/.test(line)) return line;
+    if (/\bfor\s*\(\s*int\b/.test(line))
+      return line.replace(/\bfor\s*\(\s*int\s+(\w+)([^{]*)\)\s*\{/, (_, v: string, rest: string) => `for (int ${v}_n${rest.replace(new RegExp(`\\b${v}\\b`, "g"), `${v}_n`)}) { float ${v} = float(${v}_n);`);
+    if (/\bint\b|\[/.test(line)) return line;
+    return line.replace(/(?<![\w.])(\d+)(?![\w.])/g, "$1.0");
+  }).join("\n");
+}
 /** シェーダーの英語のエラーを、直し方が分かる日本語にする */
 export function explain(raw: string): string {
   let m;
-  if (/const int|\bint\b/.test(raw) && /convert|operand|overloaded/.test(raw)) return "整数と小数が混ざっています。1 は 1.0 のように書いてください";
+  if (mixesInts(raw)) return "整数と小数が混ざっています。数字の 1 は 1.0 のように、for で数える int の i は float(i) のように書いてください";
   if ((m = raw.match(/'(\w+)' : undeclared identifier/))) return `「${m[1]}」という名前が見つかりません（打ち間違い？）`;
   if ((m = raw.match(/'(\w+)' : no matching overloaded function/))) return `「${m[1]}」の名前が違うか、渡している値の数や種類が合っていません`;
   if ((m = raw.match(/'(.*?)' : syntax error/))) return `「${m[1]}」のあたりの書き方がおかしいです（; や ) の抜け？）`;
