@@ -20,6 +20,8 @@ import { addFree, cut, removeNode, sameWire, setCode } from "./edit";
 import { copyOf, EffectOf, freeName, isMine, newId, newOne, twinOf, useMine } from "./effects";
 import { ExportedDialog, SameNameDialog, TouchedDialog, useFileDrop } from "./Files";
 import { FilmDialog, useFilmOut } from "./FilmOut";
+import { UnityDialog, type UnityState } from "./UnityOut";
+import { shaderName, toUnity } from "../engine/unity";
 import * as F from "./folders";
 import { Header } from "./Header";
 import { begin, change, redo, undo, type History } from "./history";
@@ -65,6 +67,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const ask = (what: "all" | "box") => { (document.activeElement as HTMLElement | null)?.blur(); setAsking(what); };
   /** 書き出したもの。kept：鍵ではないと言われた文字 */
   const [exported, setExported] = useState<{ out: Out; made: Exported; secrets: Secret[]; kept: ReadonlySet<string> } | null>(null);
+  const [unity, setUnity] = useState<(UnityState & { id: string }) | null>(null);
   /** もらったファイルのうち、手で直してあるもの。箱に戻してよいかを聞いている */
   const [touched, setTouched] = useState<Unpacked | null>(null);
   /** もらった箱のうち、道具箱に同じ名前のものがあるもの。どうするかを聞いている */
@@ -371,6 +374,24 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     const now = makingNow.current, effect = now?.kept && now.h.now.id === id ? now.h.now : effectOf(id);
     if (effect) void film.start(effect);
   };
+  // Unity の .shader（ADR 0033）。JavaScript の箱があれば、画像の書き出しをすすめる
+  const exportUnity = async (id: string) => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const now = makingNow.current, effect = now?.kept && now.h.now.id === id ? now.h.now : effectOf(id);
+    if (!effect || exporting.current) return;
+    const r = toUnity(effect), name = shaderName(effect.name);
+    if ("problem" in r) return r.js ? setUnity({ id, name, why: r.problem }) : say(r.problem);
+    exporting.current = true;
+    try {
+      // 1枚描いてみて、動かないものは書き出さない
+      if (!(await monitor.current?.shot(effect))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
+      setUnity({ id, name, made: await backend.exportShader(effect.name, r.shader), fixed: r.fixed });
+    } catch (why) {
+      say(`書き出せませんでした：${(why as Error).message}`);
+    } finally {
+      exporting.current = false;
+    }
+  };
   const exportBox = useCallback((box: MyBox) => void giveOut({ effect: showBox(box), box }), [giveOut]);
   const keysText = (keys: string[]) => (keys.length ? `全部動かすには、あなたの鍵（${keys.join("、")}）が要ります。ただし、通信を使うところは、まだ ScenePlus+ では動きません` : "");
   const takeIn = (got: Unpacked) => {
@@ -553,7 +574,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onName={(n) => editNow((now) => ({ ...now, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }), "名前")}
           onUndo={past.length ? () => goBack(undo) : undefined} onRedo={future.length ? () => goBack(redo) : undefined}
           onAskAi={() => ask("all")} onResetLayout={dock.reset}
-          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onExport={() => exportHtml(making.kept ? draft.id : making.from)} onAskKey={() => goHome(true)} />
+          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onHtml={() => exportHtml(making.kept ? draft.id : making.from)} onFrames={() => exportFrames(making.kept ? draft.id : making.from)} onUnity={() => void exportUnity(making.kept ? draft.id : making.from)} onAskKey={() => goHome(true)} />
       ) : <Fragment>
       <section className="band" aria-label="セット">
         <SetBar board={board} onGo={(i) => { setWait(null); setChosen(null); keep(b.goSet(board, i)); }} onAdd={() => { setWait(null); setChosen(null); keep(b.addSet(board)); }}
@@ -597,7 +618,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           ))}</div>
           {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onGive={exportBox} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
-          onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
+          onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onUnity={(id) => void exportUnity(id)} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />}
@@ -609,6 +630,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void giveOut(exported.out, new Set([...exported.kept, s.text]), true)} />}
       {film.filming && <FilmDialog f={film.filming} onCancel={film.cancel} onClose={film.close}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { film.close(); say(e.message); })} />}
+      {unity && <UnityDialog key={"made" in unity ? unity.made.file : unity.id} s={unity} onClose={() => setUnity(null)} onFrames={() => exportFrames(unity.id)}
+        onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setUnity(null); say(e.message); })} />}
       {touched && <TouchedDialog name={touched.what === "box" ? touched.box.name : touched.effect.name} box={touched.what === "box"} onTake={() => takeIn(touched)} onClose={() => setTouched(null)} />}
       {clash && <SameNameDialog name={clash.old.name} onReplace={() => putBox(clash.got, clash.old)} onBoth={() => putBox(clash.got)} onClose={() => setClash(null)} />}
       <Toast note={note} onClose={() => setNote(null)} />

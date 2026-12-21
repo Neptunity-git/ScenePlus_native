@@ -166,3 +166,8 @@ dialog { width: min(520px, 90vw); padding: 22px; background: #070b10; color: var
 .exported { width: min(620px, 94vw); max-height: 94vh; overflow: auto; } .exported p { margin: 10px 0 14px; } .exported ul { margin: 6px 0 14px; padding-left: 20px; } .exported li { margin: 6px 0; line-height: 1.6; } .exported li b { color: var(--cyan); } .exported .row + h2 { margin-top: 20px; } .exported progress { display: block; width: 100%; height: 12px; margin: 14px 0 4px; accent-color: var(--cyan); }
 .keysout { margin: 16px 0; padding: 2px 14px; border: 1px solid var(--yellow); background: #1a1800; }
 .panel.dropping::after { content: "ここに放すと入ります（エフェクトは一覧へ、箱は道具箱へ）"; position: fixed; inset: 10px; z-index: 100; display: grid; place-items: center; border: 3px dashed var(--yellow); background: #000b; color: var(--yellow); font-size: 24px; pointer-events: none; }
+/* 「書き出す」の選ぶ窓（ExportMenu.tsx） */
+.exportmenu { position: fixed; z-index: 55; display: flex; flex-direction: column; padding: 6px; background: #071416; border: 1px solid var(--cyan); box-shadow: 0 8px 30px #000; }
+.exportmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 8px 10px; border: 0; color: var(--text); text-align: left; white-space: normal; font: 14px/1.5 var(--ui); }
+.exportmenu button b { color: var(--cyan); font: bold 15px/1.4 var(--cyber); } .exportmenu button span { color: #b9d0d2; font-size: 13px; }
+.exportmenu button:hover, .exportmenu button:focus-visible { background: color-mix(in srgb, var(--cyan) 14%, transparent); box-shadow: none; outline: 0; }

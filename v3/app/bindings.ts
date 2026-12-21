@@ -25,6 +25,8 @@ export const commands = {
 	setFolders: (folders: Folders, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("set_folders", { folders }, options)),
 	/** HTML を「ダウンロード」に置く。again なら、前に置いたものと入れ替える */
 	exportHtml: (name: string, html: string, again: boolean, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_html", { name, html, again }, options)),
+	/** Unity の .shader を「ダウンロード」に置く（ADR 0033）。同じ名前があれば、上書きせずに番号を付ける */
+	exportShader: (name: string, text: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_shader", { name, text }, options)),
 	/** 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる */
 	startFrames: (name: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("start_frames", { name }, options)),
 	/** 連番画像のフォルダに、1つ置く。data は base64 */

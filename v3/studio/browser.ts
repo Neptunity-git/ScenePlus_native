@@ -37,6 +37,13 @@ export async function openBrowser(): Promise<Backend> {
       a.click();
       return { file, folder: "ダウンロード" };
     },
+    exportShader: async (name, text) => {
+      const file = `${name.replace(/[\\/:*?"<>|]/g, "_")}.shader`, a = document.createElement("a");
+      a.href = last = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+      a.download = file;
+      a.click();
+      return { file, folder: "ダウンロード" };
+    },
     // 置いたものは、自動の確認で数えられるように、ページに覚えておくだけ
     startFrames: async (name) => { (window as { frames_?: unknown[] }).frames_ = []; return { file: `${name}（連番画像）`, folder: "ダウンロード" }; },
     putFrames: async (part, data) => void (window as { frames_?: unknown[] }).frames_?.push({ ...part, data }),
