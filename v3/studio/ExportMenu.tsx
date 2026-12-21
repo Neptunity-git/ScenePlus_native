@@ -8,11 +8,14 @@ export type ExportWays = {
   onFrames: () => void;
   /** Unity の .shader にする */
   onUnity: () => void;
+  /** Unity のワールドを囲む背景にする */
+  onSky: () => void;
 };
 const WAYS: { label: string; about: string; run: keyof ExportWays }[] = [
   { label: "HTML", about: "人に渡したり、ブラウザで動かしたりできる、1つのファイルにします", run: "onHtml" },
   { label: "画像", about: "背景が透明な連番画像と、コマ割り画像にします。動画編集・Blender・Unity で使えます", run: "onFrames" },
   { label: "Unity", about: "Unity・VRChat で使えるシェーダー（.shader）にします。HLSL の箱だけで作ったものに限ります", run: "onUnity" },
+  { label: "ワールドの背景", about: "Unity・VRChat のワールドを囲む空にします。書き出す前に、見回して確かめられます", run: "onSky" },
 ];
 const WIDTH = 320;
 
@@ -23,7 +26,7 @@ export function ExportMenu({ className, ...ways }: ExportWays & { className?: st
   const toggle = () => {
     if (at) return close(false);
     // 欄のふちで切れないよう、画面に対して置く。下に場所が無ければ、上に出す
-    const r = button.current!.getBoundingClientRect(), up = r.bottom + 260 > innerHeight;
+    const r = button.current!.getBoundingClientRect(), up = r.bottom + 330 > innerHeight;
     setAt({ x: Math.max(Math.min(r.left, innerWidth - WIDTH - 10), 10), y: up ? innerHeight - r.top + 4 : r.bottom + 4, up });
   };
   useLayoutEffect(() => { if (at) menu.current?.querySelector("button")?.focus(); }, [at]);
@@ -44,7 +47,7 @@ export function ExportMenu({ className, ...ways }: ExportWays & { className?: st
     return () => { removeEventListener("pointerdown", outside, true); removeEventListener("keydown", key, true); removeEventListener("resize", away); };
   }, [at]);
   return <>
-    <button ref={button} className={className} aria-label="書き出す" aria-haspopup="menu" aria-expanded={!!at} title="HTML・画像・Unity のどれかにして、ほかで使えるようにする" onClick={toggle}>書き出す ▾</button>
+    <button ref={button} className={className} aria-label="書き出す" aria-haspopup="menu" aria-expanded={!!at} title="HTML・画像・Unity・ワールドの背景のどれかにして、ほかで使えるようにする" onClick={toggle}>書き出す ▾</button>
     {at && <div ref={menu} className="exportmenu" role="menu" aria-label="書き出し方" style={{ left: at.x, width: WIDTH, [at.up ? "bottom" : "top"]: at.y }}>
       {WAYS.map((w) => (
         <button key={w.run} role="menuitem" aria-label={`${w.label} に書き出す`} onClick={() => { close(false); ways[w.run](); }}>

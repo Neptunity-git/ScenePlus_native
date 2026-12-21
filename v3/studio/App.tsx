@@ -22,7 +22,9 @@ import { copyOf, EffectOf, freeName, isMine, newId, newOne, twinOf, useMine } fr
 import { ExportedDialog, SameNameDialog, TouchedDialog, useFileDrop } from "./Files";
 import { FilmDialog, useFilmOut } from "./FilmOut";
 import { UnityDialog, type UnityState } from "./UnityOut";
-import { shaderName, toUnity } from "../engine/unity";
+import type { Sky } from "../engine/sky";
+import { shaderName, skyName, toUnity } from "../engine/unity";
+import { SkyDialog } from "./SkyOut";
 import * as F from "./folders";
 import { Header } from "./Header";
 import { begin, change, redo, undo, type History } from "./history";
@@ -70,6 +72,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 書き出したもの。kept：鍵ではないと言われた文字 */
   const [exported, setExported] = useState<{ out: Out; made: Exported; secrets: Secret[]; kept: ReadonlySet<string> } | null>(null);
   const [unity, setUnity] = useState<(UnityState & { id: string }) | null>(null);
+  const [skying, setSkying] = useState<Effect | null>(null);
   /** もらったファイルのうち、手で直してあるもの。箱に戻してよいかを聞いている */
   const [touched, setTouched] = useState<Unpacked | null>(null);
   /** もらった箱のうち、道具箱に同じ名前のものがあるもの。どうするかを聞いている */
@@ -410,17 +413,19 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     if (effect) void film.start(effect);
   };
   // Unity の .shader（ADR 0033）。JavaScript の箱があれば、画像の書き出しをすすめる
-  const exportUnity = async (id: string) => {
+  // around は、ワールドの背景にするとき（ADR 0035）。ask なら、先に見回して確かめてもらう
+  const exportUnity = async (id: string, around?: Sky | "ask") => {
     (document.activeElement as HTMLElement | null)?.blur();
     const now = makingNow.current, effect = now?.kept && now.h.now.id === id ? now.h.now : effectOf(id);
     if (!effect || exporting.current) return;
-    const r = toUnity(effect), name = shaderName(effect.name);
+    const sky = around === "ask" ? undefined : around, r = toUnity(effect, sky), name = sky ? skyName(effect.name) : shaderName(effect.name);
     if ("problem" in r) return r.js ? setUnity({ id, name, why: r.problem }) : say(r.problem);
     exporting.current = true;
     try {
       // 1枚描いてみて、動かないものは書き出さない
       if (!(await monitor.current?.shot(effect))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
-      setUnity({ id, name, made: await backend.exportShader(effect.name, r.shader), fixed: r.fixed });
+      if (around === "ask") return setSkying(effect);
+      setUnity({ id, name, made: await backend.exportShader(sky ? `${effect.name}（背景）` : effect.name, r.shader), fixed: r.fixed, sky: !!sky });
     } catch (why) {
       say(`書き出せませんでした：${(why as Error).message}`);
     } finally {
@@ -626,7 +631,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onName={(n) => editNow((now) => ({ ...now, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }), "名前")}
           onUndo={past.length ? () => goBack(undo) : undefined} onRedo={future.length ? () => goBack(redo) : undefined}
           onAskAi={() => ask(simple ? "box" : "all")} onResetLayout={dock.reset}
-          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onHtml={() => exportHtml(making.kept ? draft.id : making.from)} onFrames={() => exportFrames(making.kept ? draft.id : making.from)} onUnity={() => void exportUnity(making.kept ? draft.id : making.from)} onAskKey={() => goHome(true)} />
+          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onHtml={() => exportHtml(making.kept ? draft.id : making.from)} onFrames={() => exportFrames(making.kept ? draft.id : making.from)} onUnity={() => void exportUnity(making.kept ? draft.id : making.from)} onSky={() => void exportUnity(making.kept ? draft.id : making.from, "ask")} onAskKey={() => goHome(true)} />
       ) : <Fragment>
       <section className="band" aria-label="セット">
         <SetBar board={board} onGo={(i) => { setWait(null); setChosen(null); keep(b.goSet(board, i)); }} onAdd={() => { setWait(null); setChosen(null); keep(b.addSet(board)); }}
@@ -671,7 +676,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel simple={simple} effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onGive={exportBox} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
           {lone && <Switch simple={simple} onSwitch={swap} />}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
-          onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onUnity={(id) => void exportUnity(id)} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
+          onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onUnity={(id) => void exportUnity(id)} onSky={(id) => void exportUnity(id, "ask")} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />}
@@ -683,6 +688,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void giveOut(exported.out, new Set([...exported.kept, s.text]), true)} />}
       {film.filming && <FilmDialog f={film.filming} onCancel={film.cancel} onClose={film.close}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { film.close(); say(e.message); })} />}
+      {skying && <SkyDialog key={skying.id} page={backend.boxes} effect={skying} onExport={(sky) => void exportUnity(skying.id, sky)} onClose={() => setSkying(null)} />}
       {unity && <UnityDialog key={"made" in unity ? unity.made.file : unity.id} s={unity} onClose={() => setUnity(null)} onFrames={() => exportFrames(unity.id)}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setUnity(null); say(e.message); })} />}
       {touched && <TouchedDialog name={touched.what === "box" ? touched.box.name : touched.effect.name} box={touched.what === "box"} onTake={() => takeIn(touched)} onClose={() => setTouched(null)} />}

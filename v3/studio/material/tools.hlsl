@@ -185,9 +185,21 @@ float3 wet(float3 c, float3 d) {
   v += 0.9 * smoothstep(0.30, 0.12, length(n - float2(-0.38, 0.46))) + 0.25 * smoothstep(0.28, 0.0, length((n - float2(0.30, -0.62)) * float2(0.7, 1.6)));
   return lerp(c, v, d.z);
 }
+//@ float3 skyDir(float2 p, float down)：画面の場所 p から見ている向き（長さ 1。.x は右、.y は上、.z は奥）。down は地平線の高さ。空・海・街・山など、見わたす景色を自分で描くときは、この向きで計算する（ワールドの背景に書き出したとき、見回せるようになる）
+float3 skyDir(float2 p, float down) {
+  return normalize(float3(p.x, p.y - down, 1.7));
+}
+//@ float2 skySpot(float3 r, float down)：skyDir の逆。向き r が見える、画面の場所。映りこみに
+float2 skySpot(float3 r, float down) {
+  return r.xy / max(r.z, 0.2) * 1.7 + float2(0.0, down);
+}
+//@ float3 skyEye(float high, float ahead)：見わたす景色を見ている、目の場所。high は高さ、ahead は前へ進んだ長さ
+float3 skyEye(float high, float ahead) {
+  return float3(0.0, high, ahead);
+}
 //@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t)：高い所から見わたす、立体の夜の街の色（ビル・窓明かり・車の流れる通り・もや・夜空の全部入り）。これだけで写真として完成しているので、お願いに無いもの（bokeh・stars・雨・雲など）を上に重ねない。night・warm・cool は夜・暖かい明かり・冷たい明かりの色、tall は見る高さ（1 はビルの間、3 は展望台、4 は空の上）、t を進めると前へ飛ぶ（t は「time * 速さ + 街の番号」。街の番号は 0〜500 のどれかで、番号ごとに街並みが変わる。お願いに合わせて、毎回ちがう番号を選ぶ）。空は p.y が 0.2 * tall より上。重いので、1つの点につき2回まで
 float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {
-  float3 o = float3(0.0, 0.5 + 0.8 * tall, t * 0.15), r = normalize(float3(p.x + 0.25, p.y - 0.20 * tall, 1.7));
+  float3 o = skyEye(0.5 + 0.8 * tall, t * 0.15), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);
   float3 lamp = lerp(warm, float3(1.0, 0.85, 0.65), 0.35);
   // 空：地平線に近いほど、街の明かりで明るい
   float up = max(r.y, 0.0);
