@@ -98,7 +98,7 @@ vec3 then${i}(int k) {
 function part(n: Node, wires: Wire[], past: boolean, unity = false): string {
   const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
   if (n.kind === "js") return jsPart(n, past);
-  let code = n.code;
+  let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
     const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = w && `box${w.from}_${w.out}`;
@@ -191,10 +191,54 @@ void main() {
 
 /** うまく動かないところ。box は箱の番号（分からなければ 0）、line はその箱のコードの行（分からなければ 0） */
 export type Trouble = { box: number; line: number; text: string; raw: string };
+/** 整数と小数をまぜて計算したときのエラーか。HLSL はまぜてよいが、GLSL はできない */
+export const mixesInts = (raw: string) => /const int|\bint\b/.test(raw) && /convert|operand|overloaded/.test(raw);
+/** 整数と小数がまざった箱のコードを、GLSL で通る形にする。AI はよくまぜる（2026-12-18 の確認では、for の数え数 i に小数を掛けていた）。
+ * 組み立てに失敗したときだけ使う（gl.ts）。for (int i …) { の i は、小数の写しに替え、ほかの行の整数の数字は小数にする。
+ * int や [ ] のある行は、整数のままでよいので触らない。行の数は変えない（まちがいの行の番号がずれないように） */
+export function mendInts(src: string): string {
+  let inBox = false;
+  return src.split("\n").map((line) => {
+    const mark = line.match(/^#line 1 (\d+)$/);
+    if (mark) inBox = mark[1] !== "0";
+    if (!inBox || mark || /^\s*#/.test(line)) return line;
+    if (/\bfor\s*\(\s*int\b/.test(line))
+      return line.replace(/\bfor\s*\(\s*int\s+(\w+)([^{]*)\)\s*\{/, (_, v: string, rest: string) => `for (int ${v}_n${rest.replace(new RegExp(`\\b${v}\\b`, "g"), `${v}_n`)}) { float ${v} = float(${v}_n);`);
+    if (/\bint\b|\[/.test(line)) return line;
+    return line.replace(/(?<![\w.])(\d+)(?![\w.])/g, "$1.0");
+  }).join("\n");
+}
+/** float3 に数1つを入れたときなどのエラーか。HLSL はそのまま広げてくれるが、GLSL はできない */
+export const mixesSizes = (raw: string) => /cannot convert|dimension mismatch/.test(raw);
+/** 「float3 x = 数;」を「float3 x = float3(数);」にする。AI がよく書く形。組み立てに失敗したときだけ使う（gl.ts）。右がもともと float3 でも、そのまま通る */
+export const mendWide = (src: string) => src.replace(/^([ \t]*)float([23]) (\w+) = ([^;\n]+);/gm, (all, sp: string, n: string, name: string, x: string) => {
+  let deep = 0;
+  for (const c of x) if ((deep += c === "(" ? 1 : c === ")" ? -1 : 0) === 0 && c === ",") return all; // 1行に2つ以上の変数
+  return `${sp}float${n} ${name} = float${n}(${x});`;
+});
+/** 「float3(数)」を、Unity でも通る「((float3)(数))」にする。中身が1つだけの書き方は、GLSL にしか無い */
+export function castWide(code: string): string {
+  let out = "", from = 0;
+  for (const m of code.matchAll(/\b(?:float|vec|half|fixed)[234]\s*\(/g)) {
+    if (m.index < from) continue;
+    let deep = 1, i = m.index + m[0].length, many = false;
+    for (; i < code.length && deep; i++) {
+      const c = code[i]!;
+      if (c === "(") deep++;
+      else if (c === ")") deep--;
+      else if (c === "," && deep === 1) many = true;
+    }
+    const inside = code.slice(m.index + m[0].length, i - 1);
+    if (deep) break;
+    out += code.slice(from, m.index) + (many || !inside.trim() ? m[0] + castWide(inside) + ")" : `((${m[0].slice(0, -1).trim()})(${castWide(inside)}))`);
+    from = i;
+  }
+  return out + code.slice(from);
+}
 /** シェーダーの英語のエラーを、直し方が分かる日本語にする */
 export function explain(raw: string): string {
   let m;
-  if (/const int|\bint\b/.test(raw) && /convert|operand|overloaded/.test(raw)) return "整数と小数が混ざっています。1 は 1.0 のように書いてください";
+  if (mixesInts(raw)) return "整数と小数が混ざっています。数字の 1 は 1.0 のように、for で数える int の i は float(i) のように書いてください";
   if ((m = raw.match(/'(\w+)' : undeclared identifier/))) return `「${m[1]}」という名前が見つかりません（打ち間違い？）`;
   if ((m = raw.match(/'(\w+)' : no matching overloaded function/))) return `「${m[1]}」の名前が違うか、渡している値の数や種類が合っていません`;
   if ((m = raw.match(/'(.*?)' : syntax error/))) return `「${m[1]}」のあたりの書き方がおかしいです（; や ) の抜け？）`;

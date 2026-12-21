@@ -148,7 +148,7 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; pad
 .slider { display: flex; align-items: center; gap: 12px; } .slider input { flex: 1; min-width: 0; accent-color: var(--cyan); cursor: pointer; } .slider output { width: 3.6em; text-align: right; font: 13px var(--cyber); }
 .layers + .big { margin-top: 10px; }
 .place { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; } .place select { flex: 1; min-width: 0; }
-.cards.mine { margin-bottom: 24px; }
+.list .cards { margin-bottom: 24px; }
 
 .detail .order { margin: 8px 0 0; font-size: 14px; }
 

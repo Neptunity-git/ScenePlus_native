@@ -2,12 +2,13 @@ import { expect, test } from "vitest";
 import { onlyValuesDiffer } from "../engine/effect";
 import { boxOf, valueOf } from "../engine/graph";
 import { SAMPLES } from "../engine/samples";
+import { JS } from "./cases";
 import { setValue } from "../studio/edit";
 import { copyOf, freeName, newId, snap, stepOf } from "../studio/effects";
 import { begin, change, redo, undo } from "../studio/history";
 
-test("見本のコピーは、見本を変えない", () => {
-  const sample = SAMPLES.find((s) => s.id === "sample:charge")!, mine = copyOf(sample, ["わたしのためて放つ"]);
+test("コピーは、もとのものを変えない", () => {
+  const sample = JS.find((s) => s.name === "ためて放つ")!, mine = copyOf(sample, ["わたしのためて放つ"]);
   expect(mine).toMatchObject({ name: "わたしのためて放つ 2", nodes: sample.nodes, wires: sample.wires, show: { mode: "hold", seconds: null, out: 1.3 } });
   expect(mine.id).toMatch(/^my-[a-z0-9]+$/);
   expect(onlyValuesDiffer(mine, { ...sample, id: mine.id }), "書いていない出し方と null は、同じ").toBe(true);
@@ -32,7 +33,7 @@ test("スライダーの刻みは、きりのよい数", () => {
   expect(snap(0.002, 0.02, 0.01234)).toBe(0.0123);
   expect([snap(60, 420, 999), snap(60, 420, -1), snap(1, 1, 5)]).toEqual([420, 60, 1]);
 });
-test("見本の初めの値は、スライダーの刻みに乗っている", () => {
+test("素材の初めの値は、スライダーの刻みに乗っている", () => {
   for (const s of SAMPLES) for (const a of boxOf(s.nodes[0]!).inputs) if (a.type === "number") expect(snap(a.min, a.max, a.def as number), `${s.name} の ${a.label}`).toBe(a.def);
 });
 test("戻す・やり直す。続けて動かした分は、1回で戻る", () => {

@@ -1,5 +1,5 @@
 // シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
-import { troublesOf, VERTEX, type Trouble } from "./shader";
+import { mendInts, mendWide, mixesInts, mixesSizes, troublesOf, VERTEX, type Trouble } from "./shader";
 
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
 /** uniform に入れるもの：数・色や場所・数の並び・絵 */
@@ -37,6 +37,20 @@ export class Gl {
       this.known.set(src, old);
       return old;
     }
+    let made = this.build(src);
+    // HLSL では動くのに GLSL では動かない書き方だけなら、直してもう1回。それでもだめなら、もとのまちがいを見せる
+    if (Array.isArray(made) && made.some((t) => mixesInts(t.raw) || mixesSizes(t.raw))) {
+      for (const mend of [mendWide, mendInts, (s: string) => mendInts(mendWide(s))]) {
+        const next = mend(src), again = next === src ? made : this.build(next);
+        if (Array.isArray(again)) continue;
+        made = again;
+        break;
+      }
+    }
+    this.known.set(src, made);
+    return made;
+  }
+  private build(src: string): Program | Trouble[] {
     const { gl } = this, prog = gl.createProgram(), fragment = this.shader(gl.FRAGMENT_SHADER, src);
     gl.attachShader(prog, this.vertex);
     gl.attachShader(prog, fragment);
@@ -54,7 +68,6 @@ export class Gl {
       gl.deleteProgram(prog);
     }
     gl.deleteShader(fragment);
-    this.known.set(src, made);
     return made;
   }
   /** 使っていないシェーダーを片付ける */

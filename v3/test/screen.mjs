@@ -236,7 +236,7 @@ async function folders() {
   await undo();
   check("移したのを、元に戻す", (await tabs()).includes("配信用1"), await tabs());
   await tab("配信用").click();
-  check("フォルダを開くと、中のものだけが並ぶ。見本は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 5 && (await page.locator(".card .where").count()) === 0, await cards());
+  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 12 && (await page.locator(".card .where").count()) === 0, await cards());
   await card("やったー").click();
   await open("コピーを作る");
   check("コピーは、もとと同じフォルダに入る", (await cards()).split("|").sort().join("|") === "やったー|やったー 3", await cards());
@@ -270,8 +270,8 @@ async function folders() {
   await find.fill("やったー");
   check("さがすと、フォルダをまたいで並ぶ。合わない見本は出ない", (await cards()).split("|").sort().join("|") === "やったー|やったー 2" && (await page.locator(".cards.samples").count()) === 0, await cards());
   await shot("73-search");
-  await find.fill("ドン");
-  check("見本も、さがせる", (await text(".cards.samples .name")) === "ドン！", await text(".cards.samples .name"));
+  await find.fill("ひび");
+  check("素材も、さがせる", (await text(".cards.samples .name")) === "ひび割れ", await text(".cards.samples .name"));
   await find.fill("ありえない名前");
   check("見つからないときは、そう出る", (await text(".list .none")) === "見つかりませんでした", await text(".list .none"));
   await tab("配信用").click();
@@ -715,7 +715,7 @@ async function rename() {
   check("絵を2回続けてクリックすると、エディターで開く", (await input.inputValue()) === "やったー", await input.inputValue());
   await tab("パネル").click();
   await key("KeyS").dblclick();
-  check("キーを2回続けてクリックしても、エディターで開く", (await input.inputValue()) === "わたしの落雷", await input.inputValue());
+  check("キーを2回続けてクリックしても、エディターで開く", (await input.inputValue()) === "わたしの燃えるふち", await input.inputValue());
   await tab("パネル").click();
   check("戻ると、そのキーを選んだまま。見本は変わらない", (await text(".detail h1")).startsWith("「S」") && (await cards()) === "わたしのエフェクト|やったー", [await text(".detail h1"), await cards()]);
 }
@@ -897,21 +897,21 @@ async function complete(area, now) {
 
 try {
   await page.goto("http://127.0.0.1:4179/");
-  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 5, null, { timeout: 20000 });
-  check("見本5つの小さな絵ができる", true);
-  check("初めの割り当て", (await text(".k:not(.empty)")).replace(/\s+/g, " ") === "A 打ち上げ花火|S 落雷|D 画面が割れる|F ドン！|G ためて放つ", await text(".k:not(.empty)"));
+  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 12, null, { timeout: 20000 });
+  check("素材12個の小さな絵ができる", true);
+  check("初めの割り当て", (await text(".k:not(.empty)")).replace(/\s+/g, " ") === "Q 溶けた金属|W 墨流し|E 歌う砂|R 折り紙の回廊|T 三色刷り|Y 水底の光|U 魔法陣|I ブラウン管|A 稲妻|S 燃えるふち|D ひび割れ|F 紙吹雪", await text(".k:not(.empty)"));
   check("キーは68個", (await page.locator(".k").count()) === 68, await page.locator(".k").count());
   await shot("1-first");
 
   const quiet = await painted();
   await page.evaluate(() => addEventListener("message", ({ data }) => { if (data.t === "off" && data.stat?.frames) window.drawn = [data.stat.width, data.stat.height]; }));
-  for (const [i, name] of ["打ち上げ花火", "落雷", "画面が割れる", "ドン！", "ためて放つ"].entries()) {
+  for (const [i, name] of (await text(".card .name")).split("|").entries()) {
     await page.locator(".card").nth(i).click();
-    await page.waitForTimeout(i === 1 ? 90 : 550);
+    await page.waitForTimeout(550);
     const on = await painted();
     check(`${name}が、MONITOR に出る`, on > 0.004, on);
   }
-  await page.waitForTimeout(4200);
+  await page.waitForTimeout(5200);
   const [drawn, view] = await page.evaluate(() => { const v = document.querySelector(".monitor .view"); return [window.drawn, [v.clientWidth, v.clientHeight]]; });
   check("描く面が、MONITOR と同じ大きさ（つぶれていない）", !!drawn && drawn.every((n, i) => Math.abs(n - view[i]) <= 1), [drawn, view]);
   check("時間がたつと、消える", (await painted()) <= quiet + 0.0005, [quiet, await painted()]);
@@ -920,22 +920,22 @@ try {
   await page.getByRole("button", { name: "キーに割り当てる", exact: true }).click();
   check("キーを待っている間は、エフェクトを出さない", await until(() => document.querySelector(".status").textContent === "割り当てるキーを待っています"), await text(".status"));
   await page.keyboard.press("KeyJ");
-  check("本物のキーで割り当てる", (await text("[data-key=KeyJ]")).includes("打ち上げ花火"));
-  check("出るキーが分かる", (await text(".card .keys")).startsWith("A J|"), await text(".card .keys"));
+  check("本物のキーで割り当てる", (await text("[data-key=KeyJ]")).includes("溶けた金属"));
+  check("出るキーが分かる", (await text(".card .keys")).startsWith("Q J|"), await text(".card .keys"));
 
   await page.locator(".card").nth(1).dragTo(key("Space"));
-  check("引っぱって割り当てる", (await text("[data-key=Space]")).includes("落雷"));
+  check("引っぱって割り当てる", (await text("[data-key=Space]")).includes("墨流し"));
   await key("Space").dragTo(key("KeyA"));
-  check("キーからキーへ引っぱると、入れ替わる", (await text("[data-key=Space]")).includes("花火") && (await text("[data-key=KeyA]")).includes("落雷"));
+  check("キーからキーへ引っぱると、入れ替わる", (await text("[data-key=Space]")).includes("稲妻") && (await text("[data-key=KeyA]")).includes("墨流し"));
   const onKey = (code) => key(code).getAttribute("title"), onA = () => onKey("KeyA"), undo = page.locator(".toast").getByRole("button", { name: "元に戻す" });
   await page.locator(".card").nth(3).dragTo(key("KeyA"));
-  check("入っているキーに引っぱると、重なる", (await onA()) === "ドン！ ＋ 落雷" && (await text("[data-key=KeyA] .count")) === "2", await onA());
+  check("入っているキーに引っぱると、重なる", (await onA()) === "折り紙の回廊 ＋ 墨流し" && (await text("[data-key=KeyA] .count")) === "2", await onA());
   const boxes = page.frames().find((f) => f.parentFrame());
   const fronts = () => boxes.evaluate(() => [...document.querySelectorAll("canvas")].map((c) => Number(c.style.zIndex)));
   await page.waitForTimeout(150);
-  const z = await fronts(); // 並びは見本の順：花火・落雷・割れる・ドン！・ためて放つ
+  const z = await fronts(); // 並びは素材の順：溶けた金属・墨流し・歌う砂・折り紙の回廊…
   check("MONITOR では、あとから重ねたものが一番手前に、全部出る", z[3] === Math.max(...z) && z[1] === z[3] - 1, z);
-  check("キーに、両方の名前と絵が出る", (await text("[data-key=KeyA] .names > span")) === "ドン！|＋落雷" && (await key("KeyA").evaluate((k) => k.style.backgroundImage.split("blob:").length)) === 3, await text("[data-key=KeyA] .names > span"));
+  check("キーに、両方の名前と絵が出る", (await text("[data-key=KeyA] .names > span")) === "折り紙の回廊|＋墨流し" && (await key("KeyA").evaluate((k) => k.style.backgroundImage.split("blob:").length)) === 3, await text("[data-key=KeyA] .names > span"));
   await shot("2-stacked");
   const row = (i) => page.locator(".layers .on").nth(i), names = () => text(".layers .on b");
   /** 行をつかんで、ほかの行の所まで動かす */
@@ -948,43 +948,43 @@ try {
     await page.mouse.up();
   }
   await page.setViewportSize({ width: 1180, height: 1000 });
-  check("一覧は、上が手前", (await names()) === "ドン！|落雷", await names());
+  check("一覧は、上が手前", (await names()) === "折り紙の回廊|墨流し", await names());
   await pull(1, 0, async () => {
     await page.waitForTimeout(250);
     const [a, b] = [await row(0).boundingBox(), await row(1).boundingBox()];
     check("つかんでいる間に、ほかの行がよける", b.y < a.y, [a, b]);
     await shot("2-moving");
   });
-  check("つかんで動かすと、順番が変わる", (await names()) === "落雷|ドン！" && (await onA()) === "落雷 ＋ ドン！", [await names(), await onA()]);
+  check("つかんで動かすと、順番が変わる", (await names()) === "墨流し|折り紙の回廊" && (await onA()) === "墨流し ＋ 折り紙の回廊", [await names(), await onA()]);
   await page.waitForTimeout(150);
   const z2 = await fronts();
   check("並べ替えたとおりに、手前に出る", z2[1] === Math.max(...z2) && z2[3] === z2[1] - 1, z2);
   await page.locator(".layers .grip").nth(0).press("ArrowDown");
-  check("矢印キーでも、順番が変わる", (await names()) === "ドン！|落雷", await names());
+  check("矢印キーでも、順番が変わる", (await names()) === "折り紙の回廊|墨流し", await names());
   await undo.click();
-  check("並べ替えを、元に戻す", (await names()) === "落雷|ドン！", await names());
+  check("並べ替えを、元に戻す", (await names()) === "墨流し|折り紙の回廊", await names());
   await pull(0, 1);
-  check("上から下へも動かせる", (await names()) === "ドン！|落雷", await names());
+  check("上から下へも動かせる", (await names()) === "折り紙の回廊|墨流し", await names());
   await page.setViewportSize({ width: 1180, height: 780 });
   await page.locator(".card").nth(3).dragTo(key("KeyA"));
-  check("同じものは、2つ入らない", (await onA()) === "ドン！ ＋ 落雷" && (await text(".toast")).includes("もう"), await text(".toast"));
+  check("同じものは、2つ入らない", (await onA()) === "折り紙の回廊 ＋ 墨流し" && (await text(".toast")).includes("もう"), await text(".toast"));
   await page.getByRole("button", { name: "＋ 重ねて出す" }).click();
   await page.locator(".card").nth(0).click();
-  check("ボタンから重ねる", (await onA()) === "打ち上げ花火 ＋ ドン！ ＋ 落雷", await onA());
+  check("ボタンから重ねる", (await onA()) === "溶けた金属 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
   await undo.click();
-  check("重ねたのを、元に戻す", (await onA()) === "ドン！ ＋ 落雷", await onA());
+  check("重ねたのを、元に戻す", (await onA()) === "折り紙の回廊 ＋ 墨流し", await onA());
   await page.locator(".card").nth(2).click();
   await page.getByRole("button", { name: "キーに割り当てる", exact: true }).click();
   await page.keyboard.press("KeyA");
-  check("本物のキーで選んでも、重なる", (await onA()) === "画面が割れる ＋ ドン！ ＋ 落雷", await onA());
+  check("本物のキーで選んでも、重なる", (await onA()) === "歌う砂 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
   await page.getByRole("button", { name: "ほかのものに替える" }).click();
   await page.locator(".card").nth(4).click();
-  check("ほかのものに替える", (await onA()) === "ためて放つ", await onA());
+  check("ほかのものに替える", (await onA()) === "三色刷り", await onA());
   await undo.click();
   await page.getByRole("button", { name: "外す", exact: true }).last().click();
-  check("外す", (await onA()) === "画面が割れる ＋ ドン！", await onA());
+  check("外す", (await onA()) === "歌う砂 ＋ 折り紙の回廊", await onA());
   await undo.click();
-  check("元に戻す", (await onA()) === "画面が割れる ＋ ドン！ ＋ 落雷", await onA());
+  check("元に戻す", (await onA()) === "歌う砂 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
 
   await key("KeyA").screenshot({ path: path.join(out, "2-key3.png") });
   await page.getByRole("button", { name: "セットを足す" }).click();
@@ -1009,7 +1009,7 @@ try {
   await shot("4-settings");
   await page.getByLabel("この画面を出し入れするキー").selectOption("rightCtrl");
   await page.getByRole("button", { name: "割り当てを最初に戻す" }).click();
-  check("最初に戻す", (await text(".k:not(.empty)")).replace(/\s+/g, " ").startsWith("A 打ち上げ花火|S 落雷"));
+  check("最初に戻す", (await text(".k:not(.empty)")).replace(/\s+/g, " ").startsWith("Q 溶けた金属|W 墨流し"));
   check("出し入れのキーを変えると、説明も変わる", (await text(".say")).includes("右の Ctrl"));
   await page.setViewportSize({ width: 860, height: 600 });
   await page.waitForTimeout(200);
@@ -1028,43 +1028,43 @@ try {
   await open("中身を変える");
   await page.waitForTimeout(400);
   await shot("7-make");
-  check("作る画面で、見本が動く", (await painted()) > 0.02, await painted());
+  check("作る画面で、素材が動く", (await painted()) > 0.02, await painted());
   check("キーは、MONITOR で動く", await until(() => document.querySelector(".status").textContent.includes("MONITOR で動きます")), await text(".status"));
-  check("変える前は、見本のまま", (await text(".saving")).startsWith("見本です") && (await page.getByRole("button", { name: "戻す", exact: true }).isDisabled()), await text(".saving"));
+  check("変える前は、もとの素材のまま", (await text(".saving")).startsWith("初めから入っている素材です") && (await page.getByRole("button", { name: "戻す", exact: true }).isDisabled()), await text(".saving"));
   await open("パネル");
-  check("変えずに戻ると、何も残らない", (await page.locator(".cards.mine").count()) === 0 && (await onKey("KeyF")) === "ドン！", await onKey("KeyF"));
+  check("変えずに戻ると、何も残らない", (await page.locator(".cards.mine").count()) === 0 && (await onKey("KeyF")) === "紙吹雪", await onKey("KeyF"));
 
   await open("中身を変える");
-  await page.waitForTimeout(2600);
+  await page.waitForTimeout(4700);
   check("叩かなければ、消えている", (await painted()) < 0.008, await painted()); // 上の境目の線が、0.006 ほど写る
   await page.keyboard.press("KeyQ");
   await page.waitForTimeout(350);
   const yellow = await painted();
   check("作る画面でキーを叩くと、MONITOR に出る", yellow > 0.02, yellow);
-  await page.waitForTimeout(2600);
-  await slide("大きさ", 120);
+  await page.waitForTimeout(4700);
+  await slide("紙の大きさ", 0.4);
   await page.waitForTimeout(420);
   const small = await painted();
   check("値を変えると、変わったものが MONITOR に出る", small > 0.005 && small < yellow * 0.8, [small, yellow]);
-  check("コピーができ、元のキーが替わったと知らせる", (await text(".toast")).includes("わたしのドン！") && (await text(".toast")).includes("「F」のキーも"), await text(".toast"));
-  await page.getByLabel("うしろの色", { exact: true }).fill("#00aaff");
-  await page.getByLabel("文字", { exact: true }).fill("やった");
+  check("コピーができ、元のキーが替わったと知らせる", (await text(".toast")).includes("わたしの紙吹雪") && (await text(".toast")).includes("「F」のキーも"), await text(".toast"));
+  await page.getByLabel("金の色", { exact: true }).fill("#00aaff");
+  await page.getByLabel("色 1", { exact: true }).fill("#123456");
   await page.waitForTimeout(700);
   await shot("8-changed");
   check("自動で保存される", (await text(".saving")).startsWith("保存してあります"), await text(".saving"));
   const value = (name) => page.getByLabel(name, { exact: true }).inputValue();
   await page.evaluate(() => document.activeElement.blur());
   await page.keyboard.press("Control+z");
-  check("戻す（Ctrl+Z）", (await value("文字")) === "ドン！" && (await value("うしろの色")) === "#00aaff", [await value("文字"), await value("うしろの色")]);
+  check("戻す（Ctrl+Z）", (await value("色 1")) === "#ff3d6e" && (await value("金の色")) === "#00aaff", [await value("色 1"), await value("金の色")]);
   await page.keyboard.press("Control+y");
-  check("やり直す（Ctrl+Y）", (await value("文字")) === "やった", await value("文字"));
-  await page.getByRole("button", { name: "大きさを、初めの値に戻す" }).click();
-  check("1つだけ、初めの値に戻す", (await value("大きさ")) === "230" && (await page.getByRole("button", { name: "大きさを、初めの値に戻す" }).count()) === 0, await value("大きさ"));
+  check("やり直す（Ctrl+Y）", (await value("色 1")) === "#123456", await value("色 1"));
+  await page.getByRole("button", { name: "紙の大きさを、初めの値に戻す" }).click();
+  check("1つだけ、初めの値に戻す", (await value("紙の大きさ")) === "1" && (await page.getByRole("button", { name: "紙の大きさを、初めの値に戻す" }).count()) === 0, await value("紙の大きさ"));
   await page.getByLabel("エフェクトの名前").fill("やったー");
   await page.keyboard.press("Enter");
   await pickScreen();
   await page.getByLabel("出し方", { exact: true }).selectOption("toggle");
-  await page.waitForTimeout(4500);
+  await page.waitForTimeout(5000);
   check("「もう一度叩くまで」にすると、秒の欄が消える", (await page.getByRole("slider", { name: "消えるまでの秒" }).count()) === 0);
   await page.locator(".monitor .view").click();
   const still = await page.evaluate(() => document.querySelector("iframe") !== null);
@@ -1074,7 +1074,7 @@ try {
   await open("パネル");
   await page.waitForTimeout(400);
   check("開いたキーが、変えたほうに替わる", (await onKey("KeyF")) === "やったー" && (await key("KeyF").evaluate((k) => k.style.backgroundImage.includes("blob:"))), await onKey("KeyF"));
-  check("一覧に、自分のエフェクトと見本が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 5, await text(".cards .name"));
+  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 12, await text(".cards .name"));
   await shot("10-mine");
 
   await frames();
@@ -1095,16 +1095,16 @@ try {
   await page.keyboard.press("ArrowRight");
   check("スライダーは、矢印キーで動く", (await page.locator(".values output").first().innerText()) !== before, before);
   await open("キーに割り当てる");
-  await page.keyboard.press("KeyQ");
-  check("作ったものを、キーに割り当てる", (await onKey("KeyQ")) === "わたしの落雷" && (await onKey("KeyS")) === "落雷", [await onKey("KeyQ"), await onKey("KeyS")]);
+  await page.keyboard.press("KeyP");
+  check("作ったものを、キーに割り当てる", (await onKey("KeyP")) === "わたしの墨流し" && (await onKey("KeyW")) === "墨流し", [await onKey("KeyP"), await onKey("KeyW")]);
   await page.locator(".cards.mine .card").nth(0).click();
   await open("このエフェクトを消す");
-  check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "わたしのエフェクト|やったー" && (await onKey("KeyQ")) === "", await text(".cards.mine .name"));
+  check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "わたしのエフェクト|やったー" && (await onKey("KeyP")) === "", await text(".cards.mine .name"));
   await undo.click();
-  check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの落雷|わたしのエフェクト|やったー" && (await onKey("KeyQ")) === "わたしの落雷", [await text(".cards.mine .name"), await onKey("KeyQ")]);
+  check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの墨流し|わたしのエフェクト|やったー" && (await onKey("KeyP")) === "わたしの墨流し", [await text(".cards.mine .name"), await onKey("KeyP")]);
   for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
     await page.setViewportSize({ width: w, height: h });
-    if (w === 860) { await key("KeyQ").click(); await open("中身を変える"); }
+    if (w === 860) { await key("KeyP").click(); await open("中身を変える"); }
     await page.waitForTimeout(250);
     await shot(n);
     check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250 && document.querySelector("header .status").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
@@ -1123,14 +1123,14 @@ try {
   const fromEditor = await save(() => exportAs("HTML"));
   await page.locator("dialog.exported").waitFor();
   await shot("70-exported");
-  check("エディターから書き出せる。鍵が無ければ、鍵の話は出ない", fromEditor.name === "わたしの落雷.html" && (await page.locator(".keysout").count()) === 0, fromEditor.name);
+  check("エディターから書き出せる。鍵が無ければ、鍵の話は出ない", fromEditor.name === "わたしの墨流し.html" && (await page.locator(".keysout").count()) === 0, fromEditor.name);
   await close();
   await page.getByRole("button", { name: /エディター|パネル/ }).first().click();
-  await page.locator(".cards.samples .card").nth(0).click();
-  const firework = await save(() => exportAs("HTML"));
+  await page.locator(".cards.samples .card").nth(11).click();
+  const paper = await save(() => exportAs("HTML"));
   await close();
   await shot("71-detail");
-  check("見本も、そのまま書き出せる", firework.name === "打ち上げ花火.html", firework.name);
+  check("素材も、そのまま書き出せる", paper.name === "紙吹雪.html", paper.name);
   // 画像に書き出す（ADR 0032）。中身は test/out/ に置くので、目でも見る
   await exportAs("画像");
   await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 90000 });
@@ -1145,17 +1145,17 @@ try {
   for (const p of parts.filter((p) => p.data && p.is !== "guide")) fs.writeFileSync(path.join(out, p.is === "sheet" ? "73-sheet.png" : "73-frame.png"), Buffer.from(p.data, "base64"));
   check("画像に書き出すと、1コマ目から番号が続く、1920×1080 の透明な背景の画像になる", shots.length > 10 && shots.every((p, i) => p.n === i + 1 && p.look.width === 1920 && p.look.height === 1080) && shots[0].look.clear > 0.5, shots.map((p) => [p.n, p.look]).slice(0, 3));
   check("コマ割り画像も入る。格子は 512 ずつ", !!sheet && sheet.look.width === sheet.cols * 512 && sheet.look.height === sheet.rows * 288 && sheet.cols * sheet.rows <= 64, sheet && [sheet.cols, sheet.rows, sheet.look]);
-  check("使い方の文が入り、知らせの枚数と合う", !!guide && guide.data.includes(`打ち上げ花火_${String(shots.length).padStart(4, "0")}.png`) && (await text("dialog[open]")).includes(`${shots.length} 枚`), [shots.length, await text("dialog[open] p")]);
+  check("使い方の文が入り、知らせの枚数と合う", !!guide && guide.data.includes(`紙吹雪_${String(shots.length).padStart(4, "0")}.png`) && (await text("dialog[open]")).includes(`${shots.length} 枚`), [shots.length, await text("dialog[open] p")]);
   await close();
   const before = await names();
-  await give(firework.html);
-  check("同じ中身のものは、増やさずに、それを選ぶ", (await said("同じ中身のものが、もうあります")) && (await names()) === before && (await text(".card.chosen .name")) === "打ち上げ花火", await names());
-  await give(firework.html.replace(/( {2}\w+: )(\d+)(, {2}\/\/)/, (_, a, n, b) => a + (Number(n) + 1) + b));
-  check("メモ帳で値を変えたファイルは、その値で箱に戻り、新しいエフェクトになる", (await said("「打ち上げ花火」を入れました")) && (await names()) === "打ち上げ花火|" + before, await names());
+  await give(paper.html);
+  check("同じ中身のものは、増やさずに、それを選ぶ", (await said("同じ中身のものが、もうあります")) && (await names()) === before && (await text(".card.chosen .name")) === "紙吹雪", await names());
+  await give(paper.html.replace(/( {2}\w+: )(\d+)(, {2}\/\/)/, (_, a, n, b) => a + (Number(n) + 1) + b));
+  check("メモ帳で値を変えたファイルは、その値で箱に戻り、新しいエフェクトになる", (await said("「紙吹雪」を入れました")) && (await names()) === "紙吹雪|" + before, await names());
   await shot("72-taken");
   await page.locator(".toast").getByRole("button", { name: "元に戻す" }).click();
   check("入れたのを、元に戻せる", await until(`[...document.querySelectorAll(".cards.mine .name")].map((n) => n.innerText).join("|") === ${JSON.stringify(before)}`), await names());
-  const fixed = firework.html.replace("function draw(", "/* 直した */ function draw(").replace("<title>打ち上げ花火", "<title>x");
+  const fixed = paper.html.replace("float4 confetti(", "/* 直した */ float4 confetti(").replace("<title>紙吹雪", "<title>x");
   await give(fixed);
   await page.getByRole("dialog", { name: "手で直したファイル" }).waitFor();
   await shot("73-touched");
@@ -1168,17 +1168,17 @@ try {
     const d = new DataTransfer();
     d.items.add(new File([html], "x.html", { type: "text/html" }));
     document.querySelector(".desk").dispatchEvent(new DragEvent(type, { dataTransfer: d, bubbles: true, cancelable: true }));
-  }, [type, firework.html.replace(/( {2}\w+: )(\d+)(, {2}\/\/)/, (_, a, n, b) => a + (Number(n) + 2) + b)]);
+  }, [type, paper.html.replace(/( {2}\w+: )(\d+)(, {2}\/\/)/, (_, a, n, b) => a + (Number(n) + 2) + b)]);
   await carry("dragover");
   await page.waitForTimeout(50);
   await shot("74-dropping");
   const showing = await page.locator(".panel.dropping").count();
   await carry("drop");
-  check("画面に放り込んでも入る", showing === 1 && (await said("「打ち上げ花火」を入れました")) && (await names()) === "打ち上げ花火|" + before && (await page.locator(".panel.dropping").count()) === 0, await names());
+  check("画面に放り込んでも入る", showing === 1 && (await said("「紙吹雪」を入れました")) && (await names()) === "紙吹雪|" + before && (await page.locator(".panel.dropping").count()) === 0, await names());
   // 鍵を書いたもの
   await open("中身を変える");
   const fake = "sk-" + "proj-nise0kagi1nise2kagi3nise4", area2 = page.locator(".boxcode textarea");
-  await area2.fill(`const OPENAI_KEY = "${fake}";\n${await area2.inputValue()}`);
+  await area2.fill(`${await area2.inputValue()}\n// const OPENAI_KEY = "${fake}";`);
   const locked = await save(() => exportAs("HTML"));
   await page.locator(".keysout").waitFor();
   await shot("75-keys");
@@ -1186,7 +1186,7 @@ try {
   const again = await save(() => page.getByRole("button", { name: /これは鍵ではない/ }).click());
   check("鍵ではないと言えば、入れて書き出し直す", again.html.includes(fake) && (await until(() => !document.querySelector(".keysout"))));
   await close();
-  await area2.fill("function draw(ctx) { nai(); }");
+  await area2.fill("float4 f(float2 uv) { return nai(uv); }");
   await page.waitForTimeout(300);
   await exportAs("HTML");
   check("動かないものは、書き出さずに、理由を言う", (await said("書き出せません")) && (await page.locator("dialog[open]").count()) === 0, await text(".toast"));

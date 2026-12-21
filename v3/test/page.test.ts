@@ -3,13 +3,12 @@ import type { Effect } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, single } from "../engine/graph";
 import { toHtml } from "../engine/page";
 import { PARTS, partOf, showOf, starter } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
 import { allText, findSecrets, KEY_MARK } from "../engine/secrets";
 import { setCode, setNode, setTo, setValue } from "../studio/edit";
 import type { MyBox } from "../studio/backend";
 import { pack, packBox, sameAs, unpack, type GotBox, type GotEffect } from "../studio/pack";
 import { stateOf } from "../studio/shelf";
-import { ALL, named } from "./cases";
+import { ALL, JS, named } from "./cases";
 
 async function html(e: Effect, not?: Set<string>) {
   const r = await pack(e, not);
@@ -54,7 +53,7 @@ test("書き出した HTML のコードは、JavaScript として読める", asy
   }
 });
 test("自分のコードは、書いたまま入る", async () => {
-  for (const e of SAMPLES) expect(await html(e)).toContain(e.nodes[0]!.code);
+  for (const e of JS) expect(await html(e)).toContain(e.nodes[0]!.code);
 });
 test("「変えて遊べる値」は、どの行を書き換えても、その値で箱に戻る", async () => {
   let count = 0;
@@ -74,7 +73,7 @@ test("「変えて遊べる値」は、どの行を書き換えても、その�
   expect(count).toBeGreaterThan(150);
 });
 test("メモ帳でありそうな書き方も読む。読めない値や、値のほかの直しは、手で直したものと見分ける", async () => {
-  const text = await html(SAMPLES.find((s) => s.name === "ドン！")!), of = async (a: string | RegExp, b: string) => { expect(text.replace(a, b)).not.toBe(text); return open(text.replace(a, b)); };
+  const text = await html(JS.find((s) => s.name === "ドン！")!), of = async (a: string | RegExp, b: string) => { expect(text.replace(a, b)).not.toBe(text); return open(text.replace(a, b)); };
   const color = await of('color: "#ff2e63"', "color: '#F80'");
   expect([color.touched, color.effect.nodes[0]!.values]).toEqual([false, { color: "#ff8800" }]);
   expect((await of("size: 230,", "size:300  ,")).effect.nodes[0]!.values).toEqual({ size: 300 });
@@ -84,7 +83,7 @@ test("メモ帳でありそうな書き方も読む。読めない値や、値�
   expect((await of("background: #05070a", "background: #ffffff")).touched).toBe(true);
 });
 test("出し方も、書き換えたまま戻る", async () => {
-  const text = await html(SAMPLES.find((s) => s.name === "ためて放つ")!);
+  const text = await html(JS.find((s) => s.name === "ためて放つ")!);
   expect(text).toContain('mode: "hold"');
   const { effect, touched } = await open(text.replace('mode: "hold"', 'mode: "once"').replace("seconds: 3", "seconds: 5").replace("out: 1.3", "out: 2"));
   expect([effect.show, touched]).toEqual([{ mode: "once", seconds: 5, out: 2 }, false]);

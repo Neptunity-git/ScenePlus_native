@@ -513,7 +513,7 @@ fn fatal(why: &str) -> ! {
     std::process::exit(1)
 }
 
-/// 自動の確認。見本を1つずつ出したあと、5つを続けて叩く。結果は perf/ に残る
+/// 自動の確認。初めから入っている素材を1つずつ出したあと、続けて叩く。結果は perf/ に残る
 fn run_demo(app: AppHandle) {
     std::thread::spawn(move || {
         let sleep = |ms| std::thread::sleep(Duration::from_millis(ms));

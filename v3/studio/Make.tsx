@@ -26,7 +26,7 @@ type BarProps = {
   onResetLayout?: () => void;
 } & ExportWays;
 export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey, onResetLayout, ...ways }: BarProps) {
-  const state = untouched ? "見本です。どこかを変えると、あなたのコピーとして残ります（見本はそのまま）"
+  const state = untouched ? "初めから入っている素材です。どこかを変えると、あなたのコピーとして残ります（もとの素材はそのまま）"
     : { saved: "保存してあります（変えると、自動で保存されます）", waiting: "保存しています…", failed: "まだ保存できていません" }[saving];
   return (
     <section className="band makebar" aria-label="作る画面">

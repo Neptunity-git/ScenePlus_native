@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addSet, assign, clearKeys, dropSet, effectsOn, forget, goSet, keysOf, layersOn, rename, replace, setLayers, setNow, stack, swap } from "../studio/board";
+import { addSet, assign, clearKeys, dropSet, effectsOn, forget, goSet, keysOf, known, layersOn, rename, replace, setLayers, setNow, stack, swap } from "../studio/board";
 import type { Board } from "../studio/backend";
 
 const first: Board = { version: 1, now: 0, sets: [{ name: "セット 1", keys: { KeyA: ["a"], KeyB: ["b", "c"] } }] };
@@ -44,4 +44,8 @@ test("1つを、重なりの順のまま、別のものに替える", () => {
 test("消したエフェクトは、全部のセットから外れる", () => {
   const two = assign(addSet(first), "KeyZ", ["b"]);
   expect(forget(two, "b").sets.map((s) => s.keys)).toEqual([{ KeyA: ["a"], KeyB: ["c"] }, {}]);
+});
+test("アプリから無くなったものは、キーから外れる。全部あれば、何も変えない", () => {
+  expect(known(first, new Set(["a", "c"])).sets[0]!.keys).toEqual({ KeyA: ["a"], KeyB: ["c"] });
+  expect(known(first, new Set(["a", "b", "c", "d"]))).toBe(first);
 });

@@ -246,10 +246,10 @@ export const valueOf = (n: Node, a: Arg): Value => {
 /** 線をつないだ数は、0 のときの値（values）から、1 のときの値まで動く */
 export const toOf = (n: Node, a: Arg): number => n.to[a.name] ?? (Number(valueOf(n, a)) >= a.max ? a.min : a.max);
 
-/** JavaScript の箱1つが、そのまま画面に出る形（見本は、どれもこれ） */
-export const single = (name: string, code: string, base = ""): Graph => ({
+/** 箱1つが、そのまま画面に出る形。素材は、どれもこれ（ADR 0034 判断4） */
+export const single = (name: string, code: string, base = "", kind: Kind = "js"): Graph => ({
   nodes: [
-    { id: 1, name, base, kind: "js", code, values: {}, to: {}, x: 0, y: 0 },
+    { id: 1, name, base, kind, code, values: {}, to: {}, x: 0, y: 0 },
     { id: 2, name: "画面", base: "", kind: "screen", code: "", values: {}, to: {}, x: 260, y: 0 },
   ],
   wires: [{ from: 1, out: "out", to: 2, slot: "picture" }],

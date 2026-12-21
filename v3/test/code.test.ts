@@ -66,10 +66,10 @@ test("箱を足す・消す。名前だけを変えても、同じ箱のまま",
   const less = edit(starter(), (t) => t.replace(/const 虹の色[\s\S]*?\}\);\n/, "").replace("色: 虹の色", '色: "#ff0000"'));
   expect([less.nodes.map((n) => n.name), wires(less)]).toEqual([["ゆらぎ", "波紋", "画面"], ["波紋.out>画面.picture"]]);
 });
-test("見本も、箱として使える。箱の上のコメントは残る", () => {
-  const g = edit(starter(), swap("画面(波紋);", "// どかんと\n// 出す\nconst 音 = 箱.ドン_();\n// 仕上げ\n画面(音);".replace("ドン_", toWord("ドン！"))));
+test("素材も、箱として使える。箱の上のコメントは残る", () => {
+  const g = edit(starter(), swap("画面(波紋);", "// どかんと\n// 出す\nconst 音 = 箱.ドン_();\n// 仕上げ\n画面(音);".replace("ドン_", toWord("ひび割れ"))));
   const boom = g.nodes.find((n) => n.name === "音")!;
-  expect([boom.kind, boom.base.startsWith("sample:"), boom.memo]).toEqual(["js", true, "どかんと\n出す"]);
+  expect([boom.kind, boom.base.startsWith("sample:"), boom.memo]).toEqual(["hlsl", true, "どかんと\n出す"]);
   expect(toCode(g).text).toContain("// どかんと\n// 出す\nconst 音 =");
   expect(toCode(edit(g, swap("輪の数: 4", "輪の数: 5"))).text.trimEnd().endsWith("// 仕上げ\n画面(音);")).toBe(true);
 });
