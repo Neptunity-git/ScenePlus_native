@@ -3,6 +3,7 @@
 import { onlyValuesDiffer, type Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
+import type { Mended } from "./shader";
 
 /** 連番画像の部品を1つ受け取る。返した Promise が済むと、次を頼む */
 export type OnFilm = (part: FilmPart | { is: "fail"; text: string }) => Promise<void>;
@@ -32,7 +33,7 @@ export class Stage {
   /** 出ているもの → 押しているキー。後ろほど、最近叩いた */
   private on = new Map<string, Set<string>>();
   private shots = new Map<number, (png: ArrayBuffer | null) => void>();
-  private mends = new Map<number, (codes: string[]) => void>();
+  private mends = new Map<number, (list: Mended[]) => void>();
   private films = new Map<number, OnFilm>();
   private hear: (e: MessageEvent<FromBoxes>) => void;
 
@@ -61,7 +62,7 @@ export class Stage {
         this.shots.get(data.n)?.(data.png);
         this.shots.delete(data.n);
       } else if (data.t === "mended") {
-        this.mends.get(data.n)?.(data.codes);
+        this.mends.get(data.n)?.(data.list);
         this.mends.delete(data.n);
       }
     };
@@ -138,8 +139,8 @@ export class Stage {
     return new Promise((ok) => this.shots.set(n, ok));
   }
   /** HLSL の箱のコードを、直さなくても動く書き方にする（書き出した先には、アプリの中の直しが無いため） */
-  mend(codes: string[]): Promise<string[]> {
-    if (!codes.length) return Promise.resolve(codes);
+  mend(codes: string[]): Promise<Mended[]> {
+    if (!codes.length) return Promise.resolve([]);
     const n = ++Stage.count;
     this.send({ t: "mend", n, codes });
     return new Promise((ok) => this.mends.set(n, ok));

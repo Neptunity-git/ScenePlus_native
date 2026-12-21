@@ -3,9 +3,10 @@ import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Pointe
 import { howOf, type Effect } from "../engine/effect";
 import type { At, FromLab } from "../engine/messages";
 import { Stage, type BoxesPage, type OnFilm } from "../engine/stage";
+import type { Mended } from "../engine/shader";
 import type { LabLine } from "./lab";
 
-export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<string[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"] };
+export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<Mended[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"] };
 type Props = {
   page: BoxesPage;
   effects: Effect[];

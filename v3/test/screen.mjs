@@ -868,6 +868,12 @@ async function askMaterial() {
   const answer = page.getByLabel("返ってきた答え"), use = page.getByRole("button", { name: "この素材を使う" });
   await answer.fill("作れません");
   check("読めない答えでは、始められない（素材）", (await use.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
+  await answer.fill(lava.replace("cells(uv", "celz(uv"));
+  await page.locator(".found li").waitFor();
+  check("入れる前に組み立ててみて、本当の原因だけを知らせる", (await page.locator(".found li").count()) === 1 && (await text(".found li")).includes("「celz」"), await text(".found"));
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".found .step span").textContent.startsWith("コピーしました"));
+  check("その画面のまま、直してもらう文をコピーできる", (await copied()).includes("celz(uv * fine)") && (await copied()).includes("うまく動かないところを直してください"), (await copied()).slice(-400));
   await answer.fill("できました。\n```hlsl\n" + lava + "\n```");
   check("読めた素材の名前と、つまみの数が出る", (await text(".found")).includes("素材「溶岩」が読めました（つまみ 2つ）"), await text(".found"));
   await shot("43-ask-material");
@@ -916,6 +922,12 @@ async function askMaterial() {
   await code.press("Control+v");
   await page.waitForTimeout(900);
   check("直った答えをコードの欄に貼ると、道具も足されて動く", (await code.inputValue()).includes("float3 cells(float2 p) {") && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
+  // 生成AI の「コードをコピー」ボタンで取ったものには、囲みが無い
+  await page.evaluate((s) => navigator.clipboard.writeText(s), lava.replace("#ff5a08", "#00ff80"));
+  await code.click();
+  await page.keyboard.press("Control+v");
+  await page.waitForTimeout(900);
+  check("囲みの無い答えを貼っても、二重にならず、道具も足される", (await code.inputValue()).split("float4 lava(").length === 2 && (await code.inputValue()).includes("float3 cells(float2 p) {") && (await code.inputValue()).includes("#00ff80") && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
   await page.setViewportSize({ width: 860, height: 600 });
   await open("AI に頼む");
   await shot("46-ask-small");

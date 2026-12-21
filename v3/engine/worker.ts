@@ -196,7 +196,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
 function mend(codes: string[]) {
   const gl = new Gl(new OffscreenCanvas(1, 1));
   const srcOf = (code: string) => { const g = single("", code, "", "hlsl"); return faceShader(g, g.nodes[0]!); };
-  tell({ t: "mended", codes: codes.map((code) => (boxOf({ kind: "hlsl", code }).problem ? code : gl.mended(code, srcOf))) });
+  tell({ t: "mended", list: codes.map((code) => (boxOf({ kind: "hlsl", code }).problem ? { code, troubles: [] } : gl.mended(code, srcOf))) });
 }
 
 /** 受け取った側が、次のコマを頼むまで待つ（置き終える前に、作りすぎないように） */

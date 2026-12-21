@@ -37,9 +37,12 @@ export function BoxCode({ node: n, material, troubles, onCode, onCopy, onAskAi }
 }
 
 /** AI の答えをまるごと貼ったら、コードだけを取り出す。素材の答えが呼んでいる道具も、ここで足す */
-function fromAnswer(s: string): string | null {
-  const got = s.includes("```") ? onlyCode(s) : null;
-  return got && (got.kind === "hlsl" ? finishCode(got.code) : got.code);
+function fromAnswer(s: string, now: { kind: Kind; code: string }): string | null {
+  const got = onlyCode(s);
+  // 生成AI の「コードをコピー」ボタンで取ったものには、囲み（```）が無い。箱1つ分が丸ごとあれば、同じように入れ替える
+  const whole = (b: Box) => got!.kind === "js" || b.fn === boxOf(now).fn || (b.args[0]?.role === "uv" && b.outputs[0]?.type === "image");
+  if (!got || (!s.includes("```") && !whole(boxOf(got)))) return null;
+  return got.kind === "hlsl" ? finishCode(got.code, now.code) : got.code;
 }
 /** 箱のコードの欄。口になる言葉には、口と同じ色が付く */
 function CodeInput({ kind, code, box, bad, onCode }: { kind: Kind; code: string; box: Box; bad: number[]; onCode: (code: string) => void }) {
@@ -56,5 +59,5 @@ function CodeInput({ kind, code, box, bad, onCode }: { kind: Kind; code: string;
     return a && a.type !== "text" && (a.role === "in" || a.role === "out") ? a.type : a ? "given" : isKeyword(t.text) ? "word" : undefined;
   };
   return <CodeArea label="箱のコード" text={text} bad={new Set(bad)} paint={paint} suggest={(text, at, asked) => suggestInside(kind, text, at, asked)} onType={setText} onCalm={send}
-    onPaste={(s) => fromAnswer(s)} />;
+    onPaste={(s) => fromAnswer(s, { kind, code })} />;
 }

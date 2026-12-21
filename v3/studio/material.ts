@@ -14,8 +14,12 @@ const lf = (s: string) => s.replace(/\r/g, "");
 /** 道具の関数。1つが「//@ 説明」の行から、次の「//@」の前まで */
 export const TOOLS = lf(toolText).split(/^\/\/@ /m).slice(1).map((s) => {
   const cut = s.indexOf("\n"), code = s.slice(cut + 1).trimEnd();
-  return { say: s.slice(0, cut), code, name: code.match(/^\w+ (\w+)\(/)![1]! };
+  return { say: s.slice(0, cut), code, name: code.match(/^\w+ (\w+)\(/)![1]!, form: formOf(code.match(/^(\w+) \w+\(([^)]*)\)/)!) };
 });
+/** 関数の、返すものと受け取るものの種類。「float3(float2,float)」 */
+function formOf([, type, args]: RegExpMatchArray): string {
+  return `${type}(${args!.split(",").map((a) => a.trim().replace(/\s+\w+$/, "")).join(",")})`;
+}
 const CRAFT = lf(craft).replace("{{TOOLS}}", () => TOOLS.map((t) => `- ${t.say}`).join("\n")).replace("{{EXAMPLE}}", () => lf(example).trim());
 const FRESH = lf(rules) + CRAFT;
 /** いまあるものを変えてもらうときは、手本と手順の代わりに、その素材そのものを渡す */
@@ -75,19 +79,46 @@ export function withTools(code: string): string {
   const lines = code.split("\n"), head = lines[0]!.startsWith("//") ? lines.splice(0, 1) : ["// 素材"];
   return [...head, ...TOOLS.filter((t) => use.has(t.name)).map((t) => t.code), ...lines].join("\n");
 }
+type Fn = { name: string; form: string; from: number; to: number };
+/** コードの中の関数。from は、すぐ上の説明のコメントから（1行目の、素材の説明は入れない） */
+function functionsOf(code: string): Fn[] {
+  const plain = code.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, (s) => s.replace(/[^\n]/g, " ")), list: Fn[] = [];
+  for (const m of plain.matchAll(/^[ \t]*(float[234]?)\s+(\w+)\s*\(([^)]*)\)\s*\{/gm)) {
+    let to = m.index + m[0].length, from = m.index;
+    for (let deep = 1; to < plain.length && deep; to++) deep += plain[to] === "{" ? 1 : plain[to] === "}" ? -1 : 0;
+    for (let above; (above = code.slice(0, from).match(/\n([ \t]*\/\/[^\n]*\n)$/)); ) from -= above[1]!.length;
+    list.push({ name: m[2]!, form: formOf([m[0], m[1]!, m[3]!] as unknown as RegExpMatchArray), from, to: to + (code[to] === "\n" ? 1 : 0) });
+  }
+  return list;
+}
+const drop = (code: string, all: Fn[]) => [...all].sort((a, b) => b.from - a.from).reduce((s, f) => s.slice(0, f.from) + s.slice(f.to), code);
+/** AI が、用意してある道具を自分で書き直していたら、こちらのものに戻す。書き直したものは、たいてい簡単な作りで、見た目が大きく落ちる（2026-12-22 の「雨の窓」）。
+ * dropsRain のように、名前に何かを足したものは、3つ以上そろっているときだけ戻す（わざと作った変わり種を、消さないように）。keep：土台のコード。そこにある関数は、その素材のものなので残す */
+export function realTools(code: string, keep = ""): string {
+  const kept = new Set(functionsOf(keep).map((f) => f.name)), main = boxOf({ kind: "hlsl", code }).fn, own = functionsOf(code).filter((f) => f.name !== main && !kept.has(f.name));
+  const same = own.filter((f) => TOOLS.some((t) => t.name === f.name && t.form === f.form));
+  const like = own.flatMap((f) => { const t = TOOLS.find((t) => t.form === f.form && !kept.has(t.name) && !own.some((x) => x.name === t.name) && new RegExp(`^${t.name}(?:[A-Z_]\\w*|\\d+)$`).test(f.name) && !calls(code, t.name)); return t ? [{ f, t }] : []; });
+  const swap = like.length >= 3 ? like : [];
+  if (!same.length && !swap.length) return code;
+  let next = drop(code, [...same, ...swap.map((x) => x.f)]);
+  for (const { f, t } of swap) next = next.replace(new RegExp(`\\b${f.name}\\b(?=\\s*\\()`, "g"), t.name);
+  // 書き直した道具だけが使っていた関数は、もう要らない
+  for (let idle; (idle = functionsOf(next).filter((f) => f.name !== main && !kept.has(f.name) && next.match(new RegExp(`\\b${f.name}\\b`, "g"))!.length === 1)).length; ) next = drop(next, idle);
+  return next;
+}
 /** AI がよくする書き方の違いを、そろえる。最後の引数のうしろの「)」がコメントの前にあると、主役の関数が見つからない。float3(0.5) は、Unity では動かない */
 const tidy = (code: string) => code.replace(/(\n[ \t]*float3?\s+\w+)[ \t]*\)([ \t]*\/\/[^\n]*)\n\s*\{/g, "$1$2\n) {")
   .replace(/\bfloat([234])\(\s*(-?\d+(?:\.\d*)?)\s*\)/g, (_, n: string, x: string) => `float${n}(${Array(Number(n)).fill(x).join(", ")})`);
-/** AI の答えのコードを、そのまま箱に入れられる形にする */
-export const finishCode = (code: string) => withTools(tidy(code));
+/** AI の答えのコードを、そのまま箱に入れられる形にする。keep：土台か、いまのコード */
+export const finishCode = (code: string, keep = "") => withTools(realTools(tidy(code), withoutTools(keep)));
 
 export type Material = { name: string; code: string; knobs: number; problem: string | null };
 /** 答えから、名前とコードを取り出す。素材1つ分のコードが無ければ null */
-export function readMaterial(text: string): Material | null {
+export function readMaterial(text: string, keep = ""): Material | null {
   // 箱を組み合わせた作品の答え
   if (/^(?:\/\/\s*)?箱\s*[:：]/m.test(text)) return null;
   // 囲みが無くても、いくつかに分かれていても、いちばん長いコードを使う
-  const [first] = fences(text).sort((a, b) => b.length - a.length), code = finishCode((first ?? lf(text)).trim()), n = { kind: "hlsl" as const, code }, box = boxOf(n);
+  const [first] = fences(text).sort((a, b) => b.length - a.length), code = finishCode((first ?? lf(text)).trim(), keep), n = { kind: "hlsl" as const, code }, box = boxOf(n);
   if (!box.fn || !/\buv\b/.test(code) || box.outputs[0]?.type !== "image") return null;
   const title = box.about.split(/[：:]/)[0]!.trim(); // 長ければ、名前ではなく説明の文
   return { name: title && title.length <= 16 ? title : "AI の素材", code, knobs: box.inputs.length, problem: box.problem };

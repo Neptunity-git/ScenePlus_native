@@ -2,7 +2,7 @@
 import type { Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
-import type { Trouble } from "./shader";
+import type { Mended, Trouble } from "./shader";
 
 /** 画面の中の場所。左上が 0,0、右下が 1,1 */
 export type At = [x: number, y: number];
@@ -51,7 +51,7 @@ export type FromWorker =
   | { t: "off"; stat: Stat }
   | { t: "problem"; line: number; text: string }
   | { t: "shot"; png: ArrayBuffer }
-  | { t: "mended"; codes: string[] }
+  | { t: "mended"; list: Mended[] }
   | { t: "film"; part: FilmPart }
   | { t: "lab"; m: FromLab }
   | { t: "pong" };
@@ -79,5 +79,5 @@ export type FromBoxes =
   | { t: "problem"; id: string; line: number; text: string }
   | { t: "lab"; m: FromLab }
   | { t: "shot"; n: number; png: ArrayBuffer | null }
-  | { t: "mended"; n: number; codes: string[] }
+  | { t: "mended"; n: number; list: Mended[] }
   | { t: "film"; n: number; part: FilmPart | { is: "fail"; text: string } };

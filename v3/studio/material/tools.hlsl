@@ -126,36 +126,62 @@ float sparks(float2 p, float t) {
   }
   return v;
 }
-//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）
+//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）
 float2 bokeh(float2 p) {
-  float2 best = float2(0.0, 0.0), c = floor(p);
-  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
-    float2 g = c + float2(float(i), float(j)), at = g + 0.5 + 0.7 * (float2(dice(g + 4.4), dice(g + 9.2)) - 0.5);
-    float s = dice(g + 21.0), size = 0.22 + 0.34 * dice(g + 33.0), r = length(p - at) / size;
-    float v = step(0.35, s) * smoothstep(1.0, 0.88, r) * (0.55 + 0.45 * smoothstep(0.4, 0.95, r)) * (0.35 + 0.65 * dice(g + 47.0));
-    if (v > best.x) best = float2(v, frac(s * 13.7));
+  float sum = 0.0, best = 0.0, id = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float k = float(i);
+    // 大きさの違う明かりを、3段重ねる
+    float2 g = turn(p, 0.7 * k + 0.4) * (0.8 + 0.75 * k) + k * 19.7, c = floor(g);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      float2 n = c + float2(float(x), float(y));
+      float s = dice(n + 21.0), size = 0.20 + 0.30 * dice(n + 33.0), r = length(g - n - 0.5 - 0.6 * (float2(dice(n + 4.4), dice(n + 9.2)) - 0.5)) / size;
+      // ふちが少しだけ明るい、やわらかい円
+      float v = step(0.5, s) * smoothstep(1.0, 0.82, r) * (0.55 + 0.45 * smoothstep(0.3, 0.95, r)) * (0.15 + 0.85 * pow(dice(n + 47.0), 2.0));
+      sum += v;
+      if (v > best) { best = v; id = frac(s * 13.7); }
+    }
   }
-  return best;
+  return float2(1.0 - exp(-1.3 * sum), id);
 }
-//@ float3 drops(float2 p, float t)：ガラスに付いた水のしずく。.xy は、しずくを通して見える場所のずれ、.z は、しずくのある所（0〜1）。うしろの絵を、場所 uv + drops(uv, time).xy で描くと、しずくに映る
+//@ float3 drops(float2 p, float t)：ガラスに付いた水のしずくと、流れ落ちるしずく。.xy は、しずくを通して見える場所のずれ、.z は、しずくのある所（0〜1）。うしろの絵を関数 back(p) に書いて、back(uv + d.xy) とすると、しずくに景色が逆さに映る。そのあと必ず wet を通す
 float3 drops(float2 p, float t) {
   float3 o = float3(0.0, 0.0, 0.0);
-  for (int i = 0; i < 2; i++) {
-    float size = 9.0 + 8.0 * float(i);
-    float2 g = p * size + 5.3 * float(i), c = floor(g);
-    float s = dice(c), life = frac(t * 0.07 + s * 9.0), r = (0.10 + 0.26 * dice(c + 6.6)) * smoothstep(0.0, 0.1, life) * smoothstep(1.0, 0.7, life);
-    float2 v = g - c - 0.5 - 0.25 * (float2(dice(c + 1.2), dice(c + 7.7)) - 0.5);
-    float on = step(0.35, s) * smoothstep(1.0, 0.75, length(v) / max(r, 0.001));
-    o = lerp(o, float3(-v / max(r, 0.001) * 0.28, 1.0), on);
+  // 止まっているしずく：小さいものほど多い
+  for (int i = 0; i < 4; i++) {
+    float k = float(i);
+    float2 g = p * (4.5 + 5.0 * k + 1.6 * k * k) + k * 23.7, c = floor(g);
+    float s = dice(c + 1.7), life = frac(t * 0.03 + s * 9.0);
+    float r = (0.10 + 0.30 * pow(dice(c + 6.6), 2.0)) * smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.85, life);
+    float2 v = g - c - 0.5 - (0.44 - r) * (2.0 * float2(dice(c + 1.2), dice(c + 7.7)) - 1.0);
+    // 少しゆがんだ形
+    v *= 1.0 + 0.35 * (noise(v * 4.0 / max(r, 0.05) * 0.5 + c * 3.1) - 0.5);
+    v.y *= 0.88 + 0.2 * step(0.0, v.y);
+    float d = length(v) / max(r, 0.001), on = step(0.42 + 0.04 * k, s) * step(0.02, r) * smoothstep(1.0, 0.86, d);
+    o = lerp(o, float3(-v / max(r, 0.001) * (0.35 + 0.65 * d * d) * 0.45, 1.0), on);
   }
-  // 流れ落ちるしずくと、その跡
-  float2 g = float2(p.x * 3.2, p.y * 0.9);
-  float col = floor(g.x), s = dice(float2(col, 2.0));
-  g.y += t * (0.10 + 0.22 * s) + s * 11.0;
-  float row = floor(g.y), x = frac(g.x) - 0.5 - 0.22 * sin(p.y * 5.0 + s * 30.0) * 0.6 - 0.2 * (dice(float2(col, row)) - 0.5), y = frac(g.y) - 0.25;
-  float2 v = float2(x / 3.2, y / 0.9);
-  float head = smoothstep(1.0, 0.75, length(float2(v.x, v.y * 0.75)) / 0.055), trail = smoothstep(0.03, 0.015, abs(v.x)) * smoothstep(0.0, 0.05, y) * smoothstep(0.7, 0.1, y);
-  float on = step(0.4, dice(float2(col, row + 40.0)));
-  o = lerp(o, float3(-v.x * 7.0, 0.0, 0.6), trail * on);
-  return lerp(o, float3(-v / 0.055 * 0.3, 1.0), head * on);
+  // 流れ落ちるしずく：止まったり、すべったりしながら落ちて、小さな粒の跡を残す
+  for (int j = 0; j < 2; j++) {
+    float k = float(j), wide = 2.6 + 1.9 * k, x = p.x * wide + k * 7.3, col = floor(x), s = dice(float2(col, 2.0 + k));
+    float fall = t * (0.10 + 0.12 * s) + s * 11.0, y = p.y * 0.42 + fall + 0.05 * sin(fall * 21.0), row = floor(y), q = dice(float2(col, row + 40.0));
+    float yy = (frac(y) - 0.2) / 0.42, sway = 0.10 * sin(p.y * 7.0 + s * 30.0) + 0.05 * sin(p.y * 17.0 + q * 20.0);
+    float xx = (frac(x) - 0.5 - 0.22 * (2.0 * q - 1.0) - sway) / wide, r = 0.030 + 0.020 * q, live = step(0.35, q);
+    // 跡：しずくの上に、途切れた粒が並ぶ
+    float bead = frac(p.y * 13.0) - 0.5, br = r * (0.20 + 0.45 * dice(float2(col + k * 9.0, floor(p.y * 13.0)))) * smoothstep(1.5, 0.1, yy);
+    float2 b = float2(xx, bead / 13.0) / max(br, 0.001);
+    o = lerp(o, float3(-b * 0.35, 1.0), live * step(0.03, yy) * step(0.004, br) * smoothstep(1.0, 0.8, length(b)));
+    float2 h = float2(xx, yy * (yy > 0.0 ? 0.55 : 0.95)) / r;
+    float e = length(h);
+    o = lerp(o, float3(-h * (0.35 + 0.65 * e * e) * 0.45, 1.0), live * smoothstep(1.0, 0.88, e));
+  }
+  return o;
+}
+//@ float3 wet(float3 c, float3 d)：しずくに、影・ふち・きらめきを付けた色。c は back(uv + d.xy) の色、d は drops の結果。これを通さないと、しずくがただの丸に見える
+float3 wet(float3 c, float3 d) {
+  float2 n = -d.xy / 0.45;
+  float e = saturate(length(n));
+  // 上は暗く、下は明るい（景色が逆さに入るため）。ふちは細く暗い
+  float3 v = c * (1.0 - 0.55 * smoothstep(0.55, 1.0, e)) * (1.0 - 0.45 * n.y) + 0.05 * smoothstep(0.3, 0.9, -n.y);
+  v += 0.9 * smoothstep(0.30, 0.12, length(n - float2(-0.38, 0.46))) + 0.25 * smoothstep(0.28, 0.0, length((n - float2(0.30, -0.62)) * float2(0.7, 1.6)));
+  return lerp(c, v, d.z);
 }

@@ -3,6 +3,7 @@
 import type { FromBoxes, FromWorker, Stat, ToBoxes, ToWorker } from "./messages";
 import type { Effect } from "./effect";
 import { lookOf } from "./graph";
+import type { Mended } from "./shader";
 import workerCode from "./worker.ts?bundle";
 
 type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number; /** 準備が済んだ */ ready: boolean };
@@ -70,14 +71,14 @@ function shoot(n: number, effect: Effect, size: { at: number; width: number; hei
 /** 直せないときと、長くかかりすぎるときは、もとのコードのまま返す */
 function mend(n: number, codes: string[]) {
   const worker = newWorker();
-  const done = (made: string[]) => {
+  const asIs = codes.map((code) => ({ code, troubles: [] })), done = (list: Mended[]) => {
     clearTimeout(limit);
     worker.terminate();
-    tell({ t: "mended", n, codes: made });
+    tell({ t: "mended", n, list });
   };
-  const limit = setTimeout(() => done(codes), 5000);
-  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => done(data.t === "mended" ? data.codes : codes);
-  worker.onerror = () => done(codes);
+  const limit = setTimeout(() => done(asIs), 5000);
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => done(data.t === "mended" ? data.list : asIs);
+  worker.onerror = () => done(asIs);
   worker.postMessage({ t: "mend", codes } satisfies ToWorker);
 }
 

@@ -196,10 +196,12 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   };
   /** HLSL の箱のコードの、書き方の違いを直しておく（ADR 0034 判断8） */
   const mended = useCallback(async <T extends { kind: Kind; code: string }>(list: T[]): Promise<T[]> => {
-    const codes = (await monitor.current?.mend(list.flatMap((n) => (n.kind === "hlsl" ? n.code : [])))) ?? [];
+    const made = (await monitor.current?.mend(list.flatMap((n) => (n.kind === "hlsl" ? n.code : [])))) ?? [];
     let i = 0;
-    return list.map((n) => (n.kind === "hlsl" ? { ...n, code: codes[i++] ?? n.code } : n));
+    return list.map((n) => (n.kind === "hlsl" ? { ...n, code: made[i++]?.code ?? n.code } : n));
   }, []);
+  /** 素材の答えを、入れる前に組み立ててみる */
+  const checkCode = useCallback(async (code: string) => (await monitor.current?.mend([code]))?.[0] ?? null, []);
   /** AI の下書きを入れる。開いているものがあれば、それを変える（戻せる）。無ければ、新しく作る */
   const useDraft = async ({ name, graph: read, show, notes }: Draft) => {
     const graph = { ...read, nodes: await mended(read.nodes) };
@@ -676,7 +678,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
-      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
+      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onCheck={checkCode} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
       {exported && <ExportedDialog key={exported.made.file} made={exported.made} box={!!exported.out.box} secrets={exported.secrets} onClose={() => setExported(null)}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void giveOut(exported.out, new Set([...exported.kept, s.text]), true)} />}
       {film.filming && <FilmDialog f={film.filming} onCancel={film.cancel} onClose={film.close}

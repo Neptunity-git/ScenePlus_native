@@ -191,6 +191,8 @@ void main() {
 
 /** うまく動かないところ。box は箱の番号（分からなければ 0）、line はその箱のコードの行（分からなければ 0） */
 export type Trouble = { box: number; line: number; text: string; raw: string };
+/** 書き方の違いを直した、箱1つのコードと、直せずに残ったまちがい */
+export type Mended = { code: string; troubles: Trouble[] };
 /** 整数と小数をまぜて計算したときのエラーか。HLSL はまぜてよいが、GLSL はできない */
 export const mixesInts = (raw: string) => /const int|\bint\b/.test(raw) && /convert|operand|overloaded/.test(raw);
 /** 整数と小数がまざった箱のコードを、GLSL で通る形にする。AI はよくまぜる（2026-12-18 の確認では、for の数え数 i に小数を掛けていた）。

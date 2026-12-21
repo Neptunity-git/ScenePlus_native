@@ -7,7 +7,7 @@ import { mendCode, MENDS } from "../engine/shader";
 import { toUnity } from "../engine/unity";
 import { setValue } from "../studio/edit";
 import example from "../studio/material/example.hlsl?raw";
-import { askChangeText, askNewText, bake, isMaterial, materialOf, readMaterial, TOOLS, withTools } from "../studio/material";
+import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, TOOLS, withTools } from "../studio/material";
 
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
 const LAVA = `// 溶岩：ひえた岩のすき間が、赤く光る
@@ -51,9 +51,20 @@ test("答えから、名前とコードを取り出し、呼んだ道具だけ�
   expect(readMaterial("float f(float2 uv) {\n  return 0.0;\n}"), "絵を出さない").toBeNull();
   expect("shader" in toUnity({ id: "a", name: "溶岩", ...single("溶岩", m.code, "", "hlsl") })).toBe(true);
 });
-test("自分で同じ名前の関数を書いていたら、それを使う", () => {
-  const code = readMaterial(LAVA.replace("float4 lava", "float neon(float d, float w) {\n  return d;\n}\nfloat4 lava"))!.code;
-  expect(code.match(/float neon\(/g)).toHaveLength(1);
+test("用意してある道具を、AI が自分で書き直していたら、こちらのものに戻す", () => {
+  // 2026-12-22 の ChatGPT の「雨の窓」：全部の道具を、名前の後ろに Rain を付けて、簡単な作りで書き直していた
+  const own = "float hashRain(float2 p) {\n  return frac(sin(p.x) * 43758.5);\n}\n// 割れ目\nfloat3 cellsRain(float2 p) {\n  return hashRain(p);\n}\nfloat neonRain(float d, float w) {\n  if (d > 1.0) { return 0.0; }\n  return d;\n}\nfloat3 filmRain(float3 c) {\n  return c;\n}\n";
+  const bad = LAVA.replace("float4 lava", own + "float4 lava").replace("cells(uv", "cellsRain(uv").replace("film(hot * neon(", "filmRain(hot * neonRain(");
+  expect(readMaterial(bad)!.code).toBe(readMaterial(LAVA)!.code);
+  // 同じ名前で書いたもの
+  const same = LAVA.replace("float4 lava", "float neon(float d, float w) {\n  return d;\n}\nfloat4 lava");
+  expect(readMaterial(same)!.code).toBe(readMaterial(LAVA)!.code);
+  // 土台にあった関数は、その素材のもの。受け取るものが違う関数と、1つだけの変わり種も残す
+  expect(finishCode(same, same)).toContain("  return d;");
+  expect(readMaterial(same.replace("float neon(float d, float w)", "float neon(float2 d, float w)"))!.code.match(/float neon\(/g)).toHaveLength(1);
+  expect(readMaterial(LAVA.replace("float4 lava", "float3 cellsBig(float2 p) {\n  return p.xyx;\n}\nfloat4 lava").replace("cells(uv", "cellsBig(uv"))!.code).toContain("cellsBig");
+  const lines = (code: string) => code.split("\n").sort(); // 道具と同じ中身の関数は、先頭に動くことがある
+  for (const e of SAMPLES) expect(lines(finishCode(materialOf(e)!.code, materialOf(e)!.code)), e.name).toEqual(lines(materialOf(e)!.code));
 });
 test("よくある書き方の違いを、そろえる", () => {
   const m = readMaterial(LAVA.replace("2.4：大きいほど細かい\n) {", "2.4：大きいほど細かい\n{").replace("float fine    //", "float fine)    //").replace("film(hot", "film(float3(0.5) * hot"))!;
