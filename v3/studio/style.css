@@ -50,6 +50,7 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; pad
 .k.Space { width: calc(var(--k) * 5 - 4px); margin-right: calc(var(--k) * .8); } .k.Numpad0 { width: calc(var(--k) * 2 - 4px); }
 .k b { font: bold 14px/1.2 var(--cyber); text-shadow: 0 0 4px #000; } .k .names { display: flex; flex-direction: column; min-width: 0; font: 500 11px/1.1 var(--ui); letter-spacing: 0; text-shadow: 0 0 3px #000, 0 0 3px #000; } .k .names span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .k .count { position: absolute; top: 2px; right: 2px; min-width: 13px; padding: 0 3px; background: var(--magenta); color: #000; font: bold 10px/13px var(--cyber); text-align: center; letter-spacing: 0; }
+.k .off { position: absolute; top: 1px; right: 1px; width: 17px; background: #000c; border: 1px solid var(--magenta); color: var(--magenta); font: bold 13px/15px var(--ui); text-align: center; letter-spacing: 0; opacity: 0; } .k .off::before { content: "×"; } .k:hover .off { opacity: 1; } .k .off:hover { background: var(--magenta); color: #000; }
 .k.empty { background-color: transparent; border-style: dashed; border-color: rgba(20, 250, 200, .28); color: var(--muted); }
 .k:hover { background-color: #10202c; }
 .k.chosen { outline: 2px solid var(--yellow); } .k.over { border: 2px dashed var(--yellow); } .k.hit { box-shadow: 0 0 0 2px var(--cyan), 0 0 16px var(--cyan); transform: translateY(2px); }
@@ -111,7 +112,7 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; pad
 .kinds { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; } .kinds button { padding: 2px 8px; } .more { width: 100%; margin-top: 8px; } .keepbox { position: sticky; bottom: -14px; display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; padding: 8px 0; background: var(--bg); }
 
 /* 別の枠を並べて、道具箱が低くなったときは、種類を字だけにして、全部見えるようにする */
-.toolbox { container-type: size; } @container (max-height: 440px) { .toolbox nav button { padding: 4px 0; color: var(--c); } .toolbox nav .shape { display: none; } }
+.toolbox { container-type: size; } @container (max-height: 440px) { .toolbox nav button { padding: 2px 0; color: var(--c); } .toolbox nav .shape { display: none; } }
 .kindhead { display: flex; align-items: center; justify-content: space-between; } .kindhead button { flex: none; padding: 2px 7px; border: 0; color: var(--muted); font: 15px/1.3 "Segoe UI Symbol", var(--ui); } .kindhead button:hover { color: var(--yellow); background: none; box-shadow: none; }
 .apart { height: 100%; padding-top: 10px; border-top: 0; background: #000c; } .strip .shut { flex: none; margin-left: -1px; padding: 0 8px; border-right: 1px solid var(--line); cursor: pointer; } .strip [role=tab]:has(+ .shut) { border-right: 0; padding-right: 4px; } .strip [aria-selected=true] + .shut { background: #000; box-shadow: inset 0 2px var(--cyan); } .strip .shut:hover { color: var(--magenta); }
 .tile small { margin-top: -4px; padding: 0 6px 5px; font: 500 12px/1.2 var(--ui); letter-spacing: 0; color: var(--c); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
@@ -171,3 +172,5 @@ dialog { width: min(520px, 90vw); padding: 22px; background: #070b10; color: var
 .exportmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 8px 10px; border: 0; color: var(--text); text-align: left; white-space: normal; font: 14px/1.5 var(--ui); }
 .exportmenu button b { color: var(--cyan); font: bold 15px/1.4 var(--cyber); } .exportmenu button span { color: #b9d0d2; font-size: 13px; }
 .exportmenu button:hover, .exportmenu button:focus-visible { background: color-mix(in srgb, var(--cyan) 14%, transparent); box-shadow: none; outline: 0; }
+/* 箱が1つだけのときの、簡単な画面（ADR 0034 判断7） */
+.simple .value .head .shape { display: none; } .switch button { flex: 1; padding: 9px; }

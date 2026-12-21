@@ -986,6 +986,29 @@ try {
   await undo.click();
   check("元に戻す", (await onA()) === "歌う砂 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
 
+  // キーから外す：× と、Delete・Backspace
+  const off = (code) => key(code).locator(".off"), seenOff = (code) => off(code).evaluate((x) => getComputedStyle(x).opacity);
+  await page.mouse.move(5, 400);
+  const hidden = await seenOff("KeyW");
+  await key("KeyW").hover();
+  check("キーにマウスを乗せると、× が出る。空のキーには出ない", hidden === "0" && (await seenOff("KeyW")) === "1" && (await off("KeyZ").count()) === 0, [hidden, await seenOff("KeyW")]);
+  await key("KeyW").screenshot({ path: path.join(out, "2-key-off.png") });
+  await off("KeyW").click();
+  check("× を押すと、キーから外れる", (await onKey("KeyW")) === "" && (await text(".toast")).includes("「墨流し」を外しました"), await text(".toast"));
+  await undo.click();
+  check("× で外したのを、元に戻す", (await onKey("KeyW")) === "墨流し", await onKey("KeyW"));
+  await key("KeyA").click();
+  await page.keyboard.press("Delete");
+  check("選んだキーを Delete で空にする。重ねたものは、全部外れる", (await onA()) === "" && (await text(".toast")).includes("重ねた3つ"), await text(".toast"));
+  await undo.click();
+  await page.keyboard.press("Backspace");
+  check("Backspace でも外れる", (await onA()) === "", await onA());
+  await undo.click();
+  await page.getByRole("button", { name: "セット名を変える" }).click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  check("名前を打っている間の Backspace では、外れない", (await onA()) === "歌う砂 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
+
   await key("KeyA").screenshot({ path: path.join(out, "2-key3.png") });
   await page.getByRole("button", { name: "セットを足す" }).click();
   check("足したセットは空", (await page.locator(".k:not(.empty)").count()) === 0);
@@ -1035,7 +1058,25 @@ try {
   check("変えずに戻ると、何も残らない", (await page.locator(".cards.mine").count()) === 0 && (await onKey("KeyF")) === "紙吹雪", await onKey("KeyF"));
 
   await open("中身を変える");
-  await page.waitForTimeout(4700);
+  const rect = (s) => page.locator(s).boundingBox(), tabs = async () => (await page.getByRole("tab").allInnerTexts()).join("|");
+  check("箱が1つなら、MONITOR・コード・つまみだけの簡単な画面で開く", (await tabs()) === "MONITOR|コード|つまみ" && (await page.locator(".toolbox, .board, .keepbox:not(.switch)").count()) === 0 && (await rect(".monitor .view")).width > 600 && (await page.getByLabel("箱の名前").count()) === 0, [await tabs(), await rect(".monitor .view")]);
+  await page.waitForTimeout(6200);
+  check("簡単な画面では、消えても、また出る", (await painted()) > 0.02, await painted());
+  await page.keyboard.press("Delete");
+  check("Delete を押しても、箱は消えない", (await page.locator(".boxcode textarea").count()) === 1 && (await text(".saving")).startsWith("初めから"));
+  await open("ほかの箱とつなぐ");
+  await page.waitForTimeout(300);
+  check("「ほかの箱とつなぐ」で、箱をつなぐ画面になる。見本のまま、何も変わらない", (await page.locator(".node").count()) === 2 && (await page.locator(".toolbox").count()) === 1 && (await page.getByLabel("箱の名前").inputValue()) === "紙吹雪" && (await text(".saving")).startsWith("初めから"), await text(".node .head"));
+  await kind("素材");
+  await until(() => document.querySelectorAll(".toolbox .tile").length === 12);
+  await page.waitForTimeout(2500);
+  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 12 && (await face(page.locator(".toolbox .tile canvas").first())) > 0.3, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
+  await shot("7-wide");
+  await kind("絵を出す");
+  await open("簡単な画面に戻す");
+  check("簡単な画面に戻せる", (await tabs()) === "MONITOR|コード|つまみ", await tabs());
+  await open("ほかの箱とつなぐ");
+  await page.waitForTimeout(5300);
   check("叩かなければ、消えている", (await painted()) < 0.008, await painted()); // 上の境目の線が、0.006 ほど写る
   await page.keyboard.press("KeyQ");
   await page.waitForTimeout(350);
@@ -1102,12 +1143,13 @@ try {
   check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "わたしのエフェクト|やったー" && (await onKey("KeyP")) === "", await text(".cards.mine .name"));
   await undo.click();
   check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの墨流し|わたしのエフェクト|やったー" && (await onKey("KeyP")) === "わたしの墨流し", [await text(".cards.mine .name"), await onKey("KeyP")]);
-  for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
+  for (const wide of [false, true]) for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
     await page.setViewportSize({ width: w, height: h });
-    if (w === 860) { await key("KeyP").click(); await open("中身を変える"); }
+    if (w === 860 && !wide) { await key("KeyP").click(); await open("中身を変える"); }
+    if (w === 860 && wide) await open("ほかの箱とつなぐ");
     await page.waitForTimeout(250);
-    await shot(n);
-    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250 && document.querySelector("header .status").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
+    await shot(wide ? n : `${n}-simple`);
+    check(`${wide ? "箱をつなぐ画面" : "簡単な画面"}が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".boxcode").clientWidth > 250 && document.querySelector(".boxcode").clientHeight > 100 && document.querySelector("header .status").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
   }
 
   // ───── HTML に書き出す・入れる（ADR 0014・0030）。絵が同じかは page.mjs で比べる ─────

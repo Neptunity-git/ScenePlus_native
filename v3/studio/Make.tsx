@@ -48,16 +48,16 @@ export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRe
 export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 
 /** 選んだ箱の、名前と変えられる値。コードは BoxCode.tsx */
-export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGive }: { effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void; /** 道具箱の箱を、人に渡すファイルにする */ onGive: (b: MyBox) => void }) {
-  const kept = stateOf(n, shelf);
+export function BoxPanel({ effect, node: n, shelf, simple = false, onEdit, onPick, onKeep, onGive }: { /** 箱が1つだけの簡単な画面。箱の名前と、道具箱のことは出さない */ simple?: boolean; effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void; /** 道具箱の箱を、人に渡すファイルにする */ onGive: (b: MyBox) => void }) {
+  const kept = simple ? { is: "plain" as const } : stateOf(n, shelf);
   const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
   const rename = (name: string) => onEdit((e) => setNode(e, n.id, { name: freeName(name, e.nodes.filter((x) => x.id !== n.id).map((x) => x.name), "") }), mark("名前"));
   return (
     <div className="box">
-      <NameInput label="箱の名前" name={n.name} onName={rename} />
+      {!simple && <NameInput label="箱の名前" name={n.name} onName={rename} />}
       {box.about && <p className="about">{box.about}</p>}
-      {box.inputs.length > 0 && <h2>変えられる値</h2>}
+      {!simple && box.inputs.length > 0 && <h2>変えられる値</h2>}
       {box.inputs.map((a) => {
         const w = wires.find((x) => x.slot === a.name), now = valueOf(n, a);
         if (w) {
@@ -86,6 +86,11 @@ export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGiv
     </div>
   );
 }
+/** 簡単な画面と、箱をつなぐ画面を、行き来するボタン（ADR 0034 判断7） */
+export const Switch = ({ simple, onSwitch }: { simple: boolean; onSwitch: () => void }) => (
+  <div className="keepbox switch">{simple ? <button data-tip={"ほかの箱とつなぐ\nぼかす・重ねる・叩くたびに色を変える、など。箱を線でつないで、組み合わせる画面に変わります"} onClick={onSwitch}>ほかの箱とつなぐ</button>
+    : <button className="small" onClick={onSwitch}>簡単な画面に戻す</button>}</div>
+);
 /** 何も選んでいないとき */
 export const Hints = () => (
   <div className="box">

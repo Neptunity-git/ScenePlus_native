@@ -15,23 +15,27 @@ type Props = {
   nudge: string | null;
   onLab: (m: FromLab) => void;
   onReady: () => void;
+  /** 消えたら、もう一度叩いて見せ続ける（簡単な画面） */
+  loop?: boolean;
   /** エディターでの置き場所。見えなくするときも、描く小窓は動かしておく（箱の小さな絵も、そこで描くため） */
   place?: CSSProperties;
   ref: Ref<MonitorHandle>;
 };
 /** 自分で叩いて見せるときの、叩く場所 */
 const CENTER: At = [0.5, 0.55];
+/** 消えてから、もう一度叩くまで（ミリ秒） */
+const REST = 600;
 /** 値を変え続けている間、叩き直す間隔（ミリ秒） */
 const AGAIN = 500;
 
-export function Monitor({ page, effects, shown, nudge, onLab, onReady, place, ref }: Props) {
+export function Monitor({ page, effects, shown, nudge, onLab, onReady, loop = false, place, ref }: Props) {
   const box = useRef<HTMLDivElement>(null), stage = useRef<Stage>(null), playedAt = useRef(0), letGo = useRef(0);
   // 箱ごとの小さな絵も、同じように叩く（作る画面を開いていなければ、何も起きない）
   const press = (key: string, at: At) => { shown.forEach((id) => stage.current!.press(id, key, at)); stage.current!.lab({ t: "press", key, mouse: at }); };
   const release = (key: string) => { shown.forEach((id) => stage.current?.release(id, key)); stage.current?.lab({ t: "release", key }); };
   useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, lab: (m) => stage.current?.lab(m) }));
   useEffect(() => {
-    const s = (stage.current = new Stage(box.current!, page, { onLab }));
+    const s = (stage.current = new Stage(box.current!, page, { onLab, onCount: (n) => onCount.current(n) }));
     onReady();
     return () => s.destroy();
   }, [page, onReady, onLab]);
@@ -44,6 +48,15 @@ export function Monitor({ page, effects, shown, nudge, onLab, onReady, place, re
     clearTimeout(letGo.current);
     letGo.current = window.setTimeout(() => release("show"), 700);
   };
+  // 見せ続けるとき：全部消えたら、少し待って、もう一度叩く
+  const onCount = useRef<(n: number) => void>(() => {}), rest = useRef(0);
+  onCount.current = (n) => {
+    clearTimeout(rest.current);
+    if (loop && !n && shown.length) rest.current = window.setTimeout(() => latestPlay.current(), REST);
+  };
+  const latestPlay = useRef(play);
+  latestPlay.current = play;
+  useEffect(() => () => clearTimeout(rest.current), [loop]);
   // 選んだら、1回動かして見せる
   useEffect(() => {
     if (!shown.length) return;

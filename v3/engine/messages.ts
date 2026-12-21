@@ -18,7 +18,8 @@ export type ToLab =
   | { t: "tiles"; list: Tile[] }
   /** マウスを乗せている間だけ、道具箱の絵を動かす */
   | { t: "hover"; tile: Tile | null };
-export type Tile = { key: string; graph: Graph; node: number };
+/** shot：素材を見せるとき。叩いてから何秒の絵にするか。無ければ、決まった間隔で叩き続けている途中の絵 */
+export type Tile = { key: string; graph: Graph; node: number; shot?: number };
 export type FromLab =
   | { t: "face"; id: number; face: ImageBitmap }
   | { t: "tile"; key: string; face: ImageBitmap }

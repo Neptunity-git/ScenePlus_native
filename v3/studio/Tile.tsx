@@ -2,7 +2,7 @@
 import { useContext, useEffect, useRef } from "react";
 import { boxOf, mainType, MARK, TYPE_NAME } from "../engine/graph";
 import type { Tile as Demo } from "../engine/messages";
-import { demoOf, type Part } from "../engine/parts";
+import { demoOf, MATERIALS, type Part } from "../engine/parts";
 import { Lab } from "./lab";
 
 /** 引っぱっている箱の番号を入れる名前 */
@@ -15,7 +15,7 @@ const SIZE = [208, 117] as const;
 const pictures = new Map<string, ImageBitmap>();
 /** 絵を覚えておく名前。自分の箱は中身が替わることがあるので、中身も入れる */
 const faceKey = (p: Part) => (p.base === undefined ? p.id : JSON.stringify([p.id, p.code, p.values]));
-const demo = (p: Part): Demo => ({ key: faceKey(p), graph: demoOf(p), node: 1 });
+const demo = (p: Part): Demo => ({ key: faceKey(p), graph: demoOf(p), node: 1, shot: p.shot ?? MATERIALS.find((m) => m.id === p.base)?.shot });
 
 /** まだ無い絵を頼んで、届いたら覚えておく。いま並んでいない箱の絵も届くので、並べる側が1か所でまとめて受け取る */
 export function usePictures(parts: Part[]) {

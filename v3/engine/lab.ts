@@ -31,7 +31,7 @@ class Lab {
   private next = 0;
   private odd = false;
   private tiles: Tile[] = [];
-  private hover: { key: string; net: Net; program: Program; node: Node; from: number } | null = null;
+  private hover: { key: string; net: Net; program: Program; node: Node; from: number; shot?: number } | null = null;
   /** うまく動かないところ。run（動かしている途中のもの）は、キーを押している間だけ起きることもあるので、箱ごとに初めの1つを、コードが変わるまで覚えておく */
   private troubles = { build: new Map<number, Trouble[]>(), run: new Map<number, Trouble>(), open: new Map<number, Trouble>(), told: "" };
   /** コードのほか（値やつなぎ方）が変わった。それで直ったかもしれないので、次に叩いたときに、run を確かめ直す */
@@ -59,7 +59,7 @@ class Lab {
       this.hover?.net.close();
       const t = m.tile, made = t && this.look(t);
       if (made?.program) warm(made.net);
-      this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)!, from: now } : null;
+      this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)!, from: now, shot: t.shot } : null;
     }
   }
   private get held() {
@@ -117,7 +117,7 @@ class Lab {
     else if (this.tiles.length) this.paintTile(this.tiles.shift()!);
     if (this.net) this.run(now);
     if (this.hover) {
-      const { key, net, program, node, from } = this.hover, clock = demoClock(STILL + (now - from) / 1000); // 止まっている絵の続きから動く
+      const { key, net, program, node, from, shot } = this.hover, clock = tileClock(shot, (now - from) / 1000); // 止まっている絵の続きから動く
       net.step(clock, ...WIDE);
       this.paint(net, program, node, clock, (face) => this.tell({ t: "tile", key, face }, [face]));
     }
@@ -156,7 +156,7 @@ class Lab {
     return { net, program: Array.isArray(made) ? null : made };
   }
   private paintTile(t: Tile) {
-    const { net, program } = this.look(t), clock = demoClock(STILL);
+    const { net, program } = this.look(t), clock = tileClock(t.shot, 0);
     warm(net);
     net.step(clock, ...WIDE);
     this.paint(net, program, nodeOf(t.graph, t.node)!, clock, (face) => this.tell({ t: "tile", key: t.key, face }, [face]));
@@ -169,6 +169,12 @@ const BEAT = 1.1, STILL = 3.45;
 function demoClock(time: number): Clock {
   const count = Math.floor(time / BEAT), keyTime = time - count * BEAT;
   return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, endTime: Math.max((time % 4.4) - 3.3, 0), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)] };
+}
+/** 道具箱の絵の時計。past は、マウスを乗せてからの秒。素材は、4.4秒で消えるのと同じ間隔で、叩き直す */
+function tileClock(shot: number | undefined, past: number): Clock {
+  if (shot === undefined) return demoClock(STILL + past);
+  const time = (shot + past) % 4.4;
+  return { time, keyTime: time, keyCount: 1 + Math.floor((shot + past) / 4.4), keyHeld: 0, endTime: 0, mouse: [0.5, 0.5] };
 }
 /** 見本用：覚えておく数の箱を、初めから STILL まで動かして、いまの値とグラフを作る */
 function warm(net: Net) {

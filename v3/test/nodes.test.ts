@@ -1,11 +1,11 @@
 import { expect, test } from "vitest";
 import { howOf, onlyValuesDiffer } from "../engine/effect";
 import { boxOf, costOf, liveWires, lookOf, MAX_COST, nodeOf, portsOf, shapeOf, soloOf, type Graph } from "../engine/graph";
-import { demoOf, firstCodeOf, PARTS, partOf, starter } from "../engine/parts";
+import { demoOf, firstCodeOf, MATERIALS, PARTS, partOf, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { JS } from "./cases";
 import { faceShader, mendInts, mendWide, screenShader, troublesOf } from "../engine/shader";
-import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/edit";
+import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, loneOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/edit";
 import { allSeen, fit, heightOf, inSpot, outSpot, wireCurve, wireUnder } from "../studio/layout";
 
 const part = (name: string) => PARTS.find((p) => p.name === name)!;
@@ -149,4 +149,14 @@ test("入口の口は、箱の番号が残っていれば、もとの箱に戻�
 test("float3 に数1つを入れる書き方を、GLSL で通る形にする", () => {
   expect(mendWide("  float3 c = noise(p) * 0.5;\n  float2 a = f(p, q);")).toBe("  float3 c = float3(noise(p) * 0.5);\n  float2 a = float2(f(p, q));");
   expect(mendWide("  float3 c = a, d = b;"), "1行に2つ以上なら、触らない").toBe("  float3 c = a, d = b;");
+});
+test("箱が1つだけで画面につながっていれば、簡単な画面で開ける", () => {
+  for (const s of [...SAMPLES, ...JS]) expect(loneOf(s)?.id, s.name).toBe(1);
+  const g = SAMPLES[0]!;
+  expect(loneOf(setCode(g, 1, "書きかけ"))?.id, "コードが読めない間も、変わらない").toBe(1);
+  expect([loneOf(starter()), loneOf(cut(g, at(g, 0))), loneOf(addPart(g, part("波紋"), { x: 0, y: 0 }).next), loneOf(removeNode(g, 1))]).toEqual([null, null, null, null]);
+});
+test("素材は、道具箱から足して、ほかの箱とつなげる", () => {
+  const made = addPart(starter(), MATERIALS[0]!, { x: 0, y: 0 }), g = connect(made.next, { from: made.id, out: "out", to: 4, slot: "picture" });
+  expect(typeof g === "string" ? g : [liveWires(g).length, firstCodeOf(nodeOf(g, made.id)!)?.code === MATERIALS[0]!.code]).toEqual([3, true]);
 });
