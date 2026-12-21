@@ -2,11 +2,11 @@
 import { howOf, type Effect } from "./effect";
 import { cellOf, FILM, gridOf, LONGEST, planOf, SHEET, Thinner } from "./film";
 import { Gl, type Program } from "./gl";
-import { boxOf, liveWires, nodeOf, screenOf, soloOf, type Node } from "./graph";
+import { boxOf, liveWires, nodeOf, screenOf, single, soloOf, type Node } from "./graph";
 import { hearLab } from "./lab";
 import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
-import { screenShader, type Trouble } from "./shader";
+import { faceShader, screenShader, type Trouble } from "./shader";
 import { Turn } from "./turn";
 
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
@@ -192,6 +192,13 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   tell({ t: "shot", png }, [png]);
 }
 
+/** 1つずつ、箱だけで組み立ててみて、だめなら直す */
+function mend(codes: string[]) {
+  const gl = new Gl(new OffscreenCanvas(1, 1));
+  const srcOf = (code: string) => { const g = single("", code, "", "hlsl"); return faceShader(g, g.nodes[0]!); };
+  tell({ t: "mended", codes: codes.map((code) => (boxOf({ kind: "hlsl", code }).problem ? code : gl.mended(code, srcOf))) });
+}
+
 /** 受け取った側が、次のコマを頼むまで待つ（置き終える前に、作りすぎないように） */
 let more: (() => void) | null = null;
 const asked = () => new Promise<void>((ok) => (more = ok));
@@ -253,6 +260,8 @@ function hear(m: ToWorker) {
       return;
     case "shot":
       return void shoot(m.effect, m.size).catch((e) => tell(problemOf(e)));
+    case "mend":
+      return mend(m.codes);
     case "film":
       return void film(m.effect).catch((e) => tell(problemOf(e)));
     case "more":

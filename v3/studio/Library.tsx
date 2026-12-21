@@ -41,7 +41,7 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
   const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit);
   return <>
     <section className="own-effects">
-      <div className="listhead"><h2>わたしの素材と作品</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に下書きを作ってもらう</button><OpenFile onFile={onFile} /></div>
+      <div className="listhead"><h2>わたしの素材と作品</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に作ってもらう</button><OpenFile onFile={onFile} /></div>
       {(own.length > 0 || folders.list.length > 0) && <div className="folders">
         <input type="text" placeholder="エフェクトをさがす" aria-label="エフェクトをさがす" value={view.query} onChange={(e) => onView({ ...view, query: e.target.value })} />
         <FolderTabs own={own} folders={folders} open={q ? undefined : now?.id ?? null} naming={naming} onNaming={setNaming} onGo={go}

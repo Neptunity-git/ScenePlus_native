@@ -5,7 +5,7 @@ import type { At, FromLab } from "../engine/messages";
 import { Stage, type BoxesPage, type OnFilm } from "../engine/stage";
 import type { LabLine } from "./lab";
 
-export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"] };
+export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<string[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"] };
 type Props = {
   page: BoxesPage;
   effects: Effect[];
@@ -33,7 +33,7 @@ export function Monitor({ page, effects, shown, nudge, onLab, onReady, loop = fa
   // 箱ごとの小さな絵も、同じように叩く（作る画面を開いていなければ、何も起きない）
   const press = (key: string, at: At) => { shown.forEach((id) => stage.current!.press(id, key, at)); stage.current!.lab({ t: "press", key, mouse: at }); };
   const release = (key: string) => { shown.forEach((id) => stage.current?.release(id, key)); stage.current?.lab({ t: "release", key }); };
-  useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, lab: (m) => stage.current?.lab(m) }));
+  useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), mend: (codes) => stage.current!.mend(codes), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, lab: (m) => stage.current?.lab(m) }));
   useEffect(() => {
     const s = (stage.current = new Stage(box.current!, page, { onLab, onCount: (n) => onCount.current(n) }));
     onReady();

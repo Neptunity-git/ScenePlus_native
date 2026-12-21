@@ -1,7 +1,7 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Effect } from "../engine/effect";
-import { boxOf, liveWires, lookOf, nodeOf, type Kind, type Node } from "../engine/graph";
+import { boxOf, liveWires, lookOf, nodeOf, single, type Kind, type Node } from "../engine/graph";
 import type { Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import type { Secret } from "../engine/secrets";
@@ -12,11 +12,12 @@ import { AskAi } from "./AskAi";
 import { BoxCode } from "./BoxCode";
 import { copyText } from "./copy";
 import type { Draft } from "./draft";
+import { isMaterial, type Material } from "./material";
 import { Script, type Drafts } from "./Script";
 import { Detail } from "./Detail";
 import { kindPane } from "./dock";
 import { useDock } from "./Workspace";
-import { addFree, cut, loneOf, removeNode, sameWire, setCode } from "./edit";
+import { addFree, cut, loneOf, removeNode, sameWire, setCode, setNode } from "./edit";
 import { copyOf, EffectOf, freeName, isMine, newId, newOne, twinOf, useMine } from "./effects";
 import { ExportedDialog, SameNameDialog, TouchedDialog, useFileDrop } from "./Files";
 import { FilmDialog, useFilmOut } from "./FilmOut";
@@ -193,8 +194,15 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setTroubles([]);
     setMaking({ from: e.id, code: null, kept: true, h: begin(e) });
   };
+  /** HLSL の箱のコードの、書き方の違いを直しておく（ADR 0034 判断8） */
+  const mended = useCallback(async <T extends { kind: Kind; code: string }>(list: T[]): Promise<T[]> => {
+    const codes = (await monitor.current?.mend(list.flatMap((n) => (n.kind === "hlsl" ? n.code : [])))) ?? [];
+    let i = 0;
+    return list.map((n) => (n.kind === "hlsl" ? { ...n, code: codes[i++] ?? n.code } : n));
+  }, []);
   /** AI の下書きを入れる。開いているものがあれば、それを変える（戻せる）。無ければ、新しく作る */
-  const useDraft = ({ name, graph, show, notes }: Draft) => {
+  const useDraft = async ({ name, graph: read, show, notes }: Draft) => {
+    const graph = { ...read, nodes: await mended(read.nodes) };
     setAsking(null);
     const how = { mode: null, seconds: null, out: null, ...show }, taken = own.filter((e) => e.id !== draft?.id).map((e) => e.name);
     if (!making) openNew({ version: 2, id: newId(), name: freeName(name || "AI の下書き", taken), shot: 0.5, show: how, ...graph });
@@ -205,10 +213,24 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     say(`${graph.nodes.length - 1}個の箱に分けて並べました${notes.length ? `（飛ばしたか、つなぎ直したところが ${notes.length} つ）` : ""}${making ? "。↶ で、前に戻せます" : ""}`);
   };
   /** AI に変えてもらった、箱1つのコードを入れる */
-  const useBox = (id: number, code: string, kind: Kind) => {
+  const useBox = async (id: number, answer: string, kind: Kind) => {
+    const { code } = (await mended([{ kind, code: answer }]))[0]!;
     setAsking(null);
     editNow((now) => setCode(now, id, code, kind), `${id} AI ${Date.now()}`);
     say(`箱「${nodeOf(draft!, id)!.name}」を変えました。↶ で、前に戻せます`);
+  };
+  /** AI が作った素材を入れる。id があれば、開いている素材を変える。無ければ、新しく作る。消え方は、初めからある素材と同じ（ADR 0034 判断6） */
+  const useMaterial = async (m: Material, id?: number) => {
+    const { code } = (await mended([{ kind: "hlsl", code: m.code }]))[0]!;
+    setAsking(null);
+    if (id !== undefined) {
+      // つまみの値は、頼むときに、コードの初めの値に写してある。前の値が残ると、AI の変えた所が見えない
+      editNow((now) => setNode(now, id, { code, kind: "hlsl", values: {} }), `${id} AI ${Date.now()}`);
+      return say("素材を変えました。↶ で、前に戻せます");
+    }
+    const name = freeName(m.name, own.map((e) => e.name));
+    openNew({ version: 2, id: newId(), name, shot: 2, ...single(name, code, "", "hlsl"), show: { mode: "once", seconds: 4, out: null } });
+    say(`素材「${name}」ができました。つまみを動かすと変わります。もっと変えたいときは、「AI に頼む」をどうぞ`);
   };
   const edit = (h: History<Mine>) => {
     const making = makingNow.current;
@@ -358,10 +380,11 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   // ───── 人に渡すファイル（ADR 0014・0030） ─────
   const exporting = useRef(false);
   const giveOut = useCallback(async (out: Out, kept: ReadonlySet<string> = new Set(), again = false) => {
-    const { effect: e, box } = out;
     if (exporting.current) return;
     exporting.current = true;
     try {
+      // 書き出した先には、アプリの中の直しが無いので、コードのほうを直しておく
+      const e = { ...out.effect, nodes: await mended(out.effect.nodes) }, box = out.box && (await mended([out.box]))[0];
       const r = await (box ? packBox(box, kept) : pack(e, kept));
       if ("problem" in r) return say(r.problem);
       // 1枚描いてみて、動かないものは書き出さない
@@ -372,7 +395,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     } finally {
       exporting.current = false;
     }
-  }, [backend, say]);
+  }, [backend, say, mended]);
   const exportHtml = (id: string) => {
     (document.activeElement as HTMLElement | null)?.blur(); // 書きかけの欄を、先に決める
     const now = makingNow.current, effect = now?.kept && now.h.now.id === id ? now.h.now : effectOf(id);
@@ -633,7 +656,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         {dock.shown("wiring") && <div className="pane" style={dock.style("wiring")}>
           <Script key={draft.id} effect={draft} picked={pickedNow} drafts={drafts.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} /></div>}
         {dock.shown("code") && <div className="pane boxcode" style={dock.style("code")}>
-          <BoxCode node={box} troubles={boxTroubles} onAskAi={simple ? undefined : () => ask("box")} onCopy={(text, then) => void copyText(text).then((ok) => say(ok ? then : "コピーできませんでした"))}
+          <BoxCode node={box} material={simple && !!box && isMaterial(box)} troubles={boxTroubles} onAskAi={simple ? undefined : () => ask("box")} onCopy={(text, then) => void copyText(text).then((ok) => say(ok ? then : "コピーできませんでした"))}
             onCode={(id, code, mark, kind) => editNow((now) => (nodeOf(now, id) ? setCode(now, id, code, kind) : now), `${id} ${mark}`)} /></div>}
       </Fragment>}
       <aside className="side">
@@ -653,7 +676,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
-      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} troubles={boxTroubles} shelf={shelf.list} onUse={useDraft} onUseBox={useBox} onClose={() => setAsking(null)} />}
+      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
       {exported && <ExportedDialog key={exported.made.file} made={exported.made} box={!!exported.out.box} secrets={exported.secrets} onClose={() => setExported(null)}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void giveOut(exported.out, new Set([...exported.kept, s.text]), true)} />}
       {film.filming && <FilmDialog f={film.filming} onCancel={film.cancel} onClose={film.close}

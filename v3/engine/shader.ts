@@ -1,6 +1,6 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
-import { boxOf, liveWires, nodeOf, portsOf, returnsOf, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { boxOf, liveWires, nodeOf, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
 
 const GLSL: Record<PortType, string> = { image: "float4", number: "float", color: "float3" };
 
@@ -197,15 +197,15 @@ export const mixesInts = (raw: string) => /const int|\bint\b/.test(raw) && /conv
  * 組み立てに失敗したときだけ使う（gl.ts）。for (int i …) { の i は、小数の写しに替え、ほかの行の整数の数字は小数にする。
  * int や [ ] のある行は、整数のままでよいので触らない。行の数は変えない（まちがいの行の番号がずれないように） */
 export function mendInts(src: string): string {
-  let inBox = false;
+  let inBox = false; // コメントの中は変えない（「色 = #336699」や「範囲 1..8 = 4」が壊れないように）
   return src.split("\n").map((line) => {
     const mark = line.match(/^#line 1 (\d+)$/);
     if (mark) inBox = mark[1] !== "0";
     if (!inBox || mark || /^\s*#/.test(line)) return line;
     if (/\bfor\s*\(\s*int\b/.test(line))
       return line.replace(/\bfor\s*\(\s*int\s+(\w+)([^{]*)\)\s*\{/, (_, v: string, rest: string) => `for (int ${v}_n${rest.replace(new RegExp(`\\b${v}\\b`, "g"), `${v}_n`)}) { float ${v} = float(${v}_n);`);
-    if (/\bint\b|\[/.test(line)) return line;
-    return line.replace(/(?<![\w.])(\d+)(?![\w.])/g, "$1.0");
+    if (/\bint\b|\[/.test(stripComments(line))) return line;
+    return line.replace(/\/\/.*|\/\*.*?\*\/|(?<![\w.#])\d+(?![\w.])/g, (s) => (s.startsWith("/") ? s : `${s}.0`));
   }).join("\n");
 }
 /** float3 に数1つを入れたときなどのエラーか。HLSL はそのまま広げてくれるが、GLSL はできない */
@@ -216,6 +216,21 @@ export const mendWide = (src: string) => src.replace(/^([ \t]*)float([23]) (\w+)
   for (const c of x) if ((deep += c === "(" ? 1 : c === ")" ? -1 : 0) === 0 && c === ",") return all; // 1行に2つ以上の変数
   return `${sp}float${n} ${name} = float${n}(${x});`;
 });
+/** 組み立てに失敗したときに、この順に試す直し方 */
+export const MENDS = [mendWide, mendInts, (s: string) => mendInts(mendWide(s))];
+export const mendable = (troubles: Trouble[]) => troubles.some((t) => mixesInts(t.raw) || mixesSizes(t.raw));
+/** 箱1つのコードに、直し方を1つ当てる。bad は、まちがいのある行。動いている関数は書き換えないように、その行のある関数だけを直す（関数は、行の頭の } で終わる） */
+export function mendCode(code: string, mend: (s: string) => string, bad: ReadonlySet<number>): string {
+  const mark = "#line 1 1\n", next = mend(mark + code).slice(mark.length).split("\n"); // 行の数は変わらない。mendInts は、箱の始まりの印より後だけを直す
+  let from = 0;
+  const lines = code.split("\n"), out = [...lines];
+  lines.forEach((l, i) => {
+    if (!l.startsWith("}") && i < lines.length - 1) return;
+    if ([...bad].some((n) => n > from && n <= i + 1)) for (let k = from; k <= i; k++) out[k] = next[k]!;
+    from = i + 1;
+  });
+  return out.join("\n");
+}
 /** 「float3(数)」を、Unity でも通る「((float3)(数))」にする。中身が1つだけの書き方は、GLSL にしか無い */
 export function castWide(code: string): string {
   let out = "", from = 0;

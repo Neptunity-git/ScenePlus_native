@@ -67,6 +67,20 @@ function shoot(n: number, effect: Effect, size: { at: number; width: number; hei
   worker.postMessage({ t: "shot", effect, size } satisfies ToWorker);
 }
 
+/** 直せないときと、長くかかりすぎるときは、もとのコードのまま返す */
+function mend(n: number, codes: string[]) {
+  const worker = newWorker();
+  const done = (made: string[]) => {
+    clearTimeout(limit);
+    worker.terminate();
+    tell({ t: "mended", n, codes: made });
+  };
+  const limit = setTimeout(() => done(codes), 5000);
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => done(data.t === "mended" ? data.codes : codes);
+  worker.onerror = () => done(codes);
+  worker.postMessage({ t: "mend", codes } satisfies ToWorker);
+}
+
 /** 連番画像を作っている Worker。1コマごとに頼んで返事を待つので、止まったら見分けられる */
 const films = new Map<number, { worker: Worker; limit: number }>();
 function film(n: number, effect: Effect) {
@@ -128,6 +142,7 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
   if (m.t === "unload") return unload(m.id);
   if (m.t === "tune") return tune(m.effect);
   if (m.t === "shot") return shoot(m.n, m.effect, m.size);
+  if (m.t === "mend") return mend(m.n, m.codes);
   if (m.t === "film") return film(m.n, m.effect);
   if (m.t === "more") return askFilm(m.n);
   if (m.t === "unfilm") return endFilm(m.n);

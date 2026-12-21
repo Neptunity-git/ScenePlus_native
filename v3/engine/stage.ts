@@ -32,6 +32,7 @@ export class Stage {
   /** 出ているもの → 押しているキー。後ろほど、最近叩いた */
   private on = new Map<string, Set<string>>();
   private shots = new Map<number, (png: ArrayBuffer | null) => void>();
+  private mends = new Map<number, (codes: string[]) => void>();
   private films = new Map<number, OnFilm>();
   private hear: (e: MessageEvent<FromBoxes>) => void;
 
@@ -59,6 +60,9 @@ export class Stage {
       } else if (data.t === "shot") {
         this.shots.get(data.n)?.(data.png);
         this.shots.delete(data.n);
+      } else if (data.t === "mended") {
+        this.mends.get(data.n)?.(data.codes);
+        this.mends.delete(data.n);
       }
     };
     addEventListener("message", this.hear);
@@ -132,6 +136,13 @@ export class Stage {
     const n = ++Stage.count;
     this.send({ t: "shot", n, effect, size: { at: effect.shot ?? 0.5, width, height } });
     return new Promise((ok) => this.shots.set(n, ok));
+  }
+  /** HLSL の箱のコードを、直さなくても動く書き方にする（書き出した先には、アプリの中の直しが無いため） */
+  mend(codes: string[]): Promise<string[]> {
+    if (!codes.length) return Promise.resolve(codes);
+    const n = ++Stage.count;
+    this.send({ t: "mend", n, codes });
+    return new Promise((ok) => this.mends.set(n, ok));
   }
   /** 1回叩いた分を、連番画像にする。戻り値を呼ぶと、やめる */
   film(effect: Effect, on: OnFilm): () => void {
