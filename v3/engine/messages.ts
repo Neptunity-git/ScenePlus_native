@@ -2,7 +2,7 @@
 import type { Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
-import type { Trouble } from "./shader";
+import type { Mended, Trouble } from "./shader";
 
 /** 画面の中の場所。左上が 0,0、右下が 1,1 */
 export type At = [x: number, y: number];
@@ -18,7 +18,8 @@ export type ToLab =
   | { t: "tiles"; list: Tile[] }
   /** マウスを乗せている間だけ、道具箱の絵を動かす */
   | { t: "hover"; tile: Tile | null };
-export type Tile = { key: string; graph: Graph; node: number };
+/** shot：素材を見せるとき。叩いてから何秒の絵にするか。無ければ、決まった間隔で叩き続けている途中の絵 */
+export type Tile = { key: string; graph: Graph; node: number; shot?: number };
 export type FromLab =
   | { t: "face"; id: number; face: ImageBitmap }
   | { t: "tile"; key: string; face: ImageBitmap }
@@ -32,6 +33,8 @@ export type ToWorker =
   /** 連番画像を作る。1コマずつ返すので、受け取ったら more で次を頼む */
   | { t: "film"; effect: Effect }
   | { t: "more" }
+  /** HLSL の箱のコードを、直さなくても動く書き方にする */
+  | { t: "mend"; codes: string[] }
   | { t: "lab"; m: ToLab }
   | { t: "size"; width: number; height: number }
   | { t: "tune"; effect: Effect }
@@ -48,6 +51,7 @@ export type FromWorker =
   | { t: "off"; stat: Stat }
   | { t: "problem"; line: number; text: string }
   | { t: "shot"; png: ArrayBuffer }
+  | { t: "mended"; list: Mended[] }
   | { t: "film"; part: FilmPart }
   | { t: "lab"; m: FromLab }
   | { t: "pong" };
@@ -58,6 +62,7 @@ export type ToBoxes =
   | { t: "unload"; id: string }
   | { t: "tune"; effect: Effect }
   | { t: "shot"; n: number; effect: Effect; size: ShotSize }
+  | { t: "mend"; n: number; codes: string[] }
   | { t: "film"; n: number; effect: Effect }
   /** 次のコマを頼む */
   | { t: "more"; n: number }
@@ -74,4 +79,5 @@ export type FromBoxes =
   | { t: "problem"; id: string; line: number; text: string }
   | { t: "lab"; m: FromLab }
   | { t: "shot"; n: number; png: ArrayBuffer | null }
+  | { t: "mended"; n: number; list: Mended[] }
   | { t: "film"; n: number; part: FilmPart | { is: "fail"; text: string } };

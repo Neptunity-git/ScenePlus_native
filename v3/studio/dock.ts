@@ -19,6 +19,9 @@ export const PANES = { ...BASE, ...Object.fromEntries(GROUPS.map((c) => [kindPan
 const ALWAYS = Object.keys(BASE) as Pane[];
 export const panesIn = (t: Tree): Pane[] => (isLeaf(t) ? t : t.parts.flatMap(panesIn));
 
+/** 箱が1つだけのときの、簡単な画面に出す枠と、その見出し（ADR 0034 判断7） */
+export const SIMPLE: Partial<Record<Pane, string>> = { monitor: "MONITOR", code: "コード", values: "つまみ" };
+
 /** 並べ方。枠（中に見出しが1つ以上）か、分けたもの。row：横に並べる / sizes：大きさの比 */
 export type Tree = Pane[] | Split;
 export type Split = { row: boolean; parts: Tree[]; sizes: number[] };
@@ -48,6 +51,12 @@ export function standard(w: number, h: number): Tree {
     row: true, sizes: [tools, w - tools - side - 2 * GAP, side],
     parts: [["tools"], { row: false, parts: [["nodes", "wiring"], ["code"]], sizes: [60, 40] }, { row: false, parts: [["monitor"], ["values"]], sizes: [monitor, Math.max(h - monitor - GAP, 1)] }],
   };
+}
+
+/** 簡単な画面の、初めの並べ方。MONITOR を大きく、下にコード、右につまみ */
+export function simple(w: number, h: number): Tree {
+  const side = Math.round(between(290, w * 0.27, 440)) - GAP, left = w - side - GAP, monitor = Math.round(Math.min((left * 9) / 16, h * 0.62)) + STRIP;
+  return { row: true, sizes: [left, side], parts: [{ row: false, parts: [["monitor"], ["code"]], sizes: [monitor, Math.max(h - monitor - GAP, 1)] }, ["values"]] };
 }
 
 // ───── 大きさ ─────
@@ -152,12 +161,13 @@ export function move(t: Tree, pane: Pane, { side, near, before }: Pick<Spot, "si
 }
 
 /** しまってあった並べ方を確かめる。枠が足りない・多い・形が違うなら null（初めの並べ方にする） */
-export function readTree(v: unknown): Tree | null {
+export function readTree(v: unknown, isSimple = false): Tree | null {
+  const need = isSimple ? (Object.keys(SIMPLE) as Pane[]) : ALWAYS;
   const seen: Pane[] = [];
   const ok = (t: unknown): t is Tree => {
-    if (Array.isArray(t)) return t.length > 0 && t.every((p) => Object.hasOwn(PANES, p) && seen.push(p));
+    if (Array.isArray(t)) return t.length > 0 && t.every((p) => (need.includes(p) || (!isSimple && kindOf(p))) && seen.push(p));
     const s = t as Partial<Split> | null;
     return typeof s === "object" && !!s && typeof s.row === "boolean" && Array.isArray(s.parts) && s.parts.length > 1 && Array.isArray(s.sizes) && s.sizes.length === s.parts.length && s.sizes.every((n) => Number.isFinite(n) && n > 0) && s.parts.every(ok);
   };
-  return ok(v) && new Set(seen).size === seen.length && ALWAYS.every((p) => seen.includes(p)) ? v : null;
+  return ok(v) && new Set(seen).size === seen.length && need.every((p) => seen.includes(p)) ? v : null;
 }

@@ -1,5 +1,5 @@
 // シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
-import { mendInts, mendWide, mixesInts, mixesSizes, troublesOf, VERTEX, type Trouble } from "./shader";
+import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Trouble } from "./shader";
 
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
 /** uniform に入れるもの：数・色や場所・数の並び・絵 */
@@ -38,17 +38,46 @@ export class Gl {
       return old;
     }
     let made = this.build(src);
-    // HLSL では動くのに GLSL では動かない書き方だけなら、直してもう1回。それでもだめなら、もとのまちがいを見せる
-    if (Array.isArray(made) && made.some((t) => mixesInts(t.raw) || mixesSizes(t.raw))) {
-      for (const mend of [mendWide, mendInts, (s: string) => mendInts(mendWide(s))]) {
-        const next = mend(src), again = next === src ? made : this.build(next);
-        if (Array.isArray(again)) continue;
+    // HLSL では動くのに GLSL では動かない書き方だけなら、直してもう1回。それでもだめなら、直しても残ったまちがいを見せる（直せるほうは、本当の原因ではない）
+    if (Array.isArray(made) && mendable(made)) {
+      for (const mend of MENDS) {
+        const next = mend(src), again: Program | Trouble[] = next === src ? made : this.build(next);
+        if (Array.isArray(again) && again.length >= (made as Trouble[]).length) continue;
         made = again;
-        break;
+        if (!Array.isArray(again)) break;
       }
     }
     this.known.set(src, made);
     return made;
+  }
+  /** 箱1つのコードを、上の直しが無くても動く書き方にする。書き出した HTML や Unity には、上の直しが無いため。
+   * srcOf は、コードを、1 番の箱として組み立てる文にする。全部は直せなければ、いちばん直ったものと、残ったまちがいを返す */
+  mended(code: string, srcOf: (code: string) => string): Mended {
+    const first = this.build(srcOf(code));
+    if (!Array.isArray(first)) {
+      this.gl.deleteProgram(first.prog);
+      return { code, troubles: [] };
+    }
+    let best: Mended = { code, troubles: first };
+    if (!mendable(first)) return best;
+    for (const mend of MENDS) {
+      // 直したあとに、別の関数のまちがいが見つかることがある。増えなくなるまで、直す所を広げる
+      const bad = new Set<number>();
+      for (let made = first, size = -1; bad.size > size; ) {
+        size = bad.size;
+        for (const t of made) if (t.box === 1 && t.line) bad.add(t.line);
+        const next = mendCode(code, mend, bad);
+        if (next === code || bad.size === size) break;
+        const again = this.build(srcOf(next));
+        if (!Array.isArray(again)) {
+          this.gl.deleteProgram(again.prog);
+          return { code: next, troubles: [] };
+        }
+        if (again.length < best.troubles.length) best = { code: next, troubles: again };
+        made = again;
+      }
+    }
+    return best;
   }
   private build(src: string): Program | Trouble[] {
     const { gl } = this, prog = gl.createProgram(), fragment = this.shader(gl.FRAGMENT_SHADER, src);

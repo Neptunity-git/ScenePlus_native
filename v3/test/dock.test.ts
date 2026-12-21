@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { GAP, layout, move, openKind, PANES, panesIn, pushBar, readTree, share, spotAt, standard, STRIP, take, type Pane, type Rect, type Side, type Tree } from "../studio/dock";
+import { GAP, layout, move, openKind, PANES, panesIn, pushBar, readTree, share, simple, spotAt, standard, STRIP, take, type Pane, type Rect, type Side, type Tree } from "../studio/dock";
 
 const ALL: Rect = { x: 0, y: 108, w: 1440, h: 792 }, first = standard(ALL.w, ALL.h), panes = panesIn(first);
 const at = (t: Tree, pane: Pane, all = ALL) => layout(t, all).leaves.find((l) => l.tabs.includes(pane))!.rect;
@@ -21,6 +21,15 @@ test("初めの並べ方は、右の列がパネルの右の欄と同じ幅で�
     expect(m.w + GAP).toBe(Math.round(Math.min(Math.max(290, w * 0.27), 440)));
     expect(Math.abs(m.h - STRIP - (m.w * 9) / 16)).toBeLessThan(1);
     expect(m.x + m.w).toBe(w);
+  }
+});
+test("簡単な画面は、MONITOR が大きく、つまみは右の欄と同じ幅。並べ方は、別々に読む", () => {
+  for (const [w, h] of [[860, 492], [1180, 672], [1920, 972]] as const) {
+    const all = { x: 0, y: 108, w, h }, t = simple(w, h), m = at(t, "monitor", all);
+    expect(panesIn(t)).toEqual(["monitor", "code", "values"]);
+    expect([m.w > w * 0.5, m.h > h * 0.5, at(t, "code", all).h > 110]).toEqual([true, true, true]);
+    expect(at(t, "values", all).w).toBe(at(standard(w, h), "values", all).w);
+    expect([readTree(t, true), readTree(t), readTree(standard(w, h), true)]).toEqual([t, null, null]);
   }
 });
 test("比のとおりに分け、小さくなりすぎるものは止める", () => {

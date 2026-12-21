@@ -45,7 +45,7 @@ import wave from "./wave.hlsl?raw";
 
 export type Cat = "make" | "change" | "mix" | "number" | "color" | "own";
 /** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 / base・values：使う人が道具箱に入れた箱の、もとにした箱と、変えてある値 */
-export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string; base?: string; values?: Record<string, Value> };
+export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string; base?: string; values?: Record<string, Value>; /** 素材：小さな絵にする時刻（叩いてからの秒） */ shot?: number };
 
 const of = (cat: Cat, id: string, name: string, code: string, also = "", kind: Kind = "hlsl"): Part => ({ id: "box:" + id, name, cat, kind, code: code.replace(/\r/g, "").trimEnd(), also });
 // 番号（box:…）は、しまったエフェクトの中に残る。あとから変えない
@@ -91,6 +91,8 @@ export const PARTS: Part[] = [
   of("own", "blank", "からの箱（HLSL）", blank),
   of("own", "blankJs", "からの箱（JavaScript）", blankJs, "", "js"),
 ];
+/** 初めから入っている素材を、箱として使うときの形。道具箱では「素材」に並ぶ */
+export const MATERIALS: Part[] = SAMPLES.map((s) => ({ id: s.id, name: s.name, cat: "make", kind: s.nodes[0]!.kind, code: s.nodes[0]!.code, also: "素材", shot: s.shot }));
 export const partOf = (id: string) => PARTS.find((p) => p.id === id);
 /** もとにした箱のコード。元に戻すときに使う */
 export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string } | null {

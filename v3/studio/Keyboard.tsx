@@ -16,6 +16,8 @@ type Props = {
   onPick: (code: string) => void;
   /** 2回続けてクリックした */
   onOpen: (code: string) => void;
+  /** 入っているものを、全部外す。無ければ、× を出さない（割り当てる相手を選んでいる間） */
+  onClear?: (code: string) => void;
   onDropEffect: (code: string, id: string) => void;
   onDropKey: (from: string, to: string) => void;
 };
@@ -31,7 +33,7 @@ export function Keyboard(p: Props) {
   );
 }
 
-function Key({ code, board, labels, thumbs, lit, chosen, onPick, onOpen, onDropEffect, onDropKey }: Props & { code: string }) {
+function Key({ code, board, labels, thumbs, lit, chosen, onPick, onOpen, onClear, onDropEffect, onDropKey }: Props & { code: string }) {
   const [over, setOver] = useState(false), effectOf = useContext(EffectOf);
   // 手前のものから順。小さな絵は背景が透明なので、同じ順に重ねると、本番と同じ重なりに見える
   const list = layersOn(board, code).flatMap((id) => effectOf(id) ?? []), [first, second] = list;
@@ -50,6 +52,8 @@ function Key({ code, board, labels, thumbs, lit, chosen, onPick, onOpen, onDropE
       onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
       <b>{labels.get(code)}</b>
       {list.length > 1 && <i className="count">{list.length}</i>}
+      {/* ボタンの中にボタンは置けないので、span にする。キーボードからは、選んで Delete で外せる */}
+      {first && onClear && <span className="off" aria-hidden title="このキーから外す（キーを選んで Delete でも外せます）" onClick={(e) => { e.stopPropagation(); onClear(code); }} onDoubleClick={(e) => e.stopPropagation()} />}
       <span className="names">
         <span>{first?.name}</span>
         {second && <span>＋{list.length > 2 ? `ほか${list.length - 1}つ` : second.name}</span>}

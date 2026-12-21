@@ -4,6 +4,7 @@ import { chromium } from "playwright-core";
 import { preview } from "vite";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
@@ -393,6 +394,7 @@ async function joins() {
   check("入口からも引ける。言葉でしぼれる", (await names()).join() === "キー", await names());
   await page.keyboard.press("Enter");
   check("Enter で足すと、つながっている", (await line()) === 4 && (await page.locator(".node").count()) === 5 && (await text(".toast")).includes("につなぎました") && (await page.getByLabel("箱の名前").inputValue()) === "キー", [await line(), await text(".toast")]);
+  await page.waitForTimeout(100); // 人の速さ。足してから 0.02 秒は、欄に打っている途中の扱いが残る
   await page.keyboard.press("Control+z");
   check("1回の「戻す」で、箱も線も戻る", (await line()) === 3 && (await page.locator(".node").count()) === 4, await line());
   await pull(port("ゆらぎ", "out", "なめらか"), empty);
@@ -465,7 +467,8 @@ async function numbers() {
     return -1;
   });
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open("AI に下書きを作ってもらう");
+  await open("AI に作ってもらう");
+  await open("箱を組み合わせた作品");
   await page.getByLabel("返ってきた答え").fill(["// 名前: ためる", "// 箱: 連打ゲージ", "// 箱: ばね", "// 箱: 波紋", "// つなぐ: 連打ゲージ.ゲージ -> ばね.行き先", "// つなぐ: ばね.場所 -> 波紋.輪の太さ", "// つなぐ: 波紋 -> 画面", "// 値: ばね.叩く強さ = 0", "// 値: ばね.行き先 = 0..1", "// 出し方: 叩くと 5 秒"].join("\n"));
   await shot("70-numbers-ask");
   await open("この下書きで始める");
@@ -785,7 +788,8 @@ async function ask() {
   const heart = (s) => "できました。\n```hlsl\n// 名前: どきどきハート\n// 箱: キー\n// 箱: ハート\n// ハートの絵\nfloat4 heart(\n  float2 uv,\n  float3 tint,  // 色 = #ff3366：ハートの色\n  float size  // 大きさ 0..2 = 0.8：大きさ\n) {\n  return float4(tint, 1.0) * step(length(uv), " + s + ");\n}\n// 箱: 光らせる\n// つなぐ: キー.はじけ -> ハート.大きさ\n// つなぐ: ハート -> 光らせる\n// つなぐ: 光らせる -> 画面\n// 値: ハート.大きさ = 0.5..0.8\n// 値: ハート.まるみ = 1\n```\n改造してみてください。";
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open("AI に下書きを作ってもらう");
+  await open("AI に作ってもらう");
+  await open("箱を組み合わせた作品");
   await page.getByLabel("作りたいもの").fill("叩くとハートが出る");
   await open("頼む文をコピー");
   check("頼む文を、説明書ごとコピーできる", (await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"))) && (await copied()).trimEnd().endsWith("叩くとハートが出る") && (await copied()).includes("- 波紋："), (await copied()).slice(-60));
@@ -810,6 +814,7 @@ async function ask() {
   check("変えてもらうときは、いまの中身も入る", (await copied()).includes("# いまのエフェクト\n```\n// 名前: どきどきハート") && (await copied()).includes("// 値: ハート.大きさ = 0.5..0.8"), (await copied()).slice(-300));
   await answer.fill("// 箱: 波紋\n// つなぐ: 波紋 -> 画面");
   await open("この答えで、いまのものを変える");
+  await until(() => !document.querySelector(".ask")); // コードを直し終えるまで、少し間がある
   check("いまのものが、変わる", (await page.locator(".node").count()) === 2 && (await title()) === "どきどきハート");
   await open("戻す");
   check("変える前に、戻せる", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3);
@@ -841,6 +846,93 @@ async function ask() {
   await open("戻す");
   const back = await page.waitForFunction((s) => document.querySelector("[aria-label=箱のコード]")?.value === s, old, { timeout: 3000 }).then(() => true, () => false); // 欄に届くまで、少し間がある
   check("箱を変える前に、戻せる", back, (await code.inputValue()).slice(0, 200));
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
+
+/** 素材1つを、生成AI に作ってもらう（ADR 0034 判断8）。答えには、HLSL では動くが、ブラウザでは動かない書き方をまぜておく */
+async function askMaterial() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r/g, ""));
+  const copy = async () => { await open("頼む文をコピー"); await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました")); return copied(); };
+  const lava = "// 溶岩：ひえた岩のすき間が、赤く光る\nfloat4 lava(\n  float2 uv,\n  float3 hot,   // 熱い色 = #ff5a08：すき間の色\n  float fine    // 岩の細かさ 1..6 = 2：大きいほど細かい\n) {\n  float3 base = 0.1 + 0.2 * cloud(uv * 3);\n  float3 c = cells(uv * fine);\n  for (int i = 0; i < 3; i++) {\n    base += hot * i * 0.1 * neon(c.x, 0.02);\n  }\n  float a = spread(uv);\n  return float4(film(base) * a, a);\n}";
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("AI に作ってもらう");
+  check("初めは「素材1つ」が選ばれている。土台には、素材が12個以上並ぶ", (await page.getByRole("button", { name: "素材1つ", exact: true }).getAttribute("aria-pressed")) === "true" && (await page.getByLabel("作り方").locator("option").count()) >= 13, await page.getByLabel("作り方").locator("option").count());
+  await page.getByLabel("ほしい素材").fill("赤く光る溶岩");
+  const fresh = await copy();
+  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 6000 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
+  await page.getByLabel("作り方").selectOption({ label: "「水底の光」を土台に、作り変える" });
+  const based = await copy();
+  check("土台を選ぶと、そのコードが入る", based.includes("## 土台の素材\n```\n// ") && based.trimEnd().endsWith("作り変えてください：赤く光る溶岩"), based.slice(-300));
+  const answer = page.getByLabel("返ってきた答え"), use = page.getByRole("button", { name: "この素材を使う" });
+  await answer.fill("作れません");
+  check("読めない答えでは、始められない（素材）", (await use.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
+  await answer.fill(lava.replace("cells(uv", "celz(uv"));
+  await page.locator(".found li").waitFor();
+  check("入れる前に組み立ててみて、本当の原因だけを知らせる", (await page.locator(".found li").count()) === 1 && (await text(".found li")).includes("「celz」"), await text(".found"));
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".found .step span").textContent.startsWith("コピーしました"));
+  check("その画面のまま、直してもらう文をコピーできる", (await copied()).includes("celz(uv * fine)") && (await copied()).includes("うまく動かないところを直してください"), (await copied()).slice(-400));
+  await answer.fill("できました。\n```hlsl\n" + lava + "\n```");
+  check("読めた素材の名前と、つまみの数が出る", (await text(".found")).includes("素材「溶岩」が読めました（つまみ 2つ）"), await text(".found"));
+  await shot("43-ask-material");
+  await use.click();
+  await page.locator(".makebar").waitFor();
+  await page.waitForTimeout(1500);
+  const code = page.getByLabel("箱のコード"), now = await code.inputValue();
+  check("作ってもらった素材が、簡単な画面で開いて動く", (await page.locator(".toolbox").count()) === 0 && (await page.getByLabel("エフェクトの名前").inputValue()) === "溶岩" && (await painted()) > 0.3 && (await page.locator(".trouble").count()) === 0, [await painted(), await text(".trouble")]);
+  check("使った道具が足され、書き方の違いは、コードのほうが直っている", now.includes("float3 cells(float2 p) {") && now.includes("float3 base = float3(") && now.includes("float3 q = frac(float3(") && now.includes("float i = float(i_n);") && now.includes("= #ff5a08：") && !now.includes("float stars("), now);
+  await shot("44-material");
+  const [d] = await Promise.all([page.waitForEvent("download"), (async () => { await open("書き出す"); await page.getByRole("menuitem", { name: "HTML に書き出す", exact: true }).click(); })()]);
+  const file = path.join(out, "44-material.html");
+  await d.saveAs(file);
+  await open("閉じる");
+  const other = await browser.newPage(), wrong = [];
+  other.on("pageerror", (e) => wrong.push(String(e)));
+  await other.goto(pathToFileURL(file).href);
+  await other.waitForTimeout(500);
+  check("作ってもらった素材を HTML に書き出しても、まちがいが出ない", wrong.length === 0 && (await other.locator("#problem").count()) === 0 && (await other.locator("#screen").count()) === 1, wrong);
+  await other.close();
+
+  // いまの素材を変えてもらう
+  await page.getByRole("slider", { name: "岩の細かさ", exact: true }).fill("4.5");
+  await page.waitForTimeout(500);
+  const fine = await page.getByRole("slider", { name: "岩の細かさ", exact: true }).inputValue();
+  await open("AI に頼む");
+  await page.getByLabel("変えたいところ").fill("青く");
+  const change = await copy();
+  check("いまの素材を変えてもらう文には、つまみの値が入り、道具の中身は入らない", change.includes("## いまの素材\n```\n// 溶岩") && change.includes("1..6 = " + fine) && !change.includes("float3 cells(float2 p) {"), [fine, change.slice(-900)]);
+  await answer.fill("```hlsl\n" + lava.replace("#ff5a08", "#0080ff") + "\n```");
+  await shot("45-ask-change");
+  await open("この答えで、素材を変える");
+  await until(() => document.querySelector("[aria-label=熱い色]")?.value === "#0080ff");
+  check("変えてもらった色とつまみに替わる", (await page.getByLabel("熱い色", { exact: true }).inputValue()) === "#0080ff" && (await page.getByRole("slider", { name: "岩の細かさ", exact: true }).inputValue()) === "2" && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
+  await open("戻す");
+  check("変えてもらう前に、戻せる", (await page.getByLabel("熱い色", { exact: true }).inputValue()) === "#ff5a08" && (await page.getByRole("slider", { name: "岩の細かさ", exact: true }).inputValue()) === fine);
+  // まちがいを直してもらう
+  await page.waitForTimeout(500); // 戻したコードが、欄に届くまで
+  const whole = await code.inputValue();
+  check("戻したあとも、コードは元のまま", whole === now, whole);
+  await code.fill(whole.replace("cells(uv", "celz(uv"));
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".toast.on")?.textContent.startsWith("コピーしました"));
+  check("素材を直してもらう文は、短くて、まちがいの行が入る", (await copied()).length < 6000 && (await copied()).includes("- 「float3 c = float3(celz(uv * fine));」の行："), (await copied()).slice(-500));
+  await page.evaluate((s) => navigator.clipboard.writeText(s), "```hlsl\n" + lava.replace("base += hot * i", "base += hot * float(i)") + "\n```");
+  await code.press("Control+v");
+  await page.waitForTimeout(900);
+  check("直った答えをコードの欄に貼ると、道具も足されて動く", (await code.inputValue()).includes("float3 cells(float2 p) {") && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
+  // 生成AI の「コードをコピー」ボタンで取ったものには、囲みが無い
+  await page.evaluate((s) => navigator.clipboard.writeText(s), lava.replace("#ff5a08", "#00ff80"));
+  await code.click();
+  await page.keyboard.press("Control+v");
+  await page.waitForTimeout(900);
+  check("囲みの無い答えを貼っても、二重にならず、道具も足される", (await code.inputValue()).split("float4 lava(").length === 2 && (await code.inputValue()).includes("float3 cells(float2 p) {") && (await code.inputValue()).includes("#00ff80") && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
+  await page.setViewportSize({ width: 860, height: 600 });
+  await open("AI に頼む");
+  await shot("46-ask-small");
+  await open("やめる");
   await open("パネル");
   await open("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
@@ -986,6 +1078,29 @@ try {
   await undo.click();
   check("元に戻す", (await onA()) === "歌う砂 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
 
+  // キーから外す：× と、Delete・Backspace
+  const off = (code) => key(code).locator(".off"), seenOff = (code) => off(code).evaluate((x) => getComputedStyle(x).opacity);
+  await page.mouse.move(5, 400);
+  const hidden = await seenOff("KeyW");
+  await key("KeyW").hover();
+  check("キーにマウスを乗せると、× が出る。空のキーには出ない", hidden === "0" && (await seenOff("KeyW")) === "1" && (await off("KeyZ").count()) === 0, [hidden, await seenOff("KeyW")]);
+  await key("KeyW").screenshot({ path: path.join(out, "2-key-off.png") });
+  await off("KeyW").click();
+  check("× を押すと、キーから外れる", (await onKey("KeyW")) === "" && (await text(".toast")).includes("「墨流し」を外しました"), await text(".toast"));
+  await undo.click();
+  check("× で外したのを、元に戻す", (await onKey("KeyW")) === "墨流し", await onKey("KeyW"));
+  await key("KeyA").click();
+  await page.keyboard.press("Delete");
+  check("選んだキーを Delete で空にする。重ねたものは、全部外れる", (await onA()) === "" && (await text(".toast")).includes("重ねた3つ"), await text(".toast"));
+  await undo.click();
+  await page.keyboard.press("Backspace");
+  check("Backspace でも外れる", (await onA()) === "", await onA());
+  await undo.click();
+  await page.getByRole("button", { name: "セット名を変える" }).click();
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Escape");
+  check("名前を打っている間の Backspace では、外れない", (await onA()) === "歌う砂 ＋ 折り紙の回廊 ＋ 墨流し", await onA());
+
   await key("KeyA").screenshot({ path: path.join(out, "2-key3.png") });
   await page.getByRole("button", { name: "セットを足す" }).click();
   check("足したセットは空", (await page.locator(".k:not(.empty)").count()) === 0);
@@ -1035,7 +1150,25 @@ try {
   check("変えずに戻ると、何も残らない", (await page.locator(".cards.mine").count()) === 0 && (await onKey("KeyF")) === "紙吹雪", await onKey("KeyF"));
 
   await open("中身を変える");
-  await page.waitForTimeout(4700);
+  const rect = (s) => page.locator(s).boundingBox(), tabs = async () => (await page.getByRole("tab").allInnerTexts()).join("|");
+  check("箱が1つなら、MONITOR・コード・つまみだけの簡単な画面で開く", (await tabs()) === "MONITOR|コード|つまみ" && (await page.locator(".toolbox, .board, .keepbox:not(.switch)").count()) === 0 && (await rect(".monitor .view")).width > 600 && (await page.getByLabel("箱の名前").count()) === 0, [await tabs(), await rect(".monitor .view")]);
+  await page.waitForTimeout(6200);
+  check("簡単な画面では、消えても、また出る", (await painted()) > 0.02, await painted());
+  await page.keyboard.press("Delete");
+  check("Delete を押しても、箱は消えない", (await page.locator(".boxcode textarea").count()) === 1 && (await text(".saving")).startsWith("初めから"));
+  await open("ほかの箱とつなぐ");
+  await page.waitForTimeout(300);
+  check("「ほかの箱とつなぐ」で、箱をつなぐ画面になる。見本のまま、何も変わらない", (await page.locator(".node").count()) === 2 && (await page.locator(".toolbox").count()) === 1 && (await page.getByLabel("箱の名前").inputValue()) === "紙吹雪" && (await text(".saving")).startsWith("初めから"), await text(".node .head"));
+  await kind("素材");
+  await until(() => document.querySelectorAll(".toolbox .tile").length === 12);
+  await page.waitForTimeout(2500);
+  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 12 && (await face(page.locator(".toolbox .tile canvas").first())) > 0.3, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
+  await shot("7-wide");
+  await kind("絵を出す");
+  await open("簡単な画面に戻す");
+  check("簡単な画面に戻せる", (await tabs()) === "MONITOR|コード|つまみ", await tabs());
+  await open("ほかの箱とつなぐ");
+  await page.waitForTimeout(5300);
   check("叩かなければ、消えている", (await painted()) < 0.008, await painted()); // 上の境目の線が、0.006 ほど写る
   await page.keyboard.press("KeyQ");
   await page.waitForTimeout(350);
@@ -1083,6 +1216,7 @@ try {
   await rename();
   await script();
   await ask();
+  await askMaterial();
   await myBoxes();
   await numbers();
   await joins();
@@ -1102,12 +1236,13 @@ try {
   check("消すと、キーからも外れる", (await text(".cards.mine .name")) === "わたしのエフェクト|やったー" && (await onKey("KeyP")) === "", await text(".cards.mine .name"));
   await undo.click();
   check("消したのを、元に戻す", (await text(".cards.mine .name")) === "わたしの墨流し|わたしのエフェクト|やったー" && (await onKey("KeyP")) === "わたしの墨流し", [await text(".cards.mine .name"), await onKey("KeyP")]);
-  for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
+  for (const wide of [false, true]) for (const [w, h, n] of [[860, 600, "11-make-small"], [1920, 1080, "12-make-full"]]) {
     await page.setViewportSize({ width: w, height: h });
-    if (w === 860) { await key("KeyP").click(); await open("中身を変える"); }
+    if (w === 860 && !wide) { await key("KeyP").click(); await open("中身を変える"); }
+    if (w === 860 && wide) await open("ほかの箱とつなぐ");
     await page.waitForTimeout(250);
-    await shot(n);
-    check(`作る画面が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".board").clientWidth > 250 && document.querySelector("header .status").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
+    await shot(wide ? n : `${n}-simple`);
+    check(`${wide ? "箱をつなぐ画面" : "簡単な画面"}が、${w}×${h} に収まる`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".makebar").scrollWidth <= document.querySelector(".makebar").clientWidth && document.querySelector(".view").getBoundingClientRect().bottom <= innerHeight && document.querySelector(".boxcode").clientWidth > 250 && document.querySelector(".boxcode").clientHeight > 100 && document.querySelector("header .status").getBoundingClientRect().right <= document.querySelector("header > button.small").getBoundingClientRect().left && [...document.querySelectorAll(".node")].every((n) => n.getBoundingClientRect().right <= document.querySelector(".values").getBoundingClientRect().left)));
   }
 
   // ───── HTML に書き出す・入れる（ADR 0014・0030）。絵が同じかは page.mjs で比べる ─────

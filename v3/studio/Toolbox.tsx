@@ -1,8 +1,8 @@
 // 道具箱：箱の一覧。左で選んだ種類だけを並べる（ADR 0025）。見比べたい種類は、別の枠に出せる（ADR 0026）。
 import { memo, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { PARTS, type Cat, type Part } from "../engine/parts";
+import { MATERIALS, PARTS, type Cat, type Part } from "../engine/parts";
 import type { MyBox } from "./backend";
-import { CATS, GROUPS, type Group } from "./kinds";
+import { CATS, GROUPS, partsIn, type Group } from "./kinds";
 import { NameInput } from "./Name";
 import { inOrder, toPart } from "./shelf";
 import { matches, Tile, usePictures } from "./Tile";
@@ -35,7 +35,7 @@ export const Toolbox = memo(function Toolbox({ mineSeen, onApart, onGrab, ...she
   const { mine } = shelf, [query, setQuery] = useState(""), [now, setNow] = useState(last.kind), q = query.trim();
   const groups = GROUPS.filter((c) => c !== "mine" || mine.length > 0), at = groups.includes(now) ? now : "make";
   // さがしている間は、種類をまたいで、見つかったものを全部並べる
-  const shown = q ? groups.filter((c) => (c === "mine" ? mine.map(toPart) : PARTS.filter((p) => p.cat === c)).some((p) => matches(p, q))) : [at];
+  const shown = q ? groups.filter((c) => (c === "mine" ? mine.map(toPart) : partsIn(c)).some((p) => matches(p, q))) : [at];
   const go = (c: Group) => { last.kind = c; setNow(c); setQuery(""); };
   // 箱を入れたら、入った所を見せる
   const had = useRef(mine.length);
@@ -43,7 +43,7 @@ export const Toolbox = memo(function Toolbox({ mineSeen, onApart, onGrab, ...she
     if (mine.length > had.current && !mineSeen) go("mine");
     had.current = mine.length;
   }, [mine.length]);
-  usePictures(PARTS);
+  usePictures(shown.includes("stuff") ? [...PARTS, ...MATERIALS] : PARTS); // 素材は組み立てに時間がかかるので、見るときに作る
   return (
     <section className="toolbox" aria-label="道具箱">
       <input type="text" placeholder="箱をさがす" aria-label="箱をさがす" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -60,7 +60,7 @@ export const Toolbox = memo(function Toolbox({ mineSeen, onApart, onGrab, ...she
           <div key={c}>
             <div className="kindhead"><h2>{CATS[c][0]}</h2>
               {!q && <button aria-label={`「${CATS[c][0]}」を別の枠で開く`} data-tip={"別の枠で開く\nほかの種類と並べて、同時に見られます。"} onClick={() => onApart(c)}>⧉</button>}</div>
-            {c === "mine" ? <MyTiles {...shelf} query={q} /> : <div className="tiles">{PARTS.filter((p) => p.cat === c && matches(p, q)).map((p) => <Tile key={p.id} part={p} onAdd={shelf.onAdd} />)}</div>}
+            {c === "mine" ? <MyTiles {...shelf} query={q} /> : <div className="tiles">{partsIn(c).filter((p) => matches(p, q)).map((p) => <Tile key={p.id} part={p} onAdd={shelf.onAdd} />)}</div>}
           </div>
         ))}
         {!shown.length && <p className="none">見つかりませんでした</p>}
@@ -71,7 +71,7 @@ export const Toolbox = memo(function Toolbox({ mineSeen, onApart, onGrab, ...she
 
 /** 別の枠に出した、1つの種類 */
 export const KindPane = memo(function KindPane({ kind, ...shelf }: Shelf & { kind: Group }) {
-  const parts = PARTS.filter((p) => p.cat === kind);
+  const parts = partsIn(kind);
   usePictures(parts);
   return (
     <section className="parts apart" aria-label={CATS[kind][0]}>
