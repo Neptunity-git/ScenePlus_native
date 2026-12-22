@@ -105,7 +105,7 @@ float3 blend3(float3 a, float3 b, float3 c, float x) {
   x = saturate(x);
   return x < 0.5 ? lerp(a, b, smoothstep(0.0, 1.0, x * 2.0)) : lerp(b, c, smoothstep(0.0, 1.0, x * 2.0 - 1.0));
 }
-//@ float stars(float2 p)：またたく星空の明るさ（大小がばらばら）
+//@ float stars(float2 p)：またたく星空の明るさ（大小がばらばら）。脇役なので、夜空の部分にだけ足す（水や霧や、画面全体には散らさない）
 float stars(float2 p) {
   float v = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -115,7 +115,7 @@ float stars(float2 p) {
   }
   return v;
 }
-//@ float sparks(float2 p, float t)：下から上へ舞う、火の粉や光のつぶの明るさ。t は時間
+//@ float sparks(float2 p, float t)：下から上へ舞う、火の粉や光のつぶの明るさ。t は時間。脇役なので、主役の上に少しだけ足す（これだけで画面を作らない）
 float sparks(float2 p, float t) {
   float v = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -127,7 +127,7 @@ float sparks(float2 p, float t) {
   }
   return v;
 }
-//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）。city とは一緒に使わない
+//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）。city とは一緒に使わない。遠くの明かりがぼけて見える場面（ぬれた窓の向こうの街など）の、背景の一部にだけ使う。泡・雪・雲・光の粒の代わりにして、画面いっぱいに敷きつめない
 float2 bokeh(float2 p) {
   float sum = 0.0, best = 0.0, id = 0.0;
   for (int i = 0; i < 3; i++) {
