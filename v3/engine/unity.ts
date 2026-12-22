@@ -4,6 +4,7 @@ import { howOf, type Effect } from "./effect";
 import { boxOf, liveWires, nodeOf, onScreen, screenOf, stripComments, toOf, valueOf, type Arg, type Node } from "./graph";
 import { oneLine } from "./page";
 import { unityParts } from "./shader";
+import { rides, roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
 
 export type UnityOut = { shader: string; /** Unity では決まった値に置き換えたもの。書き出したあとに見せる */ fixed: string[] } | { problem: string; /** JavaScript の箱があって書き出せない。画像の書き出しをすすめる */ js?: boolean };
 
@@ -15,6 +16,8 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 
 const ascii = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Unity の Material の「Shader」の欄に出る名前（ScenePlus/ のあと）。/ は、Unity ではメニューの区切りになるので替える */
 export const shaderName = (name: string) => label(name).replace(/\//g, "／") || "エフェクト";
+/** 背景のほうの名前。平らな板のほうと、一緒に入れられるように分ける */
+export const skyName = (name: string) => `${shaderName(name)}（背景）`;
 
 function range(a: Arg) {
   return a.min < a.max ? `Range(${num(a.min)}, ${num(a.max)})` : "Float";
@@ -39,7 +42,38 @@ const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bmouse\b/, () => "マウスの位置（mouse）は、いつも真ん中"],
 ];
 
-export function toUnity(e: Effect): UnityOut {
+/** 平らな板の .shader と、背景の .shader の、どちらにも入れる計算 */
+const COMMON = `      // 画面（ブラウザ）の書き方で書かれていても通るように
+      #define vec2 float2
+      #define vec3 float3
+      #define vec4 float4
+      #define mat2 float2x2
+      #define mat3 float3x3
+      #define mix lerp
+      #define fract frac
+      float4 emptyImage(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }
+      // 色の値は、画面の色（sRGB）に戻してから箱に渡す
+      float3 SP_Color(float4 c)
+      {
+      #ifdef UNITY_COLORSPACE_GAMMA
+        return c.rgb;
+      #else
+        return float3(LinearToGammaSpaceExact(c.r), LinearToGammaSpaceExact(c.g), LinearToGammaSpaceExact(c.b));
+      #endif
+      }`;
+const FINISH = `      // ───── ここから下は、どのエフェクトでも同じ決まり文句 ─────
+      float4 SP_Finish(float4 c)
+      {
+        c = max(c, 0.0);
+        c.rgb = min(c.rgb, 1.0);
+        c.a = saturate(max(c.a, max(c.r, max(c.g, c.b))));
+        return c;
+      }`;
+const body = (s: string) => s.split("\n").map((l) => (l ? `      ${l}` : l)).join("\n");
+const partsText = (e: Effect, id: number) => body(unityParts(e, id).replace(/^#line 1 (\d+)$/gm, (_, id: string) => (id === "0" ? "" : `\n// ───── 箱：${oneLine(nodeOf(e, Number(id))!.name)} ─────`)));
+
+/** sky があれば、平らな板ではなく、ワールドを囲む背景（スカイボックス）にする（ADR 0035） */
+export function toUnity(e: Effect, sky?: Sky): UnityOut {
   const bad = e.nodes.find((n) => boxOf(n).problem);
   if (bad) return { problem: `箱「${bad.name}」のコードが、うまく読めません。直してから書き出してください` };
   const screen = screenOf(e), last = screen && liveWires(e).find((w) => w.to === screen.id);
@@ -52,10 +86,9 @@ export function toUnity(e: Effect): UnityOut {
   const how = howOf(e, e.show), hold = how.mode === "hold", ends = how.usesEnd;
   // 「once」は、叩いて seconds 秒で消え始める。押している間・もう一度叩くまでのものは、消さずにずっと出す
   const show = how.mode === "once" ? how.seconds : 0, code = used.map((n) => stripComments(n.code)).join("\n");
+  if (sky) return { shader: skyText(e, used, last, sky), fixed: FIXED.filter(([re]) => re.test(code) && !re.test(sky.every ? "keyCount keyTime" : "keyTime")).map(([, say]) => say(hold)) };
   const fixed = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold));
   const name = shaderName(e.name);
-  const parts = unityParts(e, last.from).replace(/^#line 1 (\d+)$/gm, (_, id: string) => (id === "0" ? "" : `\n// ───── 箱：${oneLine(nodeOf(e, Number(id))!.name)} ─────`));
-  const body = (s: string) => s.split("\n").map((l) => (l ? `      ${l}` : l)).join("\n");
 
   const shader = `// ScenePlus+ で作ったエフェクト「${name}」を、Unity のシェーダーにしたもの。
 //
@@ -104,34 +137,10 @@ ${used.flatMap((n) => properties(e, n)).join("\n")}
       float _SPLoop, _SPTime, _SPShow, _SPOut, _SPAspect;
       static float time, keyTime, keyCount, keyHeld, endTime;
       static float2 mouse, screenEdge;
-      // 画面（ブラウザ）の書き方で書かれていても通るように
-      #define vec2 float2
-      #define vec3 float3
-      #define vec4 float4
-      #define mat2 float2x2
-      #define mat3 float3x3
-      #define mix lerp
-      #define fract frac
-      float4 emptyImage(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }
-      // 色の値は、画面の色（sRGB）に戻してから箱に渡す
-      float3 SP_Color(float4 c)
-      {
-      #ifdef UNITY_COLORSPACE_GAMMA
-        return c.rgb;
-      #else
-        return float3(LinearToGammaSpaceExact(c.r), LinearToGammaSpaceExact(c.g), LinearToGammaSpaceExact(c.b));
-      #endif
-      }
-${body(parts)}
+${COMMON}
+${partsText(e, last.from)}
 
-      // ───── ここから下は、どのエフェクトでも同じ決まり文句 ─────
-      float4 SP_Finish(float4 c)
-      {
-        c = max(c, 0.0);
-        c.rgb = min(c.rgb, 1.0);
-        c.a = saturate(max(c.a, max(c.r, max(c.g, c.b))));
-        return c;
-      }
+${FINISH}
       // 箱が作った色（画面の色）を、Unity の色の設定に合わせる
       float4 SP_Out(float4 c)
       {
@@ -180,4 +189,106 @@ ${body(parts)}
 }
 `;
   return { shader, fixed };
+}
+
+/** ワールドを囲む背景の .shader。見回した向き d を、画面の場所に直して（SP_Place）、箱を描く */
+function skyText(e: Effect, used: Node[], last: { from: number; out: string }, sky: Sky): string {
+  const name = skyName(e.name), ride = rides(e), hold = howOf(e, e.show).mode === "hold";
+  return `// ScenePlus+ で作ったエフェクト「${shaderName(e.name)}」を、Unity のワールドの背景（スカイボックス）にしたもの。
+//
+// 使い方（Unity 2022.3 の Built-in。VRChat のワールドと同じ形）：
+//   1. このファイルを、Unity の「Project」の Assets に入れる
+//   2. Assets の中で右クリック →「Create」→「Material」。Material の「Shader」で「ScenePlus/${name}」を選ぶ
+//   3. その Material を、Scene の画面の、何も無い空のところへ引っぱって放す。再生（▶）すると動く
+//      （メニューの「Window」→「Rendering」→「Lighting」→「Environment」の「Skybox Material」に入れても同じ）
+//
+// 見えている背景の全部の点を、毎コマ計算する。重いときは、動きをあきらめて、
+//   Unity の「Reflection Probe」で1枚の絵（Cubemap）に焼き、それを背景にする。
+//
+// 続きを Unity の AI に頼むときは、このファイルを渡して、たとえば次のように伝える：
+//   「ScenePlus+ から書き出した、Built-in のスカイボックスのシェーダーです。SP_At が見回した向きで、
+//    box番号_出口名 という関数が箱1つの出口です。これを〇〇したいです」
+Shader "ScenePlus/${name}"
+{
+  Properties
+  {
+    _SPTurn ("回す向き", Range(0, 360)) = 0
+    _SPLevel ("地平線にする、絵の高さ（0 が真ん中）", Range(-1, 1)) = ${num(sky.level)}
+    _SPSize ("模様の細かさ", Range(0.5, 10)) = ${num(sky.size)}
+    _SPLight ("明るさ", Range(0, 3)) = 1
+    _SPBack ("うしろの色（絵が透けているところ）", Color) = (0, 0, 0, 1)
+    _SPSpeed ("動く速さ（0 で止まる）", Range(0, 3)) = 1
+    _SPEvery ("何秒ごとに、もう一度叩いたことにするか（0 なら叩かない）", Range(0, 30)) = ${num(sky.every)}
+${ride ? `    [Toggle] _SPRide ("前へ進む（乗り物の窓のような背景。VR では酔いやすい）", Float) = 0\n` : ""}${used.flatMap((n) => properties(e, n)).join("\n")}
+  }
+  SubShader
+  {
+    Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
+    Cull Off
+    ZWrite Off
+    Pass
+    {
+      CGPROGRAM
+      #pragma target 3.0
+      #pragma vertex vert
+      #pragma fragment frag
+      #include "UnityCG.cginc"
+
+      // ───── ScenePlus+ の画面と同じ名前の入力。frag の初めで値を入れる ─────
+      float _SPTurn, _SPLevel, _SPSize, _SPLight, _SPSpeed, _SPEvery${ride ? ", _SPRide" : ""};
+      float4 _SPBack;
+      static float time, keyTime, keyCount, keyHeld, endTime;
+      static float2 mouse, screenEdge;
+${COMMON}
+      // ───── 見回した向き（SP_At）と、画面の場所の、行き来 ─────
+${body(skyMath(true))}
+${partsText(roundOf(e), last.from)}
+
+${FINISH}
+      struct appdata { float4 vertex : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
+      struct v2f { float4 pos : SV_POSITION; float3 at : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+      v2f vert(appdata v)
+      {
+        v2f o;
+        UNITY_SETUP_INSTANCE_ID(v);
+        UNITY_INITIALIZE_OUTPUT(v2f, o);
+        UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
+        o.pos = UnityObjectToClipPos(v.vertex);
+        o.at = v.vertex.xyz;
+        return o;
+      }
+      float4 frag(v2f i) : SV_Target
+      {
+        UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+        float s, c;
+        sincos(radians(_SPTurn), s, c);
+        float3 d = normalize(i.at);
+        SP_At = float3(c * d.x - s * d.z, d.y, s * d.x + c * d.z);
+        SP_Size = max(_SPSize, 0.1);
+        SP_Level = _SPLevel;
+        SP_Ride = ${ride ? "_SPRide" : "0.0"};
+        // 叩いたときの動きが終わったあとを、ずっと見せる
+        time = _Time.y * _SPSpeed + ${SKY_SINCE}.0;
+        // 画面が速く点滅しないように、1秒より短い間隔にはしない
+        float every = max(_SPEvery, 1.0);
+        keyTime = _SPEvery > 0.0 ? fmod(time, every) : time;
+        keyCount = _SPEvery > 0.0 ? 1.0 + floor(time / every) : 1.0;
+        keyHeld = ${hold ? "1.0" : "0.0"};
+        endTime = 0.0;
+        mouse = float2(0.5, 0.5);
+        screenEdge = float2(16.0 / 9.0, 1.0);
+        float4 o = SP_Finish(box${last.from}_${last.out}(SP_Place(SP_At)));
+        // ここまでは画面の色。Unity の色の設定に合わせる
+        float3 col = o.rgb + SP_Color(_SPBack) * (1.0 - o.a);
+      #ifndef UNITY_COLORSPACE_GAMMA
+        col = float3(GammaToLinearSpaceExact(col.r), GammaToLinearSpaceExact(col.g), GammaToLinearSpaceExact(col.b));
+      #endif
+        return float4(col * _SPLight, 1.0);
+      }
+      ENDCG
+    }
+  }
+  Fallback Off
+}
+`;
 }

@@ -20,7 +20,7 @@ export const TOOLS = lf(toolText).split(/^\/\/@ /m).slice(1).map((s) => {
 function formOf([, type, args]: RegExpMatchArray): string {
   return `${type}(${args!.split(",").map((a) => a.trim().replace(/\s+\w+$/, "")).join(",")})`;
 }
-const CRAFT = lf(craft).replace("{{TOOLS}}", () => TOOLS.map((t) => `- ${t.say}`).join("\n")).replace("{{EXAMPLE}}", () => lf(example).trim());
+const CRAFT = lf(craft).replace("{{TOOLS}}", () => TOOLS.filter((t) => !t.say.startsWith("（中で使う）")).map((t) => `- ${t.say}`).join("\n")).replace("{{EXAMPLE}}", () => lf(example).trim());
 const FRESH = lf(rules) + CRAFT;
 /** いまあるものを変えてもらうときは、手本と手順の代わりに、その素材そのものを渡す */
 const BASED = lf(rules) + CRAFT.split("\n## 質を上げる手順")[0];

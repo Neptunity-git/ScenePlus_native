@@ -6,7 +6,8 @@ float dice(float2 p) {
 }
 //@ float noise(float2 p)：なめらかなむら（0〜1）。noise(float2(p.x * 40.0, p.y)) のように片方だけ細かくすると、繊維や木目になる
 float noise(float2 p) {
-  float2 c = floor(p), f = frac(p);
+  // frac(p) と書くと、ますの境目で、計算の細かい誤差が細い線になって見える
+  float2 c = floor(p), f = p - c;
   f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
   return lerp(lerp(dice(c), dice(c + float2(1.0, 0.0)), f.x), lerp(dice(c + float2(0.0, 1.0)), dice(c + float2(1.0, 1.0)), f.x), f.y);
 }
@@ -30,7 +31,7 @@ float2 flow(float2 p, float t) {
 }
 //@ float3 cells(float2 p)：割れたガラスのような区切り。.x は区切りの線までの距離（線の上が 0、真ん中は 0.4 くらい）、.y はかけらの真ん中までの距離、.z はかけらごとのでたらめな数（0〜1）
 float3 cells(float2 p) {
-  float2 c = floor(p), f = frac(p), best = float2(0.0, 0.0), bestAt = float2(0.0, 0.0);
+  float2 c = floor(p), f = p - c, best = float2(0.0, 0.0), bestAt = float2(0.0, 0.0);
   float near = 9.0;
   for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
     float2 g = float2(float(i), float(j)), r = g + 0.1 + 0.8 * float2(dice(c + g), dice(c + g + 57.3)) - f;
@@ -104,7 +105,7 @@ float3 blend3(float3 a, float3 b, float3 c, float x) {
   x = saturate(x);
   return x < 0.5 ? lerp(a, b, smoothstep(0.0, 1.0, x * 2.0)) : lerp(b, c, smoothstep(0.0, 1.0, x * 2.0 - 1.0));
 }
-//@ float stars(float2 p)：またたく星空の明るさ（大小がばらばら）
+//@ float stars(float2 p)：またたく星空の明るさ（大小がばらばら）。脇役なので、夜空の部分にだけ足す（水や霧や、画面全体には散らさない）
 float stars(float2 p) {
   float v = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -114,7 +115,7 @@ float stars(float2 p) {
   }
   return v;
 }
-//@ float sparks(float2 p, float t)：下から上へ舞う、火の粉や光のつぶの明るさ。t は時間
+//@ float sparks(float2 p, float t)：下から上へ舞う、火の粉や光のつぶの明るさ。t は時間。脇役なので、主役の上に少しだけ足す（これだけで画面を作らない）
 float sparks(float2 p, float t) {
   float v = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -126,7 +127,7 @@ float sparks(float2 p, float t) {
   }
   return v;
 }
-//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）。city とは一緒に使わない
+//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）。city とは一緒に使わない。遠くの明かりがぼけて見える場面（ぬれた窓の向こうの街など）の、背景の一部にだけ使う。泡・雪・雲・光の粒の代わりにして、画面いっぱいに敷きつめない
 float2 bokeh(float2 p) {
   float sum = 0.0, best = 0.0, id = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -185,9 +186,21 @@ float3 wet(float3 c, float3 d) {
   v += 0.9 * smoothstep(0.30, 0.12, length(n - float2(-0.38, 0.46))) + 0.25 * smoothstep(0.28, 0.0, length((n - float2(0.30, -0.62)) * float2(0.7, 1.6)));
   return lerp(c, v, d.z);
 }
+//@ float3 skyDir(float2 p, float down)：画面の場所 p から見ている向き（長さ 1。.y が上、.z が奥）。down は地平線の高さ。山や砂漠など、見わたす景色を立体で描くときに使う
+float3 skyDir(float2 p, float down) {
+  return normalize(float3(p.x, p.y - down, 1.7));
+}
+//@ （中で使う）float2 skySpot(float3 r, float down)：skyDir の逆。向き r が見える、画面の場所
+float2 skySpot(float3 r, float down) {
+  return r.xy / max(r.z, 0.2) * 1.7 + float2(0.0, down);
+}
+//@ （中で使う）float3 skyEye(float high, float ahead)：見わたす景色を見ている、目の場所。high は高さ、ahead は前へ進んだ長さ
+float3 skyEye(float high, float ahead) {
+  return float3(0.0, high, ahead);
+}
 //@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t)：高い所から見わたす、立体の夜の街の色（ビル・窓明かり・車の流れる通り・もや・夜空の全部入り）。これだけで写真として完成しているので、お願いに無いもの（bokeh・stars・雨・雲など）を上に重ねない。night・warm・cool は夜・暖かい明かり・冷たい明かりの色、tall は見る高さ（1 はビルの間、3 は展望台、4 は空の上）、t を進めると前へ飛ぶ（t は「time * 速さ + 街の番号」。街の番号は 0〜500 のどれかで、番号ごとに街並みが変わる。お願いに合わせて、毎回ちがう番号を選ぶ）。空は p.y が 0.2 * tall より上。重いので、1つの点につき2回まで
 float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {
-  float3 o = float3(0.0, 0.5 + 0.8 * tall, t * 0.15), r = normalize(float3(p.x + 0.25, p.y - 0.20 * tall, 1.7));
+  float3 o = skyEye(0.5 + 0.8 * tall, t * 0.15), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);
   float3 lamp = lerp(warm, float3(1.0, 0.85, 0.65), 0.35);
   // 空：地平線に近いほど、街の明かりで明るい
   float up = max(r.y, 0.0);
@@ -281,4 +294,71 @@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float 
   float fog = 1.0 - exp(-dist * 0.035 - dist * dist * 0.0010);
   col = lerp(col, lerp(haze, sky, step(0.0, r.y)), dist < far ? fog : 1.0);
   return col;
+}
+//@ （中で使う）float3 swell(float2 q, float t, float n, float far)：水面のうねり。.x は高さ（0〜1）、.yz は q の横と奥へのかたむき。n は重ねる波の数、far は1点が水面で覆う広さ（それより細かい波は消す）
+float3 swell(float2 q, float t, float n, float far) {
+  float3 s = float3(0.0, 0.0, 0.0);
+  float f = 0.8, a = 1.0, sum = 0.0;
+  for (int i = 0; i < 26; i++) {
+    float k = float(i);
+    if (k >= n) break;
+    // 風の向きを中心に、少しずつ向きの違う波を重ねる
+    float way = 0.5 + (0.45 + 0.055 * k) * sin(k * 2.399 + 0.6);
+    float2 d = float2(sin(way), cos(way));
+    float x = dot(q, d) * f + t * 1.5 * sqrt(f) + k * 4.1, w = exp(sin(x) - 1.0), g = w * cos(x), keep = a / (1.0 + f * f * far * far);
+    s += float3(w * keep + 0.47 * (a - keep), d * g * f * keep);
+    q -= d * g * a * 0.30;
+    sum += a;
+    f *= 1.21;
+    a *= 0.81;
+  }
+  return s / sum;
+}
+//@ float4 sea(float2 p, float level, float high, float rough, float t)：見わたす海・湖・港の水面。色ではなく、水面に映る場所を返すので、どんな空や街も映せる。空を関数 back(p, 色…) に書き、float4 w = sea(uv, level, 1.5, rough, time); float3 c = water(back(w.xy, …), w, deep); とするだけで、空と、波にゆれる映りこみの両方になる（波・光の道・泡を自分で足さない）。level は水平線の高さで、つまみにする。back の空も level から上に描く。high は見る高さ（1.5 は船の上、5 はがけの上）、rough は荒さ（0.1 は湖、0.3 は港、0.5 は海、1 は嵐）。昼や夕方の空に星は出さない。夜空の星は、水面で白いごみに見えるので、back に入れず、w.z が 0.0 の所（空）だけに足す。夜の街を映すなら、back(w.xy, …) を city(w.xy, …, 0.6, 番号) にして、level は 0.12
+float4 sea(float2 p, float level, float high, float rough, float t) {
+  float3 r = skyDir(p, level);
+  if (r.y > -0.0008) return float4(p, 0.0, 0.0);
+  float tall = 1.3 * rough * rough + 0.10 * rough + 0.01;
+  float3 o = skyEye(high + tall, 0.0);
+  // 波の上の面から下の面までの間を、少しずつ進んで、水面をさがす
+  float from = (o.y - tall) / -r.y, to = o.y / -r.y, at = from, gap = 1.0, was = from, gapWas = 1.0;
+  for (int i = 0; i < 14; i++) {
+    float3 g = o + r * at;
+    gap = g.y - tall * swell(g.xz, t, 9.0, at * 0.002).x;
+    if (gap < 0.0) break;
+    was = at; gapWas = gap;
+    at += max(gap / (-r.y + 0.35), (to - from) * 0.02);
+  }
+  if (gap < 0.0) at = lerp(was, at, gapWas / (gapWas - gap));
+  float3 g = o + r * at;
+  float far = at * 0.0013 / max(-r.y, 0.03);
+  float3 s = swell(g.xz, t, 26.0, far);
+  float2 tip = s.yz * tall * 1.25;
+  // 遠くの、見分けられないほど細かい波。映ったものを、縦に長くにじませる
+  float lost = (0.02 + 0.16 * rough) * smoothstep(0.004, 0.05, far) * smoothstep(0.0, 0.03, -r.y);
+  float2 fine2 = float2(r.x / max(length(r.xz), 0.01) * 60.0, log(at) * 45.0) + float2(t * 0.6, t * 1.1);
+  tip += lost * float2(noise(fine2 * 1.3 + 7.0) - 0.5, 2.0 * (noise(fine2) - 0.5) + noise(fine2 * 2.7) - 0.5);
+  float3 n = normalize(float3(-tip.x, 1.0, -tip.y));
+  // 向こうを向いた面は見えない
+  float face = dot(n, r);
+  if (face > -0.02) n = normalize(n - r * (face + 0.02));
+  float3 m = reflect(r, n);
+  m = normalize(float3(m.x, abs(m.y) + 0.01, m.z));
+  float shine = 0.02 + 0.98 * pow(1.0 - saturate(-dot(n, r)), 5.0);
+  // 泡：高い波の頭と、そのまわりに、ちぎれて残る
+  float white = rough * smoothstep(0.50, 0.85, s.x + 0.5 * (cloud(g.xz * 0.9 + t * 0.05) - 0.5)) * smoothstep(0.25, 0.7, rough);
+  if (white > 0.0) {
+    float2 q = g.xz * 2.6 + 0.8 * float2(noise(g.xz * 3.0), noise(g.xz * 3.0 + 9.0)) + s.yz * 0.6;
+    float lace = min(cells(q).x, 0.6 * cells(q * 2.7 + 5.0).x + 0.05), fine = noise(g.xz * 40.0);
+    white = saturate(white * 1.3 * (smoothstep(0.30 * white + 0.06, 0.0, lace) + 0.6 * smoothstep(0.55, 1.0, white)) * (0.55 + 0.6 * fine));
+  }
+  return float4(skySpot(m, level), shine, s.x * smoothstep(0.0, 0.4, rough) + 2.0 * floor(100.0 * white));
+}
+//@ float3 water(float3 c, float4 w, float3 deep)：sea の仕上げ（水の色・透ける波の頭・泡）。c は back(w.xy, …) の色、deep は水の色（昼は #0a4a5a、夜は #041824 くらい）
+float3 water(float3 c, float4 w, float3 deep) {
+  if (w.z <= 0.0) return c;
+  float white = floor(w.w * 0.5) / 100.0, high = w.w - floor(w.w * 0.5) * 2.0, day = dot(c, float3(0.3, 0.5, 0.2));
+  // 波の頭ほど、光が透けて明るい
+  float3 body = deep * (0.25 + 0.5 * high + 2.2 * pow(saturate(high * 1.25 - 0.35), 2.0));
+  return lerp(lerp(body, c, w.z), float3(0.85, 0.92, 0.95) * (0.25 + 0.75 * min(day, 1.0)), white);
 }

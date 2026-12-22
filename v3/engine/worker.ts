@@ -6,7 +6,7 @@ import { boxOf, liveWires, nodeOf, screenOf, single, soloOf, type Node } from ".
 import { hearLab } from "./lab";
 import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
-import { faceShader, screenShader, type Trouble } from "./shader";
+import { faceShader, screenShader, skyShader, type Trouble } from "./shader";
 import { Turn } from "./turn";
 
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
@@ -77,7 +77,7 @@ class Mixed implements Picture {
     const gl = new Gl(canvas);
     this.net = new Net(gl, effect);
     this.check(this.net.open([from.from]));
-    const made = gl.compile(screenShader(effect, from));
+    const made = gl.compile(effect.sky ? skyShader(effect, from, effect.sky) : screenShader(effect, from));
     if (Array.isArray(made)) {
       this.check(made);
       throw new Stuck(0, "うまく動きません");

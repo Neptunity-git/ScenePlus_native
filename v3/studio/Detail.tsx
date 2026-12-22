@@ -32,6 +32,8 @@ type Props = {
   onFrames: (id: string) => void;
   /** Unity の .shader にする */
   onUnity: (id: string) => void;
+  /** ワールドの背景にする */
+  onSky: (id: string) => void;
   /** 作ったものの名前を変える */
   onRename: (id: string, name: string) => void;
   /** 作ったものを消す */
@@ -41,7 +43,7 @@ type Props = {
   folders: Folders;
   onMove: (id: string, folder: string | null) => void;
 };
-export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onExport, onFrames, onUnity, onRename, onDelete, onCopy, folders, onMove }: Props) {
+export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, onAskEffect, onOrder, onRemove, onMake, onExport, onFrames, onUnity, onSky, onRename, onDelete, onCopy, folders, onMove }: Props) {
   const effectOf = useContext(EffectOf);
   if (!chosen) return (
     <div className="detail">
@@ -60,7 +62,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onAskKey(chosen.id)}>キーに割り当てる</button>
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
-        <ExportMenu className="big" onHtml={() => onExport(chosen.id)} onFrames={() => onFrames(chosen.id)} onUnity={() => onUnity(chosen.id)} />
+        <ExportMenu className="big" onHtml={() => onExport(chosen.id)} onFrames={() => onFrames(chosen.id)} onUnity={() => onUnity(chosen.id)} onSky={() => onSky(chosen.id)} />
         {isMine(effect) && <>
           {folders.list.length > 0 && <label className="place">フォルダ
             <select value={folderOf(folders, effect.id)?.id ?? ""} onChange={(e) => { onMove(effect.id, e.target.value || null); e.target.blur(); }}>

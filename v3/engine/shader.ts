@@ -1,6 +1,7 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
 import { boxOf, liveWires, nodeOf, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
 
 const GLSL: Record<PortType, string> = { image: "float4", number: "float", color: "float3" };
 
@@ -147,6 +148,26 @@ vec4 finish(vec4 c) {
 /** 画面に出す絵。opacity は、薄くして消すとき */
 export const screenShader = (g: Graph, w: Wire) => `${join(g, [w.from])}${FINISH}uniform float opacity;
 void main() { outColor = finish(box${w.from}_${w.out}(screenUv)) * opacity; }`;
+
+/** ワールドの背景にしたときの見え方を、アプリの中で見回す（ADR 0035）。mouse は、見ている向き（横は1周で 1、縦は真上が 1・真下が 0） */
+export const skyShader = (g: Graph, w: Wire, sky: Sky) => `${HEAD}${skyMath(false)}
+#define mouse vec2(0.5)
+#define time (time + ${SKY_SINCE}.0)
+${sky.every ? `#define keyTime mod(time, ${sky.every.toFixed(2)})\n#define keyCount (1.0 + floor(time / ${sky.every.toFixed(2)}))` : "#define keyTime time"}
+${partsOf(roundOf(g), [w.from], false, false).join("\n")}
+#undef mouse
+#undef time
+#undef keyTime
+#undef keyCount
+${FINISH}uniform float opacity;
+void main() {
+  float turn = (mouse.x - 0.5) * 6.28318, up = (mouse.y - 0.5) * 3.14159;
+  vec3 d = normalize(vec3(screenUv * 0.7, 1.0));
+  d = vec3(d.x, d.y * cos(up) + d.z * sin(up), d.z * cos(up) - d.y * sin(up));
+  SP_At = vec3(d.x * cos(turn) + d.z * sin(turn), d.y, d.z * cos(turn) - d.x * sin(turn));
+  SP_Size = ${sky.size.toFixed(3)}; SP_Level = ${sky.level.toFixed(4)}; SP_Ride = 0.0;
+  outColor = vec4(finish(box${w.from}_${w.out}(SP_Place(SP_At))).rgb, 1.0) * opacity;
+}`;
 
 /** 箱の上に出す小さな絵。絵の出口が2つ以上なら、横に並べる。絵を出さない箱は、数と色の、これまでの動きのグラフ（右はしが今） */
 export function faceShader(g: Graph, n: Node): string {
