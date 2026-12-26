@@ -3,3 +3,4 @@ dist/
 app/target/
 app/gen/
 test/out/
+release/out/

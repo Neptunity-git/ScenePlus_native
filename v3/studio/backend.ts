@@ -1,10 +1,10 @@
 // パネルから本体への入り口。Tauri の機能は、ここからだけ呼ぶ（ADR 0016 判断1）。
 // ふつうのブラウザで開いたときは browser.ts が代わりをするので、自動の確認や、あとでブラウザ版（backlog D2）に使える。
-import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type FramePart, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings, type Taken } from "../app/bindings";
+import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type FramePart, type Link, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings, type Taken } from "../app/bindings";
 import type { PageHost } from "../engine/pages";
 import type { BoxesPage } from "../engine/stage";
 
-export type { Board, Busy, EngineState, Exported, Folder, Folders, FramePart, KeyLabel, KeySet, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, Taken, ToggleKey } from "../app/bindings";
+export type { Board, Busy, EngineState, Exported, Folder, Folders, FramePart, KeyLabel, KeySet, Link, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, Taken, ToggleKey } from "../app/bindings";
 /** 使う人が作ったエフェクト。しまう形 */
 export type Mine = Effect;
 export type Heard = {
@@ -42,6 +42,8 @@ export interface Backend {
   endFrames(keep: boolean): Promise<void>;
   /** 前に置いたものを、ブラウザで開くか、入っているフォルダで見せる。フォルダを browser で開くと、フォルダの中が見える */
   openExported(how: OpenHow): Promise<void>;
+  /** 説明書・感想を書く所を、いつものブラウザで開く */
+  openLink(link: Link): Promise<void>;
   setSettings(settings: Settings): Promise<Settings>;
   screens(): Promise<Screen[]>;
   setStopped(stopped: boolean): void;
@@ -85,6 +87,7 @@ const app: Backend = {
   startFrames: async (name) => orThrow(await commands.startFrames(name)),
   putFrames: async (part, data) => void orThrow(await commands.putFrames(part, await base64(data))),
   endFrames: (keep) => commands.endFrames(keep),
+  openLink: async (link) => void orThrow(await commands.openLink(link)),
   openExported: async (how) => void orThrow(await commands.openExported(how)),
   setSettings: async (s) => orThrow(await commands.setSettings(s)),
   screens: () => commands.screens(),

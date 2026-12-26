@@ -1,10 +1,10 @@
 // 設定：エフェクトを出す画面・パネルを出し入れするキー・割り当てを最初に戻す。変えるとすぐに保存される。
 import { useEffect, useRef, useState } from "react";
-import type { Backend, Screen, Settings, ToggleKey } from "./backend";
+import type { Backend, Link, Screen, Settings, ToggleKey } from "./backend";
 
 const TOGGLES: Record<ToggleKey, string> = { ctrl: "Ctrl を2回（左右どちらでも）", rightCtrl: "右の Ctrl を2回", ctrlAltSpace: "Ctrl+Alt+スペース", none: "使わない（タスクバーから出す）" };
-type Props = { backend: Backend; settings: Settings; onSave: (s: Settings) => void; onReset: () => void; onClose: () => void };
-export function SettingsDialog({ backend, settings, onSave, onReset, onClose }: Props) {
+type Props = { backend: Backend; version: string; /** ブラウザを開けなかったとき */ onFail: (why: string) => void; settings: Settings; onSave: (s: Settings) => void; onReset: () => void; onClose: () => void };
+export function SettingsDialog({ backend, version, onFail, settings, onSave, onReset, onClose }: Props) {
   const box = useRef<HTMLDialogElement>(null);
   const [screens, setScreens] = useState<Screen[]>([]);
   useEffect(() => {
@@ -12,6 +12,7 @@ export function SettingsDialog({ backend, settings, onSave, onReset, onClose }: 
     void backend.screens().then(setScreens);
   }, [backend]);
   const gone = settings.screen && screens.length > 0 && !screens.some((s) => s.id === settings.screen);
+  const open = (link: Link) => void backend.openLink(link).catch((e: Error) => onFail(e.message));
   return (
     <dialog ref={box} aria-label="設定" onClose={onClose}>
       <h1>設定</h1>
@@ -31,6 +32,12 @@ export function SettingsDialog({ backend, settings, onSave, onReset, onClose }: 
         <button className="magenta" onClick={onReset}>割り当てを最初に戻す</button>
         <span className="space" />
         <button onClick={() => box.current!.close()}>閉じる</button>
+      </div>
+      <div className="aboutapp">
+        <p>ScenePlus+ {version}{version.includes("beta") && "（テスト版）"}</p>
+        <button className="small" onClick={() => open("guide")}>説明書</button>
+        <button className="small yellow" onClick={() => open("issues")}>感想・不具合を書く</button>
+        <p className="about">はじめから入っている素材と、ここで作ったもの・書き出したものは、お金をもらう作品にも、改造にも、自由に使えます。名前を書く必要もありません。</p>
       </div>
     </dialog>
   );

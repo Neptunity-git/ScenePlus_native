@@ -1,7 +1,9 @@
-# ScenePlus+ v3（作っている途中）
+# ScenePlus+ v3（作っている途中。テスト版 3.0.0-beta.1）
+
+使う人向けの説明書は [GUIDE.md](GUIDE.md)。ここは、作る人向け。
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは、1段め（骨組み・初めから入っている素材12個（[ADR 0034](../docs/decisions/0034-material-first.md)））と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。箱が1つだけのものは、MONITOR・つまみ・コードだけの簡単な画面で開く（[ADR 0034](../docs/decisions/0034-material-first.md) 判断7）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。道具箱の箱も、1つだけを同じように渡せる（[ADR 0031](../docs/decisions/0031-share-one-box.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・初めから入っている素材12個（[ADR 0034](../docs/decisions/0034-material-first.md)））と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。箱が1つだけのものは、MONITOR・つまみ・コードだけの簡単な画面で開く（[ADR 0034](../docs/decisions/0034-material-first.md) 判断7）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。道具箱の箱も、1つだけを同じように渡せる（[ADR 0031](../docs/decisions/0031-share-one-box.md)）。ふつうの HTML のページも、まるごとエフェクトにできる（[ADR 0036](../docs/decisions/0036-whole-html-details.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -13,16 +15,17 @@ npm run start            画面をまとめて、本体を作り、起動する�
 ```
 
 できあがるのは `app/target/release/sceneplus.exe`。次からは、これを直接開いてもよい。終わるときは、パネルの × を押す。
-`sceneplus.exe --perf` で起動すると、速さの記録が `%APPDATA%\com.sceneplus.desktop\perf\` に残る。設定（`settings.json`）・割り当て（`keys.json`）・作ったエフェクト（`effects/<番号>/effect.json`）・道具箱に入れた箱（`boxes/<番号>/box.json`）・エフェクトのフォルダ分け（`folders.json`）も、`com.sceneplus.desktop` の中にある。
+`sceneplus.exe --perf` で起動すると、速さの記録が `%APPDATA%\com.sceneplus.desktop\perf\` に残る。設定（`settings.json`）・割り当て（`keys.json`）・作ったエフェクト（`effects/<番号>/effect.json`）・HTML のエフェクトのために取り込んだ道具（`tools/`）・道具箱に入れた箱（`boxes/<番号>/box.json`）・エフェクトのフォルダ分け（`folders.json`）も、`com.sceneplus.desktop` の中にある。
 
 ## 中の分け方
 
 | フォルダ | 中身 |
 |---|---|
-| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`、鍵を抜くのは `secrets.ts` |
-| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、人に渡すファイルは `pack.ts`（箱のデータを入れる・読む）と `Files.tsx`（画面）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、素材1つだけを頼むときは `material.ts` と `material/`（短い頼む文と、AI に呼ばせる道具の関数）、どちらでも使う文字の扱いは `answer.ts`、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
+| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`、鍵を抜くのは `secrets.ts` |
+| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、人に渡すファイルは `pack.ts`（箱のデータを入れる・読む）と `Files.tsx`（画面）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、素材1つだけを頼むときは `material.ts` と `material/`（短い頼む文と、AI に呼ばせる道具の関数）、HTML をまるごと頼むときは `html.ts` と `html/ask.md`、その作る画面と道具を取り込む流れは `HtmlPane.tsx`、どちらでも使う文字の扱いは `answer.ts`、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
-| `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
+| `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
+| `release/` | 人に配るもの：一緒に入れる文（`readme.txt`）・公開の文（`notes.md`）・部品の使用条件を集める `notices.mjs`・まとめて作る `pack.mjs` |
 
 `app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
 
@@ -31,14 +34,26 @@ npm run start            画面をまとめて、本体を作り、起動する�
 ```
 npm run types            型
 npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り（作品と、素材1つ）・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色・HTML の書き出しと読み戻し（エフェクトと、箱1つ）・鍵を抜くところ・連番画像の段取り
-npm run web              画面をまとめて dist/ に置く（下の4つの前に要る）
-npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）
+npm run web              画面をまとめて dist/ に置く（下の5つの前に要る）
+npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。6つに分けて同時に動かす。
+                         1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html）
 npm run test:page        書き出した HTML が、アプリの中と同じ絵になるかを、点ごとに比べる（約1分。test/out/page/ に HTML が残る）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断
 npm run test:app         本体を約20秒動かす（先に cargo build --release --manifest-path app/Cargo.toml）。
                          透明な画面に素材が出る。キーは受け取らず、マウスも動かさない
+npm run test:app:html    本体で、HTML のエフェクトを確かめる（約30秒）：外へ持ち出せない・固まっても片付く・道具を取り込める
 ```
 
-- 下の1つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く
+- 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く
+- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` → `render.mjs`、重さは `look.mjs`、HTML は `html.mjs`
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す
+
+## 人に配る
+
+1. 版を上げる：`app/tauri.conf.json`・`app/Cargo.toml`（`cargo check` で `Cargo.lock` も変わる）・`release/readme.txt`・`release/notes.md`
+2. push する。CI の確認が全部通ると、続けてインストーラーと ZIP を作り、きれいな PC で「入れる → 開く → 消す」を試す（`release/try.ps1`）
+3. `gh run download <番号> -n ScenePlus-v3 -D <フォルダ>` で受け取り、`gh release create v<版> --draft --prerelease --target <コミット> --title <名前> --notes-file notes.md <ファイル>` で下書きを作る。`--prerelease` を付けると、v2 が「最新」のままになる
+4. 下書きを見て、公開のボタンを押すのは発案者（[ADR 0037](../docs/decisions/0037-beta-release.md)）
+
+手元で作るときは `npm run web` → `npm run pack`。`release/out/` にできる。

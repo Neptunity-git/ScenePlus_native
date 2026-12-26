@@ -81,8 +81,7 @@ fn set(w: tauri::webview::PlatformWebview, note: bool) -> windows_core::Result<(
 pub fn guard(w: tauri::webview::PlatformWebview, note: bool) {
     // 守りを付けられないまま、使う人のコードを動かさない（WebView2 が古すぎるとき）
     if let Err(e) = set(w, note) {
-        eprintln!("守りを付けられません: {e}");
-        std::process::exit(3);
+        crate::fatal(&format!("Microsoft Edge（WebView2）が古いようです。Windows Update で新しくしてください（{e}）"));
     }
 }
 

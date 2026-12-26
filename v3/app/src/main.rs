@@ -28,7 +28,7 @@ use board::{Board, Settings};
 use boxes::MyBox;
 use effects::{Effect, Html};
 use engine::{Busy, EngineState};
-use export::{Exported, FramePart, Frames, OpenHow};
+use export::{Exported, FramePart, Frames, Link, OpenHow};
 use folders::Folders;
 use panel::PanelAct;
 use store::Saved as _;
@@ -138,13 +138,19 @@ struct PanelStart {
     folders: Folders,
     labels: Vec<keys::KeyLabel>,
     state: EngineState,
+    version: &'static str,
 }
 #[tauri::command]
 fn start_panel(saved: State<Saved>) -> PanelStart {
     let (board, settings) = (saved.board.lock().unwrap().clone(), saved.settings.lock().unwrap().clone());
     let (effects, boxes) = (saved.effects.lock().unwrap().clone(), saved.boxes.lock().unwrap().clone());
     let folders = saved.folders.lock().unwrap().clone();
-    PanelStart { board, settings, effects, boxes, folders, labels: keys::labels(), state: engine::look(|e| e.state()) }
+    PanelStart { board, settings, effects, boxes, folders, labels: keys::labels(), state: engine::look(|e| e.state()), version: env!("CARGO_PKG_VERSION") }
+}
+/// 説明書や、感想を書く所を、いつものブラウザで開く
+#[tauri::command]
+fn open_link(link: Link) -> Result<(), String> {
+    export::visit(link)
 }
 /// いまキーがどこへ行くか
 #[tauri::command]
@@ -385,6 +391,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .disable_serde_phases()
         .commands(collect_commands![
             start_panel,
+            open_link,
             engine_state,
             set_board,
             first_board,
@@ -506,6 +513,9 @@ fn main() {
         specta.export(ts, arg(2).expect("書き出す先")).expect("bindings");
         return;
     }
+    if tauri::webview_version().is_err() {
+        no_webview();
+    }
     let demo = (mode == "demo").then(|| PathBuf::from(arg(2).expect("記録を置くフォルダ")));
     let is_demo = demo.is_some();
     let args = guard::browser_args();
@@ -530,8 +540,18 @@ fn main() {
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| fatal(&e.to_string()));
 }
+/// 画面を出す部品（WebView2）が無い PC。Windows 11 には初めからあり、インストーラーなら自動で入る。ZIP で使うと、無いことがある
+fn no_webview() -> ! {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDOK, MB_ICONINFORMATION, MB_OKCANCEL};
+    let text = w!("ScenePlus+ を動かすには、Microsoft の「WebView2 ランタイム」が要ります。この PC には、まだ入っていません。\n\n「OK」を押すと、Microsoft のページが開きます。「エバーグリーン ブートストラップ」をダウンロードして入れてから、もう一度 ScenePlus+ を開いてください。");
+    if unsafe { MessageBoxW(None, text, w!("ScenePlus+"), MB_ICONINFORMATION | MB_OKCANCEL) } == IDOK {
+        let _ = export::visit(Link::WebView2);
+    }
+    std::process::exit(1)
+}
 /// 起動できないとき、黙って消えずに、理由を出して終わる
-fn fatal(why: &str) -> ! {
+pub fn fatal(why: &str) -> ! {
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR};
     eprintln!("{why}");

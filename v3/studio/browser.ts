@@ -22,7 +22,7 @@ export async function openBrowser(): Promise<Backend> {
     return { on: why === "ready", why };
   };
   const tell = () => heard?.state(state());
-  const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], folders: { version: 1, list: [] }, labels, state: state() };
+  const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], folders: { version: 1, list: [] }, labels, state: state(), version: "3.0.0" };
   return {
     boxes: { srcdoc: `<!DOCTYPE html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${csp}"><body><script>${code}</script>` },
     pages: {
@@ -58,6 +58,7 @@ export async function openBrowser(): Promise<Backend> {
     startFrames: async (name) => { (window as { frames_?: unknown[] }).frames_ = []; return { file: `${name}（連番画像）`, folder: "ダウンロード" }; },
     putFrames: async (part, data) => void (window as { frames_?: unknown[] }).frames_?.push({ ...part, data }),
     endFrames: async () => {},
+    openLink: async () => {},
     openExported: async (how) => { if (how === "browser") open(last, "_blank", "noopener"); },
     setSettings: async (s) => (settings = s),
     screens: async () => [{ id: "1", width: screen.width, height: screen.height, primary: true }],

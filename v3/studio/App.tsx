@@ -717,7 +717,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}
           onRemove={(code, id) => keepWithUndo(b.assign(board, code, b.effectsOn(board, code).filter((x) => x !== id)), `「${name(code)}」から「${effectOf(id)?.name}」を外しました`)} />}
       </aside>
-      {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
+      {dialog && <SettingsDialog backend={backend} version={start.version} onFail={say} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
       {asking && <AskAi now={draft} wrong={draft?.html ? (notes.get(draft.id) ?? []).filter((n) => n.is !== "blocked").map((n) => `${n.line ? `${n.line}行目：` : ""}${n.is === "missing" ? "読めなかったファイル " : ""}${n.text}`) : undefined} onUseHtml={useHtml} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onCheck={checkCode} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
       {exported && <ExportedDialog key={exported.made.file} made={exported.made} box={!!exported.out.box} html={!!exported.out.effect.html} secrets={exported.secrets} onClose={() => setExported(null)}

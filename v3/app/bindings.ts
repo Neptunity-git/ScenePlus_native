@@ -9,6 +9,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 /** Commands */
 export const commands = {
 	startPanel: (options?: InvokeOptions) => __TAURI_INVOKE<PanelStart>("start_panel", undefined, options),
+	/** 説明書や、感想を書く所を、いつものブラウザで開く */
+	openLink: (link: Link, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("open_link", { link }, options)),
 	/** いまキーがどこへ行くか */
 	engineState: (options?: InvokeOptions) => __TAURI_INVOKE<EngineState>("engine_state", undefined, options),
 	/** 割り当てを変えて、保存する。戻り値は、決まりに合うようにそろえたもの */
@@ -225,6 +227,13 @@ export type KeySet = {
 
 export type Kind = "hlsl" | "js" | "screen";
 
+/**  アプリから開ける、外のページ。住所は、ここにあるものだけ */
+export type Link = 
+/**  説明書 */
+"guide" | 
+/**  感想・不具合を書く所 */
+"issues";
+
 export type Mode = "once" | "hold" | "toggle" | "self";
 
 export type MouseMoved = {
@@ -285,6 +294,7 @@ export type PanelStart = {
 	folders: Folders,
 	labels: KeyLabel[],
 	state: EngineState,
+	version: string,
 };
 
 /**  使うエフェクトが変わった。先に用意しておく */
