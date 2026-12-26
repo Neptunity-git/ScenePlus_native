@@ -62,6 +62,11 @@ async function painted() {
   }, png.toString("base64"));
 }
 
+/** 遅い PC（GitHub の、GPU の無い PC）でも確かめられるように、そうなるまで長めに待つ */
+async function eventually(f, seconds = 20) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await page.waitForTimeout(100)) if (await f()) return true;
+  return false;
+}
 /** 箱の小さな絵の、何か描かれている点の割合 */
 const face = (canvas) => canvas.evaluate((c) => {
   const p = new OffscreenCanvas(c.width, c.height).getContext("2d");
@@ -1051,7 +1056,8 @@ async function panelPart() {
   }
   await page.waitForTimeout(5200);
   const [drawn, view] = await page.evaluate(() => { const v = document.querySelector(".monitor .view"); return [window.drawn, [v.clientWidth, v.clientHeight]]; });
-  check("描く面が、MONITOR と同じ大きさ（つぶれていない）", !!drawn && drawn.every((n, i) => Math.abs(n - view[i]) <= 1), [drawn, view]);
+  // 遅い PC では細かさを落として描くので、大きさそのものではなく、縦と横の比で見る
+  check("描く面が、MONITOR と同じ形（つぶれていない）", !!drawn && drawn[0] <= view[0] + 1 && Math.abs(drawn[0] * view[1] / view[0] - drawn[1]) <= 1, [drawn, view]);
   check("時間がたつと、消える", (await painted()) <= quiet + 0.0005, [quiet, await painted()]);
 
   await page.locator(".card").nth(0).click();
@@ -1207,8 +1213,8 @@ async function panelPart() {
   check("「ほかの箱とつなぐ」で、箱をつなぐ画面になる。見本のまま、何も変わらない", (await page.locator(".node").count()) === 2 && (await page.locator(".toolbox").count()) === 1 && (await page.getByLabel("箱の名前").inputValue()) === "紙吹雪" && (await text(".saving")).startsWith("初めから"), await text(".node .head"));
   await kind("素材");
   await until(() => document.querySelectorAll(".toolbox .tile").length === 12);
-  await page.waitForTimeout(2500);
-  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 12 && (await face(page.locator(".toolbox .tile canvas").first())) > 0.3, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
+  const firstFace = await eventually(async () => (await face(page.locator(".toolbox .tile canvas").first())) > 0.3);
+  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 12 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
   await shot("7-wide");
   await kind("絵を出す");
   await open("簡単な画面に戻す");
@@ -1573,7 +1579,7 @@ draw();
   await page.getByRole("dialog", { name: "手で直したファイル" }).waitFor();
   await shot("a6-html-touched");
   await open("直したまま動かす");
-  check("手で直したファイルを、直したまま動かせる。背景は透けて、絵だけが出る", (await said("「直した素材」を入れました")) && (await until(() => true)) && (await (async () => { for (let i = 0; i < 40; i++) { if ((await painted()) > 0.05) return true; await wait(100); } return false; })()), await painted());
+  check("手で直したファイルを、直したまま動かせる。背景は透けて、絵だけが出る", (await said("「直した素材」を入れました")) && (await eventually(async () => (await painted()) > 0.05)), await painted());
   await shot("a7-html-plain");
   await page.locator(".detail").getByRole("button", { name: "中身を変える" }).click();
   check("背景を透明にする印が付いていて、自分で終わる", (await page.getByLabel(/ページの背景を透明にする/).isChecked()) && (await page.getByLabel("出し方", { exact: true }).inputValue()) === "self");
