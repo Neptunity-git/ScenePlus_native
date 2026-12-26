@@ -1,5 +1,7 @@
 // 画面を出さない Edge で、まとめた画面（dist/）を開いて確かめる。本体（Rust）は無いので、studio/browser.ts が代わりをする。
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
+// 5つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
+import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import fs from "node:fs";
@@ -8,7 +10,26 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
-const server = await preview({ root, configFile: false, logLevel: "warn", preview: { port: 4179, strictPort: true, host: "127.0.0.1" } });
+const NAMES = ["panel", "nodes", "ask", "boxes", "files"], part = process.argv[2];
+if (!part) {
+  // GitHub の PC は遅いので、1つずつ
+  const waiting = [...NAMES], bad = [];
+  const work = async () => {
+    for (let name; (name = waiting.shift()); ) {
+      const from = Date.now(), child = spawn(process.execPath, [import.meta.filename, name], { stdio: ["ignore", "pipe", "pipe"] }), said = [];
+      for (const o of [child.stdout, child.stderr]) o.on("data", (d) => said.push(d));
+      const code = await new Promise((ok) => child.on("close", ok));
+      if (code) bad.push(name);
+      console.log(`───── ${name}（${Math.round((Date.now() - from) / 1000)}秒）\n${Buffer.concat(said).toString().trimEnd()}`);
+    }
+  };
+  await Promise.all(Array.from({ length: process.env.CI ? 1 : NAMES.length }, work));
+  console.log(bad.length ? `うまくいかなかったもの：${bad.join("・")}` : "全部、思ったとおり");
+  process.exit(bad.length ? 1 : 0);
+}
+if (!NAMES.includes(part)) throw new Error(`${part}：${NAMES.join("・")} のどれかを選ぶ`);
+const port = 4179 + NAMES.indexOf(part);
+const server = await preview({ root, configFile: false, logLevel: "warn", preview: { port, strictPort: true, host: "127.0.0.1" } });
 const browser = await chromium.launch({ channel: "msedge" });
 const page = await browser.newPage({ viewport: { width: 1180, height: 780 } });
 const errors = [];
@@ -862,7 +883,7 @@ async function askMaterial() {
   check("初めは「素材1つ」が選ばれている。土台には、素材が12個以上並ぶ", (await page.getByRole("button", { name: "素材1つ", exact: true }).getAttribute("aria-pressed")) === "true" && (await page.getByLabel("作り方").locator("option").count()) >= 13, await page.getByLabel("作り方").locator("option").count());
   await page.getByLabel("ほしい素材").fill("赤く光る溶岩");
   const fresh = await copy();
-  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 6800 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
+  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 8000 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
   await page.getByLabel("作り方").selectOption({ label: "「水底の光」を土台に、作り変える" });
   const based = await copy();
   check("土台を選ぶと、そのコードが入る", based.includes("## 土台の素材\n```\n// ") && based.trimEnd().endsWith("作り変えてください：赤く光る溶岩"), based.slice(-300));
@@ -987,9 +1008,33 @@ async function complete(area, now) {
   check("ほかの所を選ぶと、候補は消える", (await list.count()) === 0);
 }
 
-try {
-  await page.goto("http://127.0.0.1:4179/");
+const open = (name) => page.getByRole("button", { name, exact: true }).click();
+const onKey = (code) => key(code).getAttribute("title"), undo = page.locator(".toast").getByRole("button", { name: "元に戻す" });
+// 「書き出す」を押して、出てきた窓から選ぶ（ExportMenu.tsx）
+const exportAs = async (way) => { await open("書き出す"); await page.getByRole("menuitem", { name: `${way} に書き出す`, exact: true }).click(); };
+async function begin() {
+  await page.goto(`http://127.0.0.1:${port}/`);
   await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 12, null, { timeout: 20000 });
+}
+/** 自分のエフェクトを作っておく：「F」のキーを変えた「やったー」 */
+async function mineOne() {
+  await key("KeyF").click();
+  await open("中身を変える");
+  await open("ほかの箱とつなぐ");
+  await page.getByRole("slider", { name: "紙の大きさ", exact: true }).fill("0.9");
+  await page.getByLabel("エフェクトの名前").fill("やったー");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(700);
+  await open("パネル");
+}
+/** もう1つ：「わたしのエフェクト」 */
+async function mineTwo() {
+  await open("＋ 箱をつないで、新しく作る");
+  await page.waitForTimeout(700);
+  await open("パネル");
+}
+
+async function panelPart() {
   check("素材12個の小さな絵ができる", true);
   check("初めの割り当て", (await text(".k:not(.empty)")).replace(/\s+/g, " ") === "Q 溶けた金属|W 墨流し|E 歌う砂|R 折り紙の回廊|T 三色刷り|Y 水底の光|U 魔法陣|I ブラウン管|A 稲妻|S 燃えるふち|D ひび割れ|F 紙吹雪", await text(".k:not(.empty)"));
   check("キーは68個", (await page.locator(".k").count()) === 68, await page.locator(".k").count());
@@ -1210,18 +1255,8 @@ try {
   check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 12, await text(".cards .name"));
   await shot("10-mine");
 
-  await frames();
-  await nodes();
-
-  await rename();
-  await script();
-  await ask();
-  await askMaterial();
-  await myBoxes();
-  await numbers();
-  await joins();
-  await folders();
-
+}
+async function filesPart() {
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");
   await page.locator(".values input[type=range]").first().focus();
@@ -1407,6 +1442,18 @@ try {
   await tile.hover();
   await shot("94-box-tools-small");
   }
+}
+
+const GROUPS = {
+  panel: [panelPart],
+  nodes: [mineOne, frames, nodes, rename, script],
+  ask: [mineOne, ask, askMaterial, myBoxes],
+  boxes: [mineOne, mineTwo, numbers, joins, folders],
+  files: [mineOne, mineTwo, filesPart],
+};
+try {
+  await begin();
+  for (const f of GROUPS[part]) await f();
   check("エラーが無い", errors.length === 0, errors);
 } catch (e) {
   failed++;

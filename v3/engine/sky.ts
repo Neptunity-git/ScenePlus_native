@@ -12,6 +12,7 @@ export const SKY_EVERY = 4;
 /** 平らな絵のときの中身 → 見回すときの中身。左は studio/material/tools.hlsl と同じ文。最後の1つは、前の city（2026-12-22 まで）を使った素材のため */
 const SWAPS: [string, string][] = [
   ["return normalize(float3(p.x, p.y - down, 1.7));", "return SP_Dir(p);"],
+  ["return normalize(float3(p - float2(0.0, down), 1.7));", "return SP_Front(p, 1.0);"],
   ["return r.xy / max(r.z, 0.2) * 1.7 + float2(0.0, down);", "return SP_Place(r);"],
   ["return float3(0.0, high, ahead);", "return float3(0.0, high, ahead * SP_Ride);"],
   ["skyDir(p + float2(0.25, 0.0), ", "skyDir(p, "],
@@ -24,12 +25,13 @@ export const roundOf = <G extends Graph>(g: G): G => ({ ...g, nodes: g.nodes.map
 /** 差し替えた中身が使う計算。HLSL でも GLSL でも通る書き方にする。前と後ろの半分ずつを、丸いレンズのように平らに写す（つなぎ目は、鏡のように続く） */
 export const skyMath = (hlsl: boolean) => `${["float3 SP_At", "float SP_Size", "float SP_Level", "float SP_Ride"].map((s) => `${hlsl ? "static " : ""}${s};`).join("\n")}
 float2 SP_Place(float3 d) { return d.xy / (1.0 + abs(d.z)) * SP_Size + float2(0.0, SP_Level); }
-float3 SP_Dir(float2 p)
+float3 SP_Front(float2 p, float side)
 {
   float2 q = (p - float2(0.0, SP_Level)) / SP_Size;
   float k = 2.0 / (1.0 + dot(q, q));
-  return float3(q * k, (k - 1.0) * (SP_At.z < 0.0 ? -1.0 : 1.0));
-}`;
+  return float3(q * k, (k - 1.0) * side);
+}
+float3 SP_Dir(float2 p) { return SP_Front(p, SP_At.z < 0.0 ? -1.0 : 1.0); }`;
 
 /** 「0.2 * tall」のような、数とつまみの掛け算だけを読む。読めなければ null */
 function valueIn(n: Node, text: string): number | null {
@@ -54,12 +56,12 @@ function argOf(code: string, name: string, at: number): string | null {
   }
   return null;
 }
-/** 地平線の高さ。「水平線の高さ」のようなつまみ → sea・city を呼んでいるところの順にさがす */
+/** 地平線の高さ。「水平線の高さ」のようなつまみ → sea・clouds・city を呼んでいるところの順にさがす */
 function levelOf(n: Node): number | null {
   const box = boxOf(n), knob = box.inputs.find((a) => a.type === "number" && /(?:水|地)平線/.test(a.label) && !/色|明る|太|ぼ|光/.test(a.label));
   if (knob) return Number(valueOf(n, knob));
   const plain = stripComments(n.code), main = plain.slice(Math.max(plain.search(new RegExp(`\\b${box.fn}\\s*\\(`)), 0));
-  const sea = argOf(main, "sea", 1), tall = argOf(main, "city", 4), low = sea === null ? null : valueIn(n, sea), high = tall === null ? null : valueIn(n, tall);
+  const flat = argOf(main, "sea", 1) ?? argOf(main, "clouds", 1) ?? argOf(main, "skyColor", 1), tall = argOf(main, "city", 4), low = flat === null ? null : valueIn(n, flat), high = tall === null ? null : valueIn(n, tall);
   return low ?? (high === null ? null : 0.2 * high);
 }
 /** 見回した向きで描ける道具を使っているか */

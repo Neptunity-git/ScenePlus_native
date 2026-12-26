@@ -61,8 +61,8 @@ export function SkyDialog({ page, effect, onExport, onClose }: Props) {
       <Around key={String(again)} page={page} effect={{ ...effect, id: "sky", show: { mode: "toggle" }, sky }} look={look} />
       <label className="check"><input type="checkbox" checked={again} onChange={(e) => setAgain(e.target.checked)} /> {SKY_EVERY}秒ごとに、叩いたことにする（稲妻のような、叩いた瞬間だけ見えるもの向き。真っ黒なときは、入れてみてください）</label>
       <p className="about">{looksAround(effect)
-        ? "街や海のような、見わたす景色を描く道具を使っているので、そこは、どちらを向いても続きます。空や雲を平らな絵で描いているときは、真横を向くと、空に鏡のような合わせ目が見えます。"
-        : "平らな絵を、丸いレンズのように広げています。真横を向くと、鏡のような合わせ目が見えます。「夜の街」や「海」のような見わたす景色を AI に頼むと、街や水面は、どちらを向いても続きます。"}</p>
+        ? "街・海・空のような、見わたす景色を描く道具を使っているので、そこは、どちらを向いても続きます。空や雲を平らな絵で描いているときは、真横を向くと、空に鏡のような合わせ目が見えます。"
+        : "平らな絵を、丸いレンズのように広げています。真横を向くと、鏡のような合わせ目が見えます。「夜の街」「海」「夕焼けの空」のような見わたす景色を AI に頼むと、どちらを向いても続きます。"}</p>
       <div className="row"><button onClick={close}>やめる</button><span className="space" /><button className="yellow" onClick={() => { close(); onExport(sky); }}>書き出す</button></div>
     </dialog>
   );

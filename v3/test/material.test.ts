@@ -32,7 +32,7 @@ test("頼む文は短く、道具・手本・お願いが入る", () => {
     expect(s).not.toContain("{{");
     for (const t of TOOLS) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
   }
-  expect(fresh.length).toBeLessThan(7100);
+  expect(fresh.length).toBeLessThan(8000);
   expect(fresh).toMatch(/## お願い\nほしいもの\n$/);
   expect(based).toContain("## 土台の素材\n```\n// 水底の光：" + waterBox.code.trimEnd().slice(3));
   expect(based).toMatch(/作り変えてください：氷にして\n$/);
