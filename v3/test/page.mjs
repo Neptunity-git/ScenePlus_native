@@ -35,11 +35,13 @@ await app.setContent("<!DOCTYPE html><body></body>");
 await app.evaluate(() => { window.shots = new Map(); addEventListener("message", ({ data: d }) => d.t === "shot" && "png" in d && window.shots.get(d.n)(d.png)); });
 await app.addScriptTag({ path: path.join(root, "dist/boxes.js") });
 let count = 0;
-const inApp = (effect, size) => app.evaluate(async ([n, effect, size]) => {
+const once = (effect, size) => app.evaluate(async ([n, effect, size]) => {
   const png = await new Promise((ok) => { window.shots.set(n, ok); postMessage({ t: "shot", n, effect, size }, "*"); });
   if (!png) return null;
   return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(new Blob([png], { type: "image/png" })); });
 }, [++count, effect, size]);
+/** アプリは、5秒で作れなければあきらめる。GPU の無い PC では、初めの1枚がこれに当たるので、もう一度頼む */
+const inApp = async (effect, size) => (await once(effect, size)) ?? (await once(effect, size)) ?? once(effect, size);
 /** 時計・乱数・コマを、手で進められるようにする。乱数は、アプリの中の絵と同じ並び */
 const byHand = () => {
   let now = 0, seed = 7, waiting = [];
