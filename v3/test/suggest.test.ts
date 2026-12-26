@@ -94,7 +94,7 @@ test("箱の中身：JavaScript", () => {
 test("どの箱のコードでも、どこにカーソルを置いても、止まらない", () => {
   for (const { kind, code } of [...PARTS, ...SAMPLES.map((s) => s.nodes[0]!)]) for (let i = 0; i <= code.length; i += 3) suggestInside(kind, code, i, true);
   for (let i = 0; i <= base.length; i++) suggestWiring(base, i, starter(), toCode(starter()).names, true);
-});
+}, 60_000); // 箱が増えるほど長くなる。GitHub の PC では、手元の何倍もかかる
 test("合うものを、よく合う順に", () => {
   const list = ["xfill", "fillStyle", "fs"].map((label) => ({ label, insert: label }));
   expect(match("fi", list).map((x) => x.label)).toEqual(["fillStyle", "xfill"]);

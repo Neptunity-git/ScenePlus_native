@@ -69,6 +69,8 @@ export class JsBox {
   paint(clock: Clock, wired: Record<string, Value> = {}, size: { width: number; height: number } = this.ctx!.canvas) {
     const { ctx, node } = this, { scale, w, h } = logicalSize(size.width, size.height);
     ctx?.reset();
+    // 書き出した HTML（lang="ja"）と、同じ字体にする。決めないと、日本語版でない Windows では、漢字やかなの形が変わる
+    if (ctx) (ctx as { lang?: string }).lang = "ja";
     if (!this.draw) return;
     ctx?.scale(scale, scale);
     const given: Record<string, unknown> = {

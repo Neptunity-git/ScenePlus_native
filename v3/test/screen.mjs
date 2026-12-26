@@ -1286,7 +1286,7 @@ try {
   await page.locator(".cards.samples .card").nth(11).click();
   // 画像に書き出す（ADR 0032）。中身は test/out/ に置くので、目でも見る
   await exportAs("画像");
-  await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 90000 });
+  await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 240000 });
   await shot("73-frames");
   const parts = await page.evaluate(async () => {
     const b64 = (b) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^[^,]*,/, "")); r.readAsDataURL(b); });

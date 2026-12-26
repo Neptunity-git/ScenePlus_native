@@ -223,13 +223,14 @@ async function film(effect: Effect) {
       count++;
       turn.press(now);
     }
-    const at = turn.tick(now);
-    if (at) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse: [0.5, 0.5] }, at.opacity);
+    const at = turn.tick(now), kept = s % (steps / fps) === 0;
+    // 前のコマに頼らない絵は、残すコマだけを描く
+    if (at && (kept || !p.free)) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse: [0.5, 0.5] }, at.opacity);
     if (!at || p.closed) {
       cut = false;
       break;
     }
-    if (s % (steps / fps)) continue;
+    if (!kept) continue;
     // 描いたすぐあとに写す。待っている間に、描いた面が消えることがある
     const png = paper.convertToBlob({ type: "image/png" });
     const small = cells.wants(n) ? createImageBitmap(paper, { resizeWidth: cell.width, resizeHeight: cell.height, resizeQuality: "high" }) : null;

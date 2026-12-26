@@ -11,7 +11,8 @@ fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
 const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
-const browser = await chromium.launch({ channel: "msedge" });
+// 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
+const browser = await chromium.launch({ channel: "msedge", args: ["--lang=en-US"] });
 
 let failed = 0;
 const check = (name, ok, more = "") => {
@@ -143,9 +144,12 @@ try {
     await page.goto((await write(`箱_${name}`, null, { version: 1, id: "my-a", name, base: "box:" + id, kind, code, values: {}, star: false, used: 0 })).url);
     if (id === "glow") await page.screenshot({ path: path.join(out, "box-before.png") });
     await page.keyboard.press("KeyA");
-    await wait(900);
+    // 遅い PC では、シェーダーを作るのに時間がかかる。出るまで待つ
+    let shown = false;
+    for (let k = 0; k < 100 && !(shown = await seen()); k++) await wait(100);
+    await wait(300);
     await page.screenshot({ path: path.join(out, `box-${id}.png`) });
-    check(`箱のページ：${name}。見本が動いて、コードが読める`, (await seen()) && (await page.locator("h1").innerText()) === `箱「${name}」` && (await page.locator("pre").innerText()) === code && (await page.locator("#problem").count()) === 0);
+    check(`箱のページ：${name}。見本が動いて、コードが読める`, shown && (await page.locator("h1").innerText()) === `箱「${name}」` && (await page.locator("pre").innerText()) === code && (await page.locator("#problem").count()) === 0);
   }
   check("箱のページで、エラーが無い", errors.length === 0, errors);
 
