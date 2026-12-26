@@ -19,7 +19,8 @@ const WAYS: { label: string; about: string; run: keyof ExportWays }[] = [
 ];
 const WIDTH = 320;
 
-export function ExportMenu({ className, ...ways }: ExportWays & { className?: string }) {
+/** onlyHtml：HTML をまるごとエフェクトにしたもの。ほかの形にはできない */
+export function ExportMenu({ className, onlyHtml = false, ...ways }: ExportWays & { className?: string; onlyHtml?: boolean }) {
   const [at, setAt] = useState<{ x: number; y: number; up: boolean } | null>(null);
   const button = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const close = (back: boolean) => { setAt(null); if (back) button.current?.focus(); };
@@ -47,9 +48,9 @@ export function ExportMenu({ className, ...ways }: ExportWays & { className?: st
     return () => { removeEventListener("pointerdown", outside, true); removeEventListener("keydown", key, true); removeEventListener("resize", away); };
   }, [at]);
   return <>
-    <button ref={button} className={className} aria-label="書き出す" aria-haspopup="menu" aria-expanded={!!at} title="HTML・画像・Unity・ワールドの背景のどれかにして、ほかで使えるようにする" onClick={toggle}>書き出す ▾</button>
+    <button ref={button} className={className} aria-label="書き出す" aria-haspopup="menu" aria-expanded={!!at} title={onlyHtml ? "人に渡せる、1つのファイルにする" : "HTML・画像・Unity・ワールドの背景のどれかにして、ほかで使えるようにする"} onClick={toggle}>書き出す ▾</button>
     {at && <div ref={menu} className="exportmenu" role="menu" aria-label="書き出し方" style={{ left: at.x, width: WIDTH, [at.up ? "bottom" : "top"]: at.y }}>
-      {WAYS.map((w) => (
+      {WAYS.filter((w) => !onlyHtml || w.run === "onHtml").map((w) => (
         <button key={w.run} role="menuitem" aria-label={`${w.label} に書き出す`} onClick={() => { close(false); ways[w.run](); }}>
           <b>{w.label}</b><span>{w.about}</span>
         </button>

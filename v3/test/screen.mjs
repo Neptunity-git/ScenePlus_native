@@ -1,6 +1,6 @@
 // 画面を出さない Edge で、まとめた画面（dist/）を開いて確かめる。本体（Rust）は無いので、studio/browser.ts が代わりをする。
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
-// 5つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
+// 6つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
 import { spawn } from "node:child_process";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
-const NAMES = ["panel", "nodes", "ask", "boxes", "files"], part = process.argv[2];
+const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html"], part = process.argv[2];
 if (!part) {
   // GitHub の PC は遅いので、1つずつ
   const waiting = [...NAMES], bad = [];
@@ -30,7 +30,8 @@ if (!part) {
 if (!NAMES.includes(part)) throw new Error(`${part}：${NAMES.join("・")} のどれかを選ぶ`);
 const port = 4179 + NAMES.indexOf(part);
 const server = await preview({ root, configFile: false, logLevel: "warn", preview: { port, strictPort: true, host: "127.0.0.1" } });
-const browser = await chromium.launch({ channel: "msedge" });
+// html では、道具の置き場所の代わりをする。隔離した小窓が別のプロセスだと、playwright が頼みを横取りできないので、分けない（アプリでは分かれる）
+const browser = await chromium.launch({ channel: "msedge", args: part === "html" ? ["--disable-features=IsolateSandboxedIframes"] : [] });
 const page = await browser.newPage({ viewport: { width: 1180, height: 780 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -1245,8 +1246,7 @@ async function panelPart() {
   await page.waitForTimeout(5000);
   check("「もう一度叩くまで」にすると、秒の欄が消える", (await page.getByRole("slider", { name: "消えるまでの秒" }).count()) === 0);
   await page.locator(".monitor .view").click();
-  const still = await page.evaluate(() => document.querySelector("iframe") !== null);
-  check("MONITOR は、作り直さずに使い続ける", still && page.frames().filter((f) => f.parentFrame()).length === 1);
+  check("MONITOR は、作り直さずに使い続ける", page.frames().filter((f) => f.parentFrame()).length === 1);
   await page.getByLabel("出し方", { exact: true }).selectOption("once");
   await shot("9-mode");
   await open("パネル");
@@ -1349,8 +1349,8 @@ async function filesPart() {
   await shot("73-touched");
   await page.getByRole("button", { name: "やめる", exact: true }).click();
   check("コードを手で直したファイルは、先に聞く。やめれば、何も増えない", (await names()) === before, await names());
-  await give("<!DOCTYPE html><p>ふつうのページ</p>", "page.html");
-  check("箱のデータの無い HTML は、理由を言って断る", await said("箱のデータが入っていません"), await text(".toast"));
+  await give("こんにちは", "page.html");
+  check("HTML でないファイルは、理由を言って断る", await said("HTML のファイルではないようです"), await text(".toast"));
   // 画面に放り込む
   const carry = (type) => page.evaluate(([type, html]) => {
     const d = new DataTransfer();
@@ -1444,7 +1444,149 @@ async function filesPart() {
   }
 }
 
+/** HTML をまるごとエフェクトにする（ADR 0036）。本体が無いので、道具の取り込みと、外との通信を断つところは、test/app.mjs で確かめる */
+async function htmlPart() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), said = (t) => until(`document.querySelector(".toast").innerText.includes(${JSON.stringify(t)})`);
+  const copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r/g, "")), names = () => text(".cards.mine .name"), wait = (ms) => page.waitForTimeout(ms);
+  const give = (html, name) => page.getByLabel("もらったファイル", { exact: true }).setInputFiles({ name, mimeType: "text/html", buffer: Buffer.from(html) });
+  const pages = () => page.frames().filter((f) => f.parentFrame()).length - 1;
+  /** MONITOR の、縦横の割合の所の色 */
+  const colorAt = async (x, y) => {
+    const png = await page.locator(".monitor .view").screenshot();
+    return page.evaluate(async ([b64, x, y]) => {
+      const img = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob()), c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+      c.drawImage(img, 0, 0);
+      return [...c.getImageData(Math.round(img.width * x), Math.round(img.height * y), 1, 1).data].slice(0, 3);
+    }, [png.toString("base64"), x, y]);
+  };
+  const isColor = async (r, g, b, x = 0.5, y = 0.5) => { for (let i = 0; i < 30; i++) { const c = await colorAt(x, y); if (Math.abs(c[0] - r) + Math.abs(c[1] - g) + Math.abs(c[2] - b) < 24) return true; await wait(100); } return false; };
+  const board = `<!DOCTYPE html>
+<html lang="ja">
+<head><meta charset="utf-8"><title>赤い板</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; }</style></head>
+<body><canvas></canvas>
+<script>
+const c = document.querySelector("canvas"), x = c.getContext("2d"), COLOR = "#ff2040";
+let at = null, up = 0, mouse = 0;
+const fit = () => { c.width = innerWidth; c.height = innerHeight; };
+fit(); addEventListener("resize", fit);
+addEventListener("keydown", () => { at = performance.now(); });
+addEventListener("keyup", () => { up++; });
+addEventListener("mousemove", (e) => { mouse = e.clientX / innerWidth; });
+const draw = () => {
+  requestAnimationFrame(draw);
+  x.clearRect(0, 0, c.width, c.height);
+  if (at === null) return;
+  x.fillStyle = COLOR;
+  x.fillRect(c.width * 0.25, c.height * 0.25, c.width * 0.5, c.height * 0.5);
+  if (mouse > 0.9) x.fillRect(0, 0, 200, 200);
+};
+draw();
+</script>
+</body>
+</html>`;
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("AI に作ってもらう");
+  await open("HTML をまるごと");
+  await page.getByLabel("作りたいもの").fill("赤い板を出す");
+  await open("頼む文をコピー");
+  await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
+  const asked = await copied();
+  check("HTML を頼む文に、キーの届き方とお願いが入る", asked.length < 3500 && asked.includes("`keydown`") && asked.includes("3秒たつと") && !asked.includes("{{") && asked.trimEnd().endsWith("赤い板を出す"), [asked.length, asked.slice(-100)]);
+  const answer = page.getByLabel("返ってきた答え"), use = page.getByRole("button", { name: "この HTML を使う" });
+  await answer.fill("作れません");
+  check("HTML の無い答えでは、始められない", (await use.isDisabled()) && (await text(".found")).includes("HTML が見つかりません"), await text(".found"));
+  await answer.fill("どうぞ\n```html\n" + board.slice(0, 700));
+  check("途中で切れた答えは、そう知らせる", (await text(".found")).includes("最後まで届いていない"), await text(".found"));
+  await answer.fill("できました。\n```html\n" + board + "\n```\nどうぞ");
+  await shot("a0-html-ask");
+  check("名前と行の数が出る", (await text(".found")).includes("「赤い板」が読めました（26行）") && !(await text(".found")).includes("最後まで"), await text(".found"));
+  await use.click();
+  await page.locator(".htmlpanel").waitFor();
+  check("HTML のエフェクトが開いて、MONITOR で動く", (await isColor(255, 32, 64)) && !(await isColor(255, 32, 64, 0.1, 0.5).catch(() => true)) && (await page.getByLabel("エフェクトの名前").inputValue()) === "赤い板" && (await page.locator(".toolbox").count()) === 0, [await colorAt(0.5, 0.5), await colorAt(0.1, 0.5)]);
+  await shot("a1-html");
+  const inner = () => page.frames().filter((f) => f.parentFrame()).at(-1);
+  check("ページは、隔離した小窓の中にある。パネルからは、小窓が見つけられない", (await inner().evaluate(() => origin)) === "null" && (await page.evaluate(() => document.querySelectorAll("iframe").length)) === 0);
+  check("叩いて離すと keyup が届き、マウスの場所も届く", await (async () => {
+    const r = await page.locator(".monitor .view").boundingBox();
+    await page.keyboard.press("KeyG");
+    await page.mouse.move(r.x + r.width * 0.95, r.y + r.height * 0.5);
+    await wait(150);
+    return inner().evaluate(() => up > 0 && mouse > 0.9);
+  })(), await inner().evaluate(() => [up, mouse]).catch(String));
+  const area = page.getByLabel("HTML", { exact: true });
+  await area.fill(board.replace("#ff2040", "#20ff40"));
+  check("コードを書き換えると、すぐ変わる", await isColor(32, 255, 64), await colorAt(0.5, 0.5));
+  await open("戻す");
+  check("戻せる", (await isColor(255, 32, 64)) && (await area.inputValue()).includes("#ff2040"), await colorAt(0.5, 0.5));
+  await area.fill(board.replace("  x.fillStyle = COLOR;", "  x.fillStyle = COLAR;"));
+  await page.locator(".htmlpanel .trouble").waitFor();
+  check("まちがいは、行の番号と一緒に出る", (await text(".htmlpanel .trouble")).startsWith("18行目：") && (await text(".htmlpanel .trouble")).includes("COLAR"), await text(".htmlpanel .trouble"));
+  await shot("a2-html-wrong");
+  await open("AI に頼む");
+  await open("頼む文をコピー");
+  await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
+  check("AI に頼むと、いまの HTML と、まちがいが伝わる", (await copied()).includes("- 18行目：") && (await copied()).includes("COLAR;") && (await copied()).includes("うまく動かないところを直してください"), (await copied()).slice(-400));
+  await answer.fill(board.replace("const draw", "setTimeout(() => {}, 0); const draw").replace("if (at === null) return;", "if (at === null) return; if (performance.now() - at > 1200) { at = null; return close(); }"));
+  await open("この答えで、いまのものを変える");
+  check("AI の答えで、いまのものが変わる", (await said("HTML を変えました")) && (await until(() => document.querySelector("[aria-label=出し方]").value === "self")), await page.getByLabel("出し方", { exact: true }).inputValue());
+  const gone = async () => { for (let i = 0; i < 40; i++) { if ((await colorAt(0.5, 0.5))[0] < 100) return true; await wait(60); } return false; };
+  check("close() で消え、簡単な画面と同じように、また叩いて見せる", (await isColor(255, 32, 64)) && (await gone()) && (await isColor(255, 32, 64)));
+  await page.getByLabel("出し方", { exact: true }).selectOption("hold");
+  check("出し方を選べる。押している間だけにすると、離して消える", (await isColor(255, 32, 64)) && (await gone()));
+  await page.getByLabel("出し方", { exact: true }).selectOption("self");
+  await open("書き出す");
+  check("書き出しは、HTML だけ", (await page.getByRole("menuitem").count()) === 1, await text("[role=menu]"));
+  const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "HTML に書き出す", exact: true }).click()]);
+  await page.locator("dialog.exported").waitFor();
+  await shot("a3-html-exported");
+  check("書き出したものは、貼った HTML そのまま", d.suggestedFilename() === "赤い板.html" && fs.readFileSync(await d.path(), "utf8") === (await area.inputValue()), d.suggestedFilename());
+  await open("閉じる");
+  await open("パネル");
+  check("一覧に、絵の付いたカードが並ぶ", (await names()) === "赤い板" && (await until(() => document.querySelector(".cards.mine .face").style.backgroundImage.includes("blob:"))), await names());
+  await wait(1500);
+  await shot("a4-html-panel");
+  await give("<!DOCTYPE html><title>みどり</title><style>body{margin:0;background:#0a0}</style><h1>こんにちは</h1>", "page.html");
+  check("ふつうの HTML のファイルを入れると、まるごとエフェクトになる", (await said("「みどり」を入れました")) && (await names()) === "みどり|赤い板" && (await isColor(0, 170, 0, 0.8, 0.8)), [await names(), await colorAt(0.8, 0.8)]);
+  await give("<!DOCTYPE html><title>みどり</title><style>body{margin:0;background:#0a0}</style><h1>こんにちは</h1>", "page.html");
+  check("同じ HTML は、増やさない", (await said("同じ中身のものが、もうあります")) && (await names()) === "みどり|赤い板", await names());
+  await shot("a5-html-taken");
+  for (let i = 0; i < 40 && pages() > 1; i++) await wait(100); // 小さな絵を作り終えるまで
+  check("使っていないページは、開いたままにしない", pages() <= 1, pages());
+
+  // 書き出した素材を、手で直したまま動かす（ADR 0014 判断2）
+  await page.locator(".cards.samples .card").nth(1).click();
+  await open("書き出す");
+  const [s] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "HTML に書き出す", exact: true }).click()]);
+  await open("閉じる");
+  await give(fs.readFileSync(await s.path(), "utf8").replace(/<title>[^<]*/, "<title>直した素材"), "x.html");
+  await page.getByRole("dialog", { name: "手で直したファイル" }).waitFor();
+  await shot("a6-html-touched");
+  await open("直したまま動かす");
+  check("手で直したファイルを、直したまま動かせる。背景は透けて、絵だけが出る", (await said("「直した素材」を入れました")) && (await until(() => true)) && (await (async () => { for (let i = 0; i < 40; i++) { if ((await painted()) > 0.05) return true; await wait(100); } return false; })()), await painted());
+  await shot("a7-html-plain");
+  await page.locator(".detail").getByRole("button", { name: "中身を変える" }).click();
+  check("背景を透明にする印が付いていて、自分で終わる", (await page.getByLabel(/ページの背景を透明にする/).isChecked()) && (await page.getByLabel("出し方", { exact: true }).inputValue()) === "self");
+
+  // 道具を使うもの。ふつうのブラウザでは、置き場所からそのまま読む（ここでは、代わりのものを渡す）
+  await page.route("https://cdn.jsdelivr.net/**", (r) => r.fulfill(r.request().url().endsWith("/paint.js") ? { contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: "document.body.style.background = '#2040ff';" } : { status: 404, body: "" }));
+  await page.route("https://evil.example/**", (r) => r.fulfill({ contentType: "text/javascript", body: "document.body.style.background = '#fff';" }));
+  await page.getByLabel(/ページの背景を透明にする/).uncheck();
+  await open("AI に頼む");
+  await answer.fill('<!DOCTYPE html><html><title>道具</title><body><script src="https://cdn.jsdelivr.net/npm/paint@1/paint.js"></script><script src="https://cdn.jsdelivr.net/npm/none@1/none.js"></script><script src="https://evil.example/x.js"></script></body></html>');
+  await open("この答えで、いまのものを変える");
+  check("道具を使う HTML は、取り込んでから開き直す", (await page.waitForFunction(() => document.querySelector(".toast").innerText.includes("もう全部取り込んであります"), null, { timeout: 8000 }).then(() => true, () => false)) && (await isColor(32, 64, 255, 0.8, 0.8)), [await text(".toast"), await colorAt(0.8, 0.8)]);
+  await until(() => document.querySelector(".htmlpanel").innerText.includes("読めなかったもの"));
+  check("取り込んだ道具・読めなかったもの・止めた通信が、分けて出る", (await text(".htmlpanel li")).startsWith("paint.js（cdn.jsdelivr.net）") && (await text(".htmlpanel")).includes("読めなかったもの：none.js") && (await text(".htmlpanel")).includes("止めました（evil.example）") && !(await text(".htmlpanel .trouble")).includes("x.js") && !(await text(".htmlpanel .trouble")).includes("paint.js"), await text(".htmlpanel"));
+  await shot("a8-html-tools");
+  await open("パネル");
+  // わざと出したまちがいと、止めた通信の知らせは、確かめたので忘れる
+  for (let i = errors.length; i--; ) if (/COLAR|evil\.example|404|Content Security Policy/.test(errors[i])) errors.splice(i, 1);
+}
+
 const GROUPS = {
+  html: [htmlPart],
   panel: [panelPart],
   nodes: [mineOne, frames, nodes, rename, script],
   ask: [mineOne, ask, askMaterial, myBoxes],

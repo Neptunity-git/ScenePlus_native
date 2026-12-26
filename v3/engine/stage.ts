@@ -3,6 +3,8 @@
 import { onlyValuesDiffer, type Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
+import type { PageNote } from "./page-messages";
+import { cardFace, MAX_WARM, Pages, type PageHost, type Visit } from "./pages";
 import type { Mended } from "./shader";
 
 /** 連番画像の部品を1つ受け取る。返した Promise が済むと、次を頼む */
@@ -22,6 +24,8 @@ type Listeners = {
   onStat?: (id: string, stat: Stat) => void;
   /** 箱ごとの小さな絵の係から */
   onLab?: (m: FromLab) => void;
+  /** HTML のエフェクトで起きたこと */
+  onNote?: (id: string, note: PageNote) => void;
 };
 
 export class Stage {
@@ -36,8 +40,24 @@ export class Stage {
   private mends = new Map<number, (list: Mended[]) => void>();
   private films = new Map<number, OnFilm>();
   private hear: (e: MessageEvent<FromBoxes>) => void;
+  /** HTML をまるごとエフェクトにしたものの係 */
+  private pages: Pages;
+  private box = document.createElement("div");
+  /** マウスの場所 */
+  private at: At = [0.5, 0.5];
+  /** 重なりの順。あとから叩かれたものほど手前。箱のエフェクトは、小窓1枚にまとまって動く */
+  private front = 0;
 
-  constructor(parent: HTMLElement, page: BoxesPage, private to: Listeners = {}) {
+  constructor(parent: HTMLElement, page: BoxesPage, host: PageHost, private to: Listeners = {}) {
+    // 小窓どうしが、互いを見つけて話せないように、閉じた囲いに入れる（ADR 0013 判断5の4）
+    this.box.className = "effects";
+    this.box.style.cssText = "position:absolute;inset:0;overflow:hidden;pointer-events:none";
+    const root = this.box.attachShadow({ mode: "closed" });
+    this.pages = new Pages(root, this.box, host, {
+      onOff: (id) => { if (this.on.delete(id)) this.to.onCount?.(this.on.size); },
+      onProblem: (id, text) => this.to.onProblem?.(id, 0, text),
+      onNote: (id, note) => this.to.onNote?.(id, note),
+    });
     const f = this.frame;
     f.sandbox.value = "allow-scripts"; // allow-same-origin は、決して付けない（ADR 0012 判断4）
     Object.assign(f, page);
@@ -67,11 +87,13 @@ export class Stage {
       }
     };
     addEventListener("message", this.hear);
-    parent.append(f);
+    root.append(f);
+    parent.append(this.box);
   }
   destroy() {
     removeEventListener("message", this.hear);
-    this.frame.remove();
+    this.pages.destroy();
+    this.box.remove();
   }
   private send(m: ToBoxes) {
     void this.ready.then(() => this.frame.contentWindow?.postMessage(m, "*"));
@@ -79,6 +101,10 @@ export class Stage {
   private use(id: string) {
     const effect = this.effects.get(id);
     if (!effect) return false;
+    if (effect.html) {
+      if (!this.pages.has(id)) this.pages.load(effect, false);
+      return true;
+    }
     if (!this.loaded.delete(id)) this.send({ t: "load", effect });
     this.loaded.add(id);
     for (const old of this.loaded) {
@@ -88,11 +114,13 @@ export class Stage {
     return true;
   }
   private unload(id: string) {
+    this.pages.unload(id);
     if (this.loaded.delete(id)) this.send({ t: "unload", id });
   }
 
-  /** 使うエフェクトを決めて、用意しておく。中身が変わったものは作り直す。値だけなら、動かしたまま変える */
-  prepare(list: Effect[]) {
+  /** 使うエフェクトを決めて、用意しておく。中身が変わったものは作り直す。値だけなら、動かしたまま変える。
+   * using：list の先頭から、いま使っているものの数。HTML のエフェクトは重いので、使っているものだけを、先に開いておく */
+  prepare(list: Effect[], using = 0) {
     const next = new Map(list.map((e) => [e.id, e]));
     for (const [id, old] of this.effects) {
       const now = next.get(id);
@@ -101,7 +129,9 @@ export class Stage {
       else if (this.loaded.has(id)) this.send({ t: "tune", effect: now });
     }
     this.effects = next;
-    for (const e of list.slice(0, MAX_READY)) this.use(e.id);
+    for (const e of list.filter((e) => !e.html).slice(0, MAX_READY)) this.use(e.id);
+    const warm = new Set(list.slice(0, using).filter((e) => e.html).slice(0, MAX_WARM).map((e) => e.id));
+    for (const e of list) if (e.html) { if (this.pages.has(e.id)) this.pages.keepWarm(e.id, warm.has(e.id)); else if (warm.has(e.id)) this.pages.load(e, true); }
   }
   /** key は、押したキー（同じエフェクトを2つのキーに割り当てても、両方を離すまで押している扱いにする） */
   press(id: string, key: string, mouse: At, at = performance.timeOrigin + performance.now()) {
@@ -110,30 +140,52 @@ export class Stage {
     this.on.delete(id);
     this.on.set(id, keys.add(key));
     const over = [...this.on.keys()].slice(0, Math.max(this.on.size - MAX_ON, 0));
-    for (const old of over) this.send({ t: "hurry", id: old });
-    this.send({ t: "press", id, mouse, at });
+    for (const old of over) { if (this.isPage(old)) this.pages.hurry(old); else this.send({ t: "hurry", id: old }); }
+    this.at = mouse;
+    if (this.isPage(id)) this.pages.press(id, key, mouse, ++this.front);
+    else {
+      this.frame.style.zIndex = String(++this.front);
+      this.send({ t: "press", id, mouse, at });
+    }
     this.to.onCount?.(this.on.size);
   }
   release(id: string, key: string) {
     const keys = this.on.get(id);
-    if (keys?.delete(key) && !keys.size) this.send({ t: "release", id });
+    if (!keys?.delete(key)) return;
+    if (this.isPage(id)) this.pages.release(id, key, this.at, !keys.size);
+    else if (!keys.size) this.send({ t: "release", id });
+  }
+  private isPage(id: string) {
+    return !!this.effects.get(id)?.html;
   }
   isOn(id: string) {
     return this.on.has(id);
   }
   mouse(mouse: At) {
-    if (this.on.size) this.send({ t: "mouse", mouse });
+    this.at = mouse;
+    if (!this.on.size) return;
+    this.send({ t: "mouse", mouse });
+    this.pages.mouse(mouse);
   }
   /** 出ているものを、全部すぐに消す */
   clear() {
-    for (const id of this.on.keys()) this.send({ t: "stop", id });
+    for (const id of [...this.on.keys()]) { if (this.isPage(id)) this.pages.stop(id); else this.send({ t: "stop", id }); }
+  }
+  /** HTML のエフェクトを、開き直す（道具を取り込んだあと） */
+  reopen(id: string) {
+    this.pages.reopen(id);
+  }
+  /** HTML のエフェクトを、見えない所で1回だけ開いて、叩いてみる */
+  visit(effect: Effect, seconds: number): Promise<Visit> {
+    return this.pages.visit(effect, seconds, 320, 180);
   }
   /** 箱ごとの小さな絵の係を動かす。作る画面でだけ使う */
   lab(m: Extract<ToBoxes, { t: "lab" }>["m"]) {
     this.send({ t: "lab", m });
   }
   /** 一覧に出す小さな絵（PNG）。作れなければ null */
-  shot(effect: Effect, width: number, height: number): Promise<ArrayBuffer | null> {
+  async shot(effect: Effect, width: number, height: number): Promise<ArrayBuffer | null> {
+    if (effect.html) return (await this.pages.visit(effect, effect.shot ?? 0.5, width, height)).png ?? cardFace(effect.name, width, height);
     const n = ++Stage.count;
     this.send({ t: "shot", n, effect, size: { at: effect.shot ?? 0.5, width, height } });
     return new Promise((ok) => this.shots.set(n, ok));

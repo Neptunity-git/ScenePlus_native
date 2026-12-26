@@ -1,7 +1,7 @@
 // エディターの枠（ADR 0022）。境目を引っぱると大きさが、見出しを引っぱると置き場所が変わる。計算は dock.ts。
 // 中身は、どこへ動かしても作り直さない（MONITOR の小窓は、置き場所の要素が替わると読み込み直しになるため）。だから、位置だけを渡す。
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { kindOf, kindPane, layout, move, openKind, PANES, panesIn, pushBar, readTree, SIMPLE, simple, spotAt, standard, STRIP, take, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
+import { HTML, kindOf, kindPane, layout, move, openKind, PANES, panesIn, pushBar, readTree, SIMPLE, simple, spotAt, standard, STRIP, take, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
 import { drag } from "./drag";
 import { GROUPS, type Group } from "./kinds";
 
@@ -36,7 +36,8 @@ export type Dock = {
   /** 見出し・境目・落とす所の印 */
   frame: ReactNode;
 };
-export function useDock(isSimple: boolean): Dock {
+/** isHtml なら、isSimple も true で渡す */
+export function useDock(isSimple: boolean, isHtml = false): Dock {
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
   /** 変えた並べ方。変えていなければ null（窓の大きさに合わせて、初めの並べ方を作り直す） */
   const [owns, setOwns] = useState(() => ({ full: load(false), simple: load(true) })), own = isSimple ? owns.simple : owns.full;
@@ -53,7 +54,7 @@ export function useDock(isSimple: boolean): Dock {
 
   const all: Rect = { x: 0, y: TOP, w: size.w, h: Math.max(size.h - TOP, 1) }, tree = own ?? (isSimple ? simple : standard)(all.w, all.h), { leaves, bars } = layout(tree, all);
   const keep = (t: Tree | null) => { setOwn(t); save(t, isSimple); };
-  const title = (p: Pane) => (isSimple && SIMPLE[p]) || PANES[p].title;
+  const title = (p: Pane) => (isHtml ? HTML[p] : isSimple && SIMPLE[p]) || PANES[p].title;
   const show = (p: Pane) => setFront((f) => [p, ...f.filter((x) => x !== p)]);
   const onOf = ({ tabs }: Leaf) => front.find((p) => tabs.includes(p)) ?? tabs[0]!;
   const leafOf = (p: Pane) => leaves.find((l) => l.tabs.includes(p));

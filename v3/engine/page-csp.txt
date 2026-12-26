@@ -1,0 +1,1 @@
+default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' data: blob: {{TOOLS}}; style-src 'unsafe-inline' data: blob: {{TOOLS}}; img-src data: blob: {{TOOLS}}; media-src data: blob: {{TOOLS}}; font-src data: blob: {{TOOLS}}; connect-src data: blob: {{TOOLS}}; worker-src data: blob:; form-action 'none'; base-uri 'none'

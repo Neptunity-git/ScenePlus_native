@@ -24,6 +24,8 @@ type BarProps = {
   onAskKey: () => void;
   /** 枠の並べ方を変えてあれば、戻す */
   onResetLayout?: () => void;
+  /** HTML をまるごとエフェクトにしたもの */
+  onlyHtml?: boolean;
 } & ExportWays;
 export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRedo, onAskAi, onTry, onAskKey, onResetLayout, ...ways }: BarProps) {
   const state = untouched ? "初めから入っている素材です。どこかを変えると、あなたのコピーとして残ります（もとの素材はそのまま）"
@@ -124,7 +126,7 @@ export function ShowPanel({ effect, onEdit }: { effect: Mine; onEdit: Edit }) {
   );
 }
 
-function Row({ arg: a, onReset, children }: { arg: { name: string; label: string; tip: string; type?: Arg["type"] }; onReset?: () => void; children: ReactNode }) {
+export function Row({ arg: a, onReset, children }: { arg: { name: string; label: string; tip: string; type?: Arg["type"] }; onReset?: () => void; children: ReactNode }) {
   return (
     <div className="value">
       <div className="head">
@@ -140,7 +142,7 @@ function Input({ arg: a, value, onChange }: { arg: Arg; value: string | number; 
   if (a.type === "number") return <Slider label={a.label} min={a.min} max={a.max} value={Number(value)} onChange={onChange} />;
   return <input type={a.type} aria-label={a.label} value={value} onChange={(e) => onChange(e.target.value)} />;
 }
-function Slider({ label, min, max, value, onChange }: { label: string; min: number; max: number; value: number; onChange: (v: number) => void }) {
+export function Slider({ label, min, max, value, onChange }: { label: string; min: number; max: number; value: number; onChange: (v: number) => void }) {
   return (
     <div className="slider">
       <input type="range" aria-label={label} min={min} max={max} step="any" value={value} onChange={(e) => onChange(snap(min, max, Number(e.target.value)))} />

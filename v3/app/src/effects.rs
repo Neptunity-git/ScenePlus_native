@@ -65,6 +65,13 @@ pub struct Wire {
     pub to: u32,
     pub slot: String,
 }
+/// HTML をまるごとエフェクトにしたとき（ADR 0012 判断3）
+#[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
+pub struct Html {
+    pub text: String,
+    /// ページの背景を透明にする
+    pub clear: bool,
+}
 #[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
 pub struct Effect {
     pub version: u32,
@@ -74,6 +81,9 @@ pub struct Effect {
     pub show: Show,
     pub nodes: Vec<Node>,
     pub wires: Vec<Wire>,
+    /// あれば、箱は無く、この HTML がそのまま動く
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub html: Option<Html>,
     /// 一覧の絵にする時刻（秒）
     #[specta(type = specta_typescript::Number)]
     pub shot: f64,
@@ -125,7 +135,7 @@ mod tests {
         let node = |id, kind, values| Node { id, name: "箱".into(), base: String::new(), kind, code: "function draw(ctx) {}".into(), values, to: [("size".to_string(), 1.5)].into(), x: -3.5, y: 0.0, memo: (id == 1).then(|| "ひとこと".into()) };
         let nodes = vec![node(1, Kind::Js, values), node(2, Kind::Hlsl, BTreeMap::new()), node(3, Kind::Screen, BTreeMap::new())];
         let wires = vec![Wire { from: 1, out: "out".into(), to: 3, slot: "picture".into() }];
-        Effect { version: Effect::VERSION, id: id.into(), name: name.into(), show: Show { mode: Some(Mode::Own), ..Show::default() }, nodes, wires, shot: 0.5 }
+        Effect { version: Effect::VERSION, id: id.into(), name: name.into(), show: Show { mode: Some(Mode::Own), ..Show::default() }, nodes, wires, html: (id == "my-b2").then(|| Html { text: "<p>あ</p>".into(), clear: true }), shot: 0.5 }
     }
     fn fresh(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("sceneplus-test-{}-effects-{name}", std::process::id()));

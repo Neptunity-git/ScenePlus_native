@@ -8,6 +8,8 @@ type OutProps = {
   made: Exported;
   /** 箱1つを書き出した */
   box: boolean;
+  /** HTML をまるごとエフェクトにしたもの。値の表も、箱も無い */
+  html: boolean;
   /** 抜いた鍵 */
   secrets: Secret[];
   onOpen: (how: OpenHow) => void;
@@ -15,7 +17,7 @@ type OutProps = {
   onKeep: (s: Secret) => void;
   onClose: () => void;
 };
-export function ExportedDialog({ made, box, secrets, onOpen, onKeep, onClose }: OutProps) {
+export function ExportedDialog({ made, box, html, secrets, onOpen, onKeep, onClose }: OutProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current!.showModal(); }, []);
   return (
@@ -33,8 +35,8 @@ export function ExportedDialog({ made, box, secrets, onOpen, onKeep, onClose }: 
       <h2>このファイルでできること</h2>
       <ul>
         <li><b>人に渡す</b>：ダブルクリックするとブラウザで{box ? "、見本が動いて、コードが読めます" : "動きます"}。ScenePlus+ は要りません</li>
-        <li><b>中身を見る・変える</b>：メモ帳で開くと、コードが読めます。上のほうの「変えて遊べる値」を書き換えて保存すると、変わります</li>
-        {box ? <li><b>道具箱に入れる</b>：ScenePlus+ の画面に放り込むと、道具箱の「わたしの箱」に入って、自分のエフェクトに使えます</li>
+        <li><b>中身を見る・変える</b>：メモ帳で開くと、コードが読めます。{!html && "上のほうの「変えて遊べる値」を書き換えて保存すると、変わります"}</li>
+        {html ? <li><b>ScenePlus+ に入れる</b>：画面に放り込むと、同じエフェクトになります</li> : box ? <li><b>道具箱に入れる</b>：ScenePlus+ の画面に放り込むと、道具箱の「わたしの箱」に入って、自分のエフェクトに使えます</li>
           : <li><b>箱に戻す</b>：ScenePlus+ の画面に放り込むと、箱に戻って続きを作れます</li>}
       </ul>
       <div className="row"><span className="space" /><button onClick={() => dialog.current!.close()}>閉じる</button></div>
@@ -42,16 +44,25 @@ export function ExportedDialog({ made, box, secrets, onOpen, onKeep, onClose }: 
   );
 }
 
-/** 値のほかも、手で直してあるファイルを開いたとき */
-export function TouchedDialog({ name, box, onTake, onClose }: { name: string; box: boolean; onTake: () => void; onClose: () => void }) {
+/** 値のほかも、手で直してあるファイルを開いたとき。onPlain：直したままの HTML として動かす（ADR 0014 判断2） */
+export function TouchedDialog({ name, box, onTake, onPlain, onClose }: { name: string; box: boolean; onTake: () => void; onPlain: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current!.showModal(); }, []);
   return (
     <dialog ref={dialog} aria-label="手で直したファイル" onClose={onClose}>
       <h1>手で直してあるファイルです</h1>
-      <p>「{name}」は、書き出したあとに、コードなどが直されています。{box ? "道具箱に入れる" : "箱に戻す"}と、<b>「変えて遊べる値」は残りますが、ほかに直したところは消えて</b>、書き出したときの箱になります。</p>
-      <p className="about">ファイルはそのまま残ります。直したところを残したいときは、直したコードを、箱のコードに貼ってください。</p>
-      <div className="row"><button onClick={() => dialog.current!.close()}>やめる</button><span className="space" /><button className="yellow" onClick={onTake}>{box ? "道具箱に入れる" : "箱に戻す"}</button></div>
+      {box ? <>
+        <p>「{name}」は、書き出したあとに、コードなどが直されています。道具箱に入れると、<b>「変えて遊べる値」は残りますが、ほかに直したところは消えて</b>、書き出したときの箱になります。</p>
+        <p className="about">ファイルはそのまま残ります。直したところを残したいときは、直したコードを、箱のコードに貼ってください。</p>
+      </> : <>
+        <p>「{name}」は、書き出したあとに、コードなどが直されています。どちらかを選んでください。ファイルはそのまま残ります。</p>
+        <ul>
+          <li><b>直したまま動かす</b>：いまの見た目のまま使えます。箱をつなぎ替えることは、できません</li>
+          <li><b>箱に戻す</b>：つなぎ替えて改造できます。「変えて遊べる値」は残りますが、ほかに直したところは消えます</li>
+        </ul>
+      </>}
+      <div className="row"><button onClick={() => dialog.current!.close()}>やめる</button><span className="space" />
+        {!box && <button onClick={onTake}>箱に戻す</button>}<button className="yellow" onClick={box ? onTake : onPlain}>{box ? "道具箱に入れる" : "直したまま動かす"}</button></div>
     </dialog>
   );
 }
@@ -105,7 +116,7 @@ export function useFileDrop(onFile: (f: File) => void): boolean {
 export function OpenFile({ onFile }: { onFile: (f: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return <>
-    <button className="small" data-tip={"もらったファイルを入れる\nScenePlus+ で書き出した HTML を選ぶと、エフェクトは箱に戻り、箱は道具箱に入ります。画面に放り込んでも入ります"} onClick={() => input.current!.click()}>もらったファイルを入れる</button>
+    <button className="small" data-tip={"もらったファイルを入れる\nScenePlus+ で書き出した HTML は、箱に戻ります。ふつうの HTML（ゲームや AI の作ったページなど）は、まるごと1つのエフェクトになります。画面に放り込んでも入ります"} onClick={() => input.current!.click()}>もらったファイルを入れる</button>
     <input ref={input} type="file" accept=".html,.htm" hidden aria-label="もらったファイル" onChange={(e) => { const [f] = e.target.files ?? []; e.target.value = ""; if (f) onFile(f); }} />
   </>;
 }

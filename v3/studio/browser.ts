@@ -1,5 +1,7 @@
 // 本体が無いとき（ふつうのブラウザで開いたとき）の代わり。割り当てと作ったものは、ページを閉じると消える。
 import csp from "../engine/csp.txt?raw";
+import clear from "../engine/page-clear.html?raw";
+import pageCsp from "../engine/page-csp.txt?raw";
 import { SAMPLES } from "../engine/samples";
 import type { Backend, Board, EngineState, Heard, PanelStart, Settings } from "./backend";
 
@@ -10,8 +12,9 @@ const labels = ALL.split(" ").map((s) => {
 });
 const firstBoard = (): Board => ({ version: 1, now: 0, sets: [{ name: "セット 1", keys: Object.fromEntries(["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyA", "KeyS", "KeyD", "KeyF"].map((k, i) => [k, [SAMPLES[i]!.id]])) }] });
 
+const TOOLS = "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com https://esm.sh https://fonts.googleapis.com https://fonts.gstatic.com";
 export async function openBrowser(): Promise<Backend> {
-  const code = await (await fetch("./boxes.js")).text();
+  const [code, bridge] = await Promise.all(["./boxes.js", "./bridge.js"].map(async (f) => (await fetch(f)).text()));
   let heard: Heard | null = null, stopped = false, busy = "no", last = "";
   let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
   const state = (): EngineState => {
@@ -22,6 +25,13 @@ export async function openBrowser(): Promise<Backend> {
   const start: PanelStart = { board: firstBoard(), settings, effects: [], boxes: [], folders: { version: 1, list: [] }, labels, state: state() };
   return {
     boxes: { srcdoc: `<!DOCTYPE html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${csp}"><body><script>${code}</script>` },
+    pages: {
+      // 道具の置き場所は、ふつうのブラウザなら、そのまま読める
+      open: async (e) => ({ srcdoc: `<!DOCTYPE html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${pageCsp.trim().replaceAll("{{TOOLS}}", TOOLS)}"><script>${bridge}</script>${e.html!.clear ? clear.trim() : ""}${e.html!.text}` }),
+      width: 1920,
+    },
+    takeTools: async () => ({ got: [], failed: [] }),
+    watchTools: async () => {},
     start: async () => start,
     setBoard: async (b) => b,
     firstBoard: async () => firstBoard(),

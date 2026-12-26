@@ -1,7 +1,8 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Effect } from "../engine/effect";
+import type { Effect, Html } from "../engine/effect";
 import { boxOf, liveWires, lookOf, nodeOf, single, type Kind, type Node } from "../engine/graph";
+import type { PageNote } from "../engine/page-messages";
 import type { Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import type { Secret } from "../engine/secrets";
@@ -26,6 +27,8 @@ import type { Sky } from "../engine/sky";
 import { shaderName, skyName, toUnity } from "../engine/unity";
 import { SkyDialog } from "./SkyOut";
 import * as F from "./folders";
+import { toolsIn } from "./html";
+import { HtmlCode, HtmlPanel, useTools } from "./HtmlPane";
 import { Header } from "./Header";
 import { begin, change, redo, undo, type History } from "./history";
 import { Keyboard } from "./Keyboard";
@@ -37,7 +40,7 @@ import { BoxPanel, Hints, MakeBar, ShowPanel, Switch, type Edit } from "./Make";
 import { Monitor, type MonitorHandle } from "./Monitor";
 import { Name } from "./Name";
 import { Nodes, type Picked, type Views } from "./Nodes";
-import { pack, packBox, sameAs, unpack, type GotBox, type GotEffect, type Unpacked } from "./pack";
+import { pack, packBox, packHtml, sameAs, unpack, type GotBox, type GotEffect, type GotHtml, type Unpacked } from "./pack";
 import { SetBar } from "./SetBar";
 import { copyBox, showBox, stateOf, useShelf } from "./shelf";
 import { SettingsDialog } from "./SettingsDialog";
@@ -74,7 +77,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const [unity, setUnity] = useState<(UnityState & { id: string }) | null>(null);
   const [skying, setSkying] = useState<Effect | null>(null);
   /** もらったファイルのうち、手で直してあるもの。箱に戻してよいかを聞いている */
-  const [touched, setTouched] = useState<Unpacked | null>(null);
+  const [touched, setTouched] = useState<Exclude<Unpacked, GotHtml> | null>(null);
   /** もらった箱のうち、道具箱に同じ名前のものがあるもの。どうするかを聞いている */
   const [clash, setClash] = useState<{ got: GotBox; old: MyBox } | null>(null);
   const [making, showMaking] = useState<Making | null>(null);
@@ -82,20 +85,27 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const makingNow = useRef<Making | null>(null);
   const setMaking = (next: Making | null) => {
     // 1度でも箱が2つ以上になったら、減らしても、急に画面を替えない
-    const m = next && !next.wide && !loneOf(next.h.now) ? { ...next, wide: true } : next;
+    const m = next && !next.wide && !next.h.now.html && !loneOf(next.h.now) ? { ...next, wide: true } : next;
     makingNow.current = m;
     showMaking(m);
   };
-  /** 簡単な画面で開いている、ただ1つの箱 */
-  const lone = making ? loneOf(making.h.now) : null, simple = !!lone && !making?.wide;
+  /** 簡単な画面で開いている、ただ1つの箱。HTML をまるごとエフェクトにしたものも、同じ並びの画面で開く */
+  const lone = making ? loneOf(making.h.now) : null, isHtml = !!making?.h.now.html, simple = isHtml || (!!lone && !making?.wide);
   /** 作る画面で選んでいる箱か線 */
   const [picked, setPicked] = useState<Picked>(null);
   const [troubles, setTroubles] = useState<Trouble[]>([]);
+  /** HTML のエフェクトで起きたこと（番号ごと） */
+  const [notes, setNotes] = useState<ReadonlyMap<string, PageNote[]>>(new Map());
+  const hearNote = useCallback((id: string, n: PageNote) => setNotes((all) => {
+    const old = all.get(id) ?? [];
+    return old.length >= 30 || old.some((o) => o.is === n.is && o.text === n.text && o.line === n.line) ? all : new Map(all).set(id, [...old, n]);
+  }), []);
+  const forgetNotes = (id: string) => setNotes((all) => { const next = new Map(all); next.delete(id); return next; });
   /** 前にエディターで開いていたもの。パネルと行き来しても、「戻す」の記録と、選んでいた箱が残る */
   const last = useRef<{ making: Making; picked: Picked } | null>(null);
   /** ノードの画面で見ていた所と、一覧を動かした所 */
   const views = useRef(new Map() as Views), drafts = useRef(new Map() as Drafts), listTop = useRef(0), list = useRef<HTMLElement>(null), reveal = useRef(false);
-  const dock = useDock(simple);
+  const dock = useDock(simple, isHtml);
   /** キーに入れた時刻。続けてクリックしても、エディターが開かないようにする */
   const putAt = useRef(0);
   const monitor = useRef<MonitorHandle>(null);
@@ -111,6 +121,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     const png = await monitor.current?.shot(e);
     if (png) setThumbs((t) => new Map(t).set(e.id, URL.createObjectURL(new Blob([png], { type: "image/png" }))));
   }, []);
+  const tools = useTools(backend, monitor, say, (e) => { forgetNotes(e.id); void makeThumb(e); });
   const mine = useMine(backend, start.effects, makeThumb, (why) => say(`保存できませんでした：${why}`));
   /** 道具箱に入れた、自分の箱 */
   const shelf = useShelf(backend, start.boxes, say);
@@ -190,6 +201,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 箱をつないで、初めから作る。これは、開いたときから残る */
   const openNew = (e = newOne(own.map((x) => x.name))) => {
     mine.keep(e);
+    if (e.html && toolsIn(e.html.text).length) tools.bring(e);
     settle(e.id);
     setWait(null);
     setNote(null);
@@ -237,6 +249,27 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     openNew({ version: 2, id: newId(), name, shot: 2, ...single(name, code, "", "hlsl"), show: { mode: "once", seconds: 4, out: null } });
     say(`素材「${name}」ができました。つまみを動かすと変わります。もっと変えたいときは、「AI に頼む」をどうぞ`);
   };
+  const newHtml = (name: string, html: Html): Mine => ({ version: 2, id: newId(), name: freeName(name, own.map((e) => e.name)), shot: 0.5, show: { mode: null, seconds: null, out: null }, nodes: [], wires: [], html });
+  /** HTML をまるごとエフェクトにする。開いているものが HTML なら、それを変える */
+  const useHtml = async ({ name, text }: { name: string; text: string }) => {
+    setAsking(null);
+    if (draft?.html) {
+      setHtml(text, `HTML ${Date.now()}`);
+      return say("HTML を変えました。↶ で、前に戻せます");
+    }
+    const e = newHtml(name || "HTML のエフェクト", { text, clear: false });
+    openNew(e);
+    if (!toolsIn(text).length) say(`「${e.name}」ができました。もっと変えたいときは、「AI に頼む」をどうぞ`);
+  };
+  /** 開いている HTML を書き換える。使う道具が増えていたら、取り込む */
+  const setHtml = (text: string, mark: string) => {
+    const before = makingNow.current?.h.now;
+    if (!before?.html) return;
+    forgetNotes(before.id);
+    editNow((now) => ({ ...now, html: { ...now.html!, text } }), mark);
+    const old = new Set(toolsIn(before.html.text));
+    if (toolsIn(text).some((u) => !old.has(u))) tools.bring(makingNow.current!.h.now);
+  };
   const edit = (h: History<Mine>) => {
     const making = makingNow.current;
     if (!making || h === making.h) return;
@@ -276,7 +309,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const editLatest = useRef(editNow);
   editLatest.current = editNow;
   useEffect(() => lab.hear((m) => { if (m.t === "troubles") setTroubles(m.all); }), [lab]);
-  useEffect(() => { if (draft) lab.send({ t: "open", effect: draft }); }, [lab, draft]);
+  useEffect(() => { if (draft) lab.send(draft.html ? { t: "close" } : { t: "open", effect: draft }); }, [lab, draft]);
   const isMaking = !!making;
   useEffect(() => (isMaking ? () => lab.send({ t: "close" }) : undefined), [lab, isMaking]);
   const goHome = (askKey: boolean) => {
@@ -390,7 +423,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     try {
       // 書き出した先には、アプリの中の直しが無いので、コードのほうを直しておく
       const e = { ...out.effect, nodes: await mended(out.effect.nodes) }, box = out.box && (await mended([out.box]))[0];
-      const r = await (box ? packBox(box, kept) : pack(e, kept));
+      const r = await (box ? packBox(box, kept) : e.html ? packHtml(e, kept) : pack(e, kept));
       if ("problem" in r) return say(r.problem);
       // 1枚描いてみて、動かないものは書き出さない
       if (!(await monitor.current?.shot(e))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
@@ -437,7 +470,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const takeIn = (got: Unpacked) => {
     setTouched(null);
     setWait(null);
-    if (got.what === "effect") takeEffect(got);
+    if (got.what === "html") takeEffect({ what: "effect", touched: false, keys: got.keys, effect: newHtml(got.name, got.html) }, got.name);
+    else if (got.what === "effect") takeEffect(got);
     else takeBox(got);
   };
   /** もらった箱を、道具箱に入れる。同じ名前で中身の違うものがあれば、先に聞く（ADR 0031 判断3） */
@@ -457,9 +491,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     say(`道具箱の「わたしの箱」${old ? `の「${made.name}」を、もらった箱に替えました` : `に「${made.name}」を入れました`}。${keysText(keys) || (making ? "" : "「エディター」を開くと使えます")}`, () => (old ? shelf.keep(old) : shelf.remove(made.id)));
   };
   /** もらったものを入れる。いつも新しいエフェクトになる。同じ中身のものがもうあれば、増やさずに、それを見せる */
-  const takeEffect = ({ effect, keys }: GotEffect) => {
+  const takeEffect = ({ effect, keys }: GotEffect, name = effect.name) => {
     const same = sameAs<Effect>([...own, ...SAMPLES], effect);
-    const made: Mine = { version: 2, id: newId(), ...effect, name: freeName(effect.name, own.map((x) => x.name)) };
+    const made: Mine = { version: 2, id: newId(), ...effect, name: freeName(name, own.map((x) => x.name)) };
     const { id } = same ?? made;
     if (making) { if (!same) openNew(made); else if (!making.kept || id !== draft?.id) openMake(id, null); }
     else {
@@ -468,6 +502,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         mine.keep(made);
         void mine.flush();
         settle(id);
+        if (made.html && toolsIn(made.html.text).length) tools.bring(made);
       }
       setChosen({ id });
       reveal.current = true;
@@ -480,9 +515,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     });
   };
   const openFile = async (file: File) => {
-    const r = file.size > 50_000_000 ? { problem: "ファイルが大きすぎます" } : await file.text().then(unpack).catch(() => ({ problem: "ファイルを読めませんでした" }));
+    const r = file.size > 50_000_000 ? { problem: "ファイルが大きすぎます" } : await file.text().then((t) => unpack(t, file.name)).catch(() => ({ problem: "ファイルを読めませんでした" }));
     if ("problem" in r) return say(`「${file.name}」：${r.problem}`);
-    if (r.touched) return setTouched(r);
+    if (r.what !== "html" && r.touched) return setTouched(r);
     takeLatest.current(r);
   };
   const takeLatest = useRef(takeIn);
@@ -615,9 +650,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     );
   };
   const { past = [], future = [] } = making?.h ?? {};
-  const look = useMemo(() => draft && lookOf(draft) + JSON.stringify(draft.show), [draft]);
+  const look = useMemo(() => draft && (draft.html ? JSON.stringify(draft.html) : lookOf(draft)) + JSON.stringify(draft.show), [draft]);
   // 「戻す」などで無くなった箱や線は、選んでいないことにする
-  const box = simple ? lone! : draft && picked && "node" in picked ? nodeOf(draft, picked.node) : undefined;
+  const box = simple ? lone ?? undefined : draft && picked && "node" in picked ? nodeOf(draft, picked.node) : undefined;
   const swap = () => { const m = makingNow.current; if (!m || !lone) return; (document.activeElement as HTMLElement | null)?.blur(); setPicked({ node: lone.id }); setMaking({ ...makingNow.current!, wide: simple }); };
   const boxTroubles = troubles.filter((t) => t.box === box?.id);
   const pickedNow: Picked = draft && picked && (box || ("wire" in picked && liveWires(draft).some((w) => sameWire(w, picked.wire)))) ? picked : null;
@@ -630,7 +665,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         <MakeBar key={"bar " + draft.id} name={draft.name} untouched={!making.kept} saving={mine.saving} stopped={engine.why === "stopped"}
           onName={(n) => editNow((now) => ({ ...now, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }), "名前")}
           onUndo={past.length ? () => goBack(undo) : undefined} onRedo={future.length ? () => goBack(redo) : undefined}
-          onAskAi={() => ask(simple ? "box" : "all")} onResetLayout={dock.reset}
+          onAskAi={() => ask(simple ? "box" : "all")} onlyHtml={isHtml} onResetLayout={dock.reset}
           onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onHtml={() => exportHtml(making.kept ? draft.id : making.from)} onFrames={() => exportFrames(making.kept ? draft.id : making.from)} onUnity={() => void exportUnity(making.kept ? draft.id : making.from)} onSky={() => void exportUnity(making.kept ? draft.id : making.from, "ask")} onAskKey={() => goHome(true)} />
       ) : <Fragment>
       <section className="band" aria-label="セット">
@@ -663,18 +698,19 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
         {dock.shown("wiring") && <div className="pane" style={dock.style("wiring")}>
           <Script key={draft.id} effect={draft} picked={pickedNow} drafts={drafts.current} troubles={troubles} onPick={setPicked} onChange={(next, mark) => editNow(() => next, mark)} onSay={say} /></div>}
         {dock.shown("code") && <div className="pane boxcode" style={dock.style("code")}>
-          <BoxCode node={box} material={simple && !!box && isMaterial(box)} troubles={boxTroubles} onAskAi={simple ? undefined : () => ask("box")} onCopy={(text, then) => void copyText(text).then((ok) => say(ok ? then : "コピーできませんでした"))}
-            onCode={(id, code, mark, kind) => editNow((now) => (nodeOf(now, id) ? setCode(now, id, code, kind) : now), `${id} ${mark}`)} /></div>}
+          {isHtml ? <HtmlCode key={draft.id} effect={draft} notes={notes.get(draft.id) ?? []} onText={(text) => setHtml(text, "HTML")} /> : <BoxCode node={box} material={simple && !!box && isMaterial(box)} troubles={boxTroubles} onAskAi={simple ? undefined : () => ask("box")} onCopy={(text, then) => void copyText(text).then((ok) => say(ok ? then : "コピーできませんでした"))}
+            onCode={(id, code, mark, kind) => editNow((now) => (nodeOf(now, id) ? setCode(now, id, code, kind) : now), `${id} ${mark}`)} />}</div>}
       </Fragment>}
       <aside className="side">
-        <Monitor ref={monitor} page={backend.boxes} effects={effects} shown={shown} nudge={look ?? null} onLab={lab.tell} onReady={makeThumbs} loop={simple} place={draft && { ...dock.style("monitor"), visibility: dock.shown("monitor") ? undefined : "hidden" }} />
+        <Monitor ref={monitor} page={backend.boxes} pages={backend.pages} onNote={hearNote} effects={effects} shown={shown} nudge={look ?? null} onLab={lab.tell} onReady={makeThumbs} loop={simple} place={draft && { ...dock.style("monitor"), visibility: dock.shown("monitor") ? undefined : "hidden" }} />
         {draft ? dock.shown("values") && <div className="pane values" style={dock.style("values")}>
+          {isHtml ? <HtmlPanel effect={draft} notes={notes.get(draft.id) ?? []} taking={tools.taking === draft.id} onEdit={editNow} onTakeTools={() => tools.bring(draft)} /> : <>
           {troubles.filter((t) => !t.box).map((t, i) => <p key={i} className="trouble">{t.text}</p>)}
           <div className="others">{draft.nodes.filter((n) => n.id !== box?.id && troubles.some((t) => t.box === n.id)).map((n) => (
             <p key={n.id} className="trouble other"><span>箱「{n.name}」が、うまく動いていません</span><button className="small" onClick={() => { setPicked({ node: n.id }); dock.show("code"); }}>直し方を見る</button></p>
           ))}</div>
           {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel simple={simple} effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onGive={exportBox} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
-          {lone && <Switch simple={simple} onSwitch={swap} />}
+          {lone && <Switch simple={simple} onSwitch={swap} />}</>}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
           onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onUnity={(id) => void exportUnity(id)} onSky={(id) => void exportUnity(id, "ask")} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
@@ -683,15 +719,15 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </aside>
       {dialog && <SettingsDialog backend={backend} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
-      {asking && <AskAi now={draft} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onCheck={checkCode} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
-      {exported && <ExportedDialog key={exported.made.file} made={exported.made} box={!!exported.out.box} secrets={exported.secrets} onClose={() => setExported(null)}
+      {asking && <AskAi now={draft} wrong={draft?.html ? (notes.get(draft.id) ?? []).filter((n) => n.is !== "blocked").map((n) => `${n.line ? `${n.line}行目：` : ""}${n.is === "missing" ? "読めなかったファイル " : ""}${n.text}`) : undefined} onUseHtml={useHtml} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onCheck={checkCode} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
+      {exported && <ExportedDialog key={exported.made.file} made={exported.made} box={!!exported.out.box} html={!!exported.out.effect.html} secrets={exported.secrets} onClose={() => setExported(null)}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void giveOut(exported.out, new Set([...exported.kept, s.text]), true)} />}
       {film.filming && <FilmDialog f={film.filming} onCancel={film.cancel} onClose={film.close}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { film.close(); say(e.message); })} />}
       {skying && <SkyDialog key={skying.id} page={backend.boxes} effect={skying} onExport={(sky) => void exportUnity(skying.id, sky)} onClose={() => setSkying(null)} />}
       {unity && <UnityDialog key={"made" in unity ? unity.made.file : unity.id} s={unity} onClose={() => setUnity(null)} onFrames={() => exportFrames(unity.id)}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setUnity(null); say(e.message); })} />}
-      {touched && <TouchedDialog name={touched.what === "box" ? touched.box.name : touched.effect.name} box={touched.what === "box"} onTake={() => takeIn(touched)} onClose={() => setTouched(null)} />}
+      {touched && <TouchedDialog name={touched.what === "box" ? touched.box.name : touched.effect.name} box={touched.what === "box"} onTake={() => takeIn(touched)} onPlain={() => { if (touched.what === "effect") takeIn(touched.plain); }} onClose={() => setTouched(null)} />}
       {clash && <SameNameDialog name={clash.old.name} onReplace={() => putBox(clash.got, clash.old)} onBoth={() => putBox(clash.got)} onClose={() => setClash(null)} />}
       <Toast note={note} onClose={() => setNote(null)} />
       <Tips />

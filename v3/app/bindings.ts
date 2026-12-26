@@ -18,6 +18,14 @@ export const commands = {
 	/** 作ったエフェクトをしまう。同じ番号のものは、入れ替える */
 	saveEffect: (effect: Effect, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("save_effect", { effect }, options)),
 	removeEffect: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_effect", { id }, options)),
+	/** パネルで動かす HTML のエフェクトの、いまの中身。しまう前でも、すぐに動かせるように */
+	showPage: (id: string, html: Html, options?: InvokeOptions) => __TAURI_INVOKE<void>("show_page", { id, html }, options),
+	/** 固まった HTML のエフェクトを、プロセスごと終わらせる。name は、住所の「fx.」と「.localhost」の間 */
+	endPage: (name: string, options?: InvokeOptions) => typedError<number, string>(__TAURI_INVOKE("end_page", { name }, options)),
+	/** 道具（three.js など）を取り込む。html があれば、そこに書いてあるもの。無ければ、いま読もうとして足りなかったもの */
+	takeTools: (html: string | null, options?: InvokeOptions) => typedError<Taken, string>(__TAURI_INVOKE("take_tools", { html }, options)),
+	/** 足りない道具を、覚え始める・やめる */
+	watchTools: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_tools", { on }, options),
 	/** 箱を道具箱に入れる。同じ番号のものは、入れ替える */
 	saveBox: (myBox: MyBox, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("save_box", { myBox }, options)),
 	removeBox: (id: string, options?: InvokeOptions) => typedError<null, string>(__TAURI_INVOKE("remove_box", { id }, options)),
@@ -128,6 +136,8 @@ export type Effect = {
 	show: Show,
 	nodes: Node[],
 	wires: Wire[],
+	/**  あれば、箱は無く、この HTML がそのまま動く */
+	html?: Html | null,
 	/**  一覧の絵にする時刻（秒） */
 	shot: number,
 };
@@ -150,6 +160,11 @@ export type EngineState = {
 export type Exported = {
 	file: string,
 	folder: string,
+};
+
+export type Failed = {
+	url: string,
+	why: string,
 };
 
 export type Folder = {
@@ -176,6 +191,13 @@ export type FramePart =
 
 export type FullScreenChanged = {
 	full: boolean,
+};
+
+/**  HTML をまるごとエフェクトにしたとき（ADR 0012 判断3） */
+export type Html = {
+	text: string,
+	/**  ページの背景を透明にする */
+	clear: boolean,
 };
 
 /**  エフェクトを出す・離す */
@@ -299,6 +321,12 @@ export type Show = {
 	mode?: Mode | null,
 	seconds?: number | null,
 	out?: number | null,
+};
+
+export type Taken = {
+	/**  新しくしまったもの */
+	got: string[],
+	failed: Failed[],
 };
 
 /**  パネルを出し入れするキー */

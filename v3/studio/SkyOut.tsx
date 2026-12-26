@@ -14,7 +14,7 @@ type Look = { turn: number; up: number; touched: boolean };
 function Around({ page, effect, look }: { page: BoxesPage; effect: Effect; look: { current: Look } }) {
   const box = useRef<HTMLDivElement>(null), from = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
-    const stage = new Stage(box.current!, page), at = (): [number, number] => [0.5 + look.current.turn, 0.5 - look.current.up];
+    const stage = new Stage(box.current!, page, { open: () => Promise.reject(new Error("HTML は、背景にできません")) }), at = (): [number, number] => [0.5 + look.current.turn, 0.5 - look.current.up];
     stage.prepare([effect]);
     stage.press(effect.id, "show", at());
     let last = performance.now(), frame = 0;

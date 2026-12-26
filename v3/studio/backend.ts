@@ -1,9 +1,10 @@
 // パネルから本体への入り口。Tauri の機能は、ここからだけ呼ぶ（ADR 0016 判断1）。
 // ふつうのブラウザで開いたときは browser.ts が代わりをするので、自動の確認や、あとでブラウザ版（backlog D2）に使える。
-import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type FramePart, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings } from "../app/bindings";
+import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type FramePart, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings, type Taken } from "../app/bindings";
+import type { PageHost } from "../engine/pages";
 import type { BoxesPage } from "../engine/stage";
 
-export type { Board, Busy, EngineState, Exported, Folder, Folders, FramePart, KeyLabel, KeySet, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, ToggleKey } from "../app/bindings";
+export type { Board, Busy, EngineState, Exported, Folder, Folders, FramePart, KeyLabel, KeySet, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, Taken, ToggleKey } from "../app/bindings";
 /** 使う人が作ったエフェクト。しまう形 */
 export type Mine = Effect;
 export type Heard = {
@@ -14,6 +15,12 @@ export type Heard = {
 };
 export interface Backend {
   boxes: BoxesPage;
+  /** HTML のエフェクトの、ページを出す所 */
+  pages: PageHost;
+  /** 道具（three.js など）を取り込む。html があれば、そこに書いてあるもの。無ければ、いま読もうとして足りなかったもの */
+  takeTools(html: string | null): Promise<Taken>;
+  /** 足りない道具を、覚え始める・やめる */
+  watchTools(on: boolean): Promise<void>;
   start(): Promise<PanelStart>;
   /** 保存できなければ、理由の付いた例外を投げる */
   setBoard(board: Board): Promise<Board>;
@@ -58,6 +65,13 @@ const base64 = (b: Blob) => new Promise<string>((ok, no) => {
 });
 const app: Backend = {
   boxes: { src: "http://fx.boxes.localhost/" },
+  pages: {
+    open: async (e, why) => { await commands.showPage(e.id, e.html!); return { src: `http://fx.${why === "show" ? "p" : "s"}-${e.id}.localhost/` }; },
+    end: (e, why) => void commands.endPage(`${why === "show" ? "p" : "s"}-${e.id}`),
+    width: screen.width,
+  },
+  takeTools: async (html) => orThrow(await commands.takeTools(html)),
+  watchTools: async (on) => void (await commands.watchTools(on)),
   start: () => commands.startPanel(),
   setBoard: async (b) => orThrow(await commands.setBoard(b)),
   firstBoard: () => commands.firstBoard(),

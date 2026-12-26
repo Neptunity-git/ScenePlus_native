@@ -3,6 +3,7 @@
 //             sceneplus --perf              … 速さの記録を、データのフォルダの perf/ に残す
 //             sceneplus bindings <ファイル> … TypeScript の型だけを作る（npm run bindings）
 //             sceneplus demo <フォルダ>     … 自動の確認。キーを受け取らずに見本を順に出し、記録を残して終わる
+//             sceneplus demo <フォルダ> wait … 見本を出さずに待つ。パネルを閉じるか、2分たつと終わる（test/app-html.mjs）
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod board;
@@ -16,14 +17,16 @@ mod folders;
 mod guard;
 mod hook;
 mod keys;
+mod pages;
 mod panel;
 mod shelf;
 mod store;
 mod tap;
+mod tools;
 
 use board::{Board, Settings};
 use boxes::MyBox;
-use effects::Effect;
+use effects::{Effect, Html};
 use engine::{Busy, EngineState};
 use export::{Exported, FramePart, Frames, OpenHow};
 use folders::Folders;
@@ -176,8 +179,29 @@ fn save_effect(app: AppHandle, saved: State<Saved>, effect: Effect) -> Result<()
 fn remove_effect(app: AppHandle, saved: State<Saved>, id: String) -> Result<(), String> {
     shelf::remove::<Effect>(&saved.dir, &id)?;
     saved.effects.lock().unwrap().retain(|e| e.id != id);
+    pages::forget(&id);
     let _ = EffectRemoved { id }.emit(&app);
     Ok(())
+}
+/// パネルで動かす HTML のエフェクトの、いまの中身。しまう前でも、すぐに動かせるように
+#[tauri::command]
+fn show_page(app: AppHandle, id: String, html: Html) {
+    pages::put_draft(&app, id, html);
+}
+/// 固まった HTML のエフェクトを、プロセスごと終わらせる。name は、住所の「fx.」と「.localhost」の間
+#[tauri::command]
+async fn end_page(window: tauri::WebviewWindow, name: String) -> Result<u32, String> {
+    pages::end(&window, &name)
+}
+/// 道具（three.js など）を取り込む。html があれば、そこに書いてあるもの。無ければ、いま読もうとして足りなかったもの
+#[tauri::command]
+async fn take_tools(html: Option<String>) -> Result<tools::Taken, String> {
+    tauri::async_runtime::spawn_blocking(move || tools::take(html.as_deref())).await.map_err(|e| e.to_string())
+}
+/// 足りない道具を、覚え始める・やめる
+#[tauri::command]
+fn watch_tools(on: bool) {
+    tools::watch(on);
 }
 /// 箱を道具箱に入れる。同じ番号のものは、入れ替える
 #[tauri::command]
@@ -366,6 +390,10 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             first_board,
             save_effect,
             remove_effect,
+            show_page,
+            end_page,
+            take_tools,
+            watch_tools,
             save_box,
             remove_box,
             set_folders,
@@ -412,7 +440,7 @@ fn open_overlay(app: &tauri::App, args: &str, web: &Option<PathBuf>, screen: Opt
         .focused(false)
         .visible(false)
         .build()?;
-    w.with_webview(guard::guard)?;
+    w.with_webview(|w| guard::guard(w, false))?;
     w.set_ignore_cursor_events(true)?;
     fit::start(windows::Win32::Foundation::HWND(w.hwnd()?.0 as _), screen);
     Ok(w.show()?)
@@ -429,7 +457,7 @@ fn open_panel(app: &tauri::App, args: &str, web: &Option<PathBuf>, full: bool, f
         .disable_drag_drop_handler() // 付けたままだと、画面の中の引っぱる操作が動かない
         .focused(focus)
         .build()?;
-    w.with_webview(guard::guard)?;
+    w.with_webview(|w| guard::guard(w, true))?;
     Ok(w.hwnd()?.0 as isize)
 }
 
@@ -446,6 +474,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     let board = store::load::<Board>(&dir.join("keys.json")).tidy();
     let settings: Settings = store::load(&dir.join("settings.json"));
     let (effects, boxes) = (shelf::load_all(&dir), shelf::load_all(&dir));
+    tools::open(&dir);
     let folders = store::load::<Folders>(&dir.join("folders.json")).tidy();
     let mut perf = None;
     if is_demo || std::env::args().any(|a| a == "--perf") {
@@ -522,6 +551,10 @@ fn run_demo(app: AppHandle) {
             sleep(ms);
             play(&app, e, false, vec![e.into()], now_ms());
         };
+        if arg(3).as_deref() == Some("wait") {
+            sleep(120_000);
+            return app.exit(0);
+        }
         sleep(3000);
         let effects = Board::default().effects();
         for e in &effects {

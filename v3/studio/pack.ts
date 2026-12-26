@@ -1,11 +1,12 @@
 // 人に渡すファイル（ADR 0014・0031）：エフェクトか、箱1つ。書き出した HTML のいちばん下に箱のデータも入れて、アプリで開くと戻るようにする。
 // もらったファイルは信じない：データの形を1つずつ確かめ、読めたものだけから組み立て直す。中のコードは、ここでは動かさない。
-import { howOf, MODES, type Effect, type Mode } from "../engine/effect";
+import { howOf, MODES, type Effect, type Html, type Mode } from "../engine/effect";
 import { boxOf, nodeOf, soloOf, toOf, valueOf, type Kind, type Node, type Value } from "../engine/graph";
 import { HOW, oneLine, toHtml, VALUES, valueName } from "../engine/page";
 import { allText, findSecrets, missingKeys, removeSecrets, type Secret } from "../engine/secrets";
 import { firstCodeOf } from "../engine/parts";
 import type { Mine, MyBox } from "./backend";
+import { looksHtml, titleOf } from "./html";
 import { connect, setTo, setValue } from "./edit";
 import { showBox, type BoxLook } from "./shelf";
 
@@ -39,6 +40,11 @@ async function seal(e: Effect, own: MyBox["values"] | undefined, notSecret: Read
 }
 /** 人に渡す HTML を作る。secrets：抜いた鍵。notSecret は、鍵ではないと使う人が言ったもの */
 export const pack = (e: Effect, notSecret: ReadonlySet<string> = new Set()) => seal(e, undefined, notSecret);
+/** HTML をまるごとエフェクトにしたものは、鍵だけを抜いて、そのまま渡す */
+export function packHtml(e: Effect, notSecret: ReadonlySet<string> = new Set()): Packed {
+  const { text } = e.html!, secrets = findSecrets(text).filter((k) => !notSecret.has(k.text));
+  return { html: removeSecrets({ text }, secrets).text, secrets };
+}
 /** 道具箱の箱1つを、見本と一緒に HTML にする */
 export const packBox = (b: MyBox, notSecret: ReadonlySet<string> = new Set()) => seal(showBox(b), b.values, notSecret);
 
@@ -122,11 +128,17 @@ type Got = { touched: boolean; keys: string[] };
 /** effect：番号の付いていない、箱に戻したもの */
 export type GotEffect = Got & { what: "effect"; effect: Read };
 export type GotBox = Got & { what: "box"; box: BoxLook };
-export type Unpacked = GotEffect | GotBox;
-export async function unpack(text: string): Promise<Unpacked | { problem: string }> {
+/** ふつうの HTML。まるごとエフェクトにする */
+export type GotHtml = { what: "html"; name: string; html: Html; keys: string[] };
+/** plain：箱に戻さずに、HTML のまま動かすときのもの */
+export type Unpacked = (GotEffect & { plain: GotHtml }) | GotBox | GotHtml;
+/** fileName は、ページに名前が無いときに使う */
+export async function unpack(text: string, fileName = ""): Promise<Unpacked | { problem: string }> {
   if (text.length > MAX_SIZE) return { problem: "ファイルが大きすぎます" };
   const html = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), from = html.lastIndexOf(HEAD), to = html.indexOf(TAIL, from);
-  if (from < 0 || to < 0) return { problem: "このファイルには、ScenePlus+ の箱のデータが入っていません（ふつうの HTML や、ほかの種類のファイルは、まだ入れられません）" };
+  // clear：書き出したページは、暗い背景の上に絵を重ねている。アプリの中では、うしろが見えるほうがよい
+  const plain = (clear: boolean): GotHtml => ({ what: "html", name: titleOf(html) || fileName.replace(/\.html?$/i, "").slice(0, 40) || "もらった HTML", html: { text: html, clear }, keys: missingKeys(html) });
+  if (from < 0 || to < 0) return looksHtml(html) ? plain(false) : { problem: "HTML のファイルではないようです。ScenePlus+ に入れられるのは、HTML のファイルだけです" };
   const broken = { problem: "箱のデータが壊れていて、読めませんでした" };
   let data: unknown;
   try { data = JSON.parse(html.slice(from + HEAD.length, to)); } catch { return broken; }
@@ -135,14 +147,15 @@ export async function unpack(text: string): Promise<Unpacked | { problem: string
   const read = readData(data);
   if (!read) return broken;
   const body = html.slice(0, from - 1) + html.slice(to + TAIL.length), { e, lost } = takeRows(read, body), touched = lost || (await markOf(body)) !== data.mark;
-  if (data.what === "effect") return { what: "effect", effect: e, touched, keys: missingKeys(allText(e.nodes)) };
+  if (data.what === "effect") return { what: "effect", effect: e, touched, keys: missingKeys(allText(e.nodes)), plain: plain(true) };
   const box = takeBox(read, e, data.own);
   return box ? { what: "box", box, touched, keys: missingKeys(allText(box)) } : broken;
 }
 
 const sorted = (o: object) => Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1));
 /** 同じ中身か。名前と置き場所は見ない */
-const lookOf = (e: Pick<Effect, "nodes" | "wires" | "show">) => JSON.stringify([
+const lookOf = (e: Pick<Effect, "nodes" | "wires" | "show" | "html">) => JSON.stringify([
+  e.html?.text ?? null, e.html?.clear ?? null,
   e.nodes.map((n) => [n.id, n.kind, n.code, sorted(n.values), sorted(n.to)]).sort((a, b) => Number(a[0]) - Number(b[0])),
   e.wires.map((w) => `${w.from}.${w.out}>${w.to}.${w.slot}`).sort(), e.show?.mode ?? null, e.show?.seconds ?? null, e.show?.out ?? null,
 ]);
