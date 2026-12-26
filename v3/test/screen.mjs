@@ -2,7 +2,7 @@
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
 // 6つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
 import { spawn } from "node:child_process";
-import { chromium } from "playwright-core";
+import { edge } from "./edge.mjs";
 import { preview } from "vite";
 import fs from "node:fs";
 import path from "node:path";
@@ -31,7 +31,7 @@ if (!NAMES.includes(part)) throw new Error(`${part}：${NAMES.join("・")} の�
 const port = 4179 + NAMES.indexOf(part);
 const server = await preview({ root, configFile: false, logLevel: "warn", preview: { port, strictPort: true, host: "127.0.0.1" } });
 // html では、道具の置き場所の代わりをする。隔離した小窓が別のプロセスだと、playwright が頼みを横取りできないので、分けない（アプリでは分かれる）
-const browser = await chromium.launch({ channel: "msedge", args: part === "html" ? ["--disable-features=IsolateSandboxedIframes"] : [] });
+const browser = await edge(...(part === "html" ? ["--disable-features=IsolateSandboxedIframes"] : []));
 const page = await browser.newPage({ viewport: { width: 1180, height: 780 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -62,9 +62,13 @@ async function painted() {
   }, png.toString("base64"));
 }
 
-/** 遅い PC（GitHub の、GPU の無い PC）でも確かめられるように、そうなるまで長めに待つ */
-async function eventually(f, seconds = 20) {
-  for (const end = Date.now() + seconds * 1000; Date.now() < end; await page.waitForTimeout(100)) if (await f()) return true;
+/** 遅い PC（GitHub の、GPU の無い PC）でも確かめられるように、そうなるまで長めに待つ。3秒で消えるものは、again で、5秒ごとに見せ直す */
+async function eventually(f, again, seconds = 40) {
+  const from = Date.now();
+  for (let shown = from; Date.now() - from < seconds * 1000; await page.waitForTimeout(100)) {
+    if (await f()) return true;
+    if (again && Date.now() - shown > 5000) { await again(); shown = Date.now(); }
+  }
   return false;
 }
 /** 箱の小さな絵の、何か描かれている点の割合 */
@@ -1571,15 +1575,16 @@ draw();
   page.off("console", hear);
 
   // 書き出した素材を、手で直したまま動かす（ADR 0014 判断2）
-  await page.locator(".cards.samples .card").nth(1).click();
+  await page.locator(".cards.samples .card").filter({ hasText: "燃えるふち" }).click();
   await open("書き出す");
   const [s] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "HTML に書き出す", exact: true }).click()]);
   await open("閉じる");
-  await give(fs.readFileSync(await s.path(), "utf8").replace(/<title>[^<]*/, "<title>直した素材"), "x.html");
+  // 遅い PC でも写真が撮れるように、粗く、長く出す
+  await give(fs.readFileSync(await s.path(), "utf8").replace(/<title>[^<]*/, "<title>直した素材").replace(/\bseconds: [\d.]+/, "seconds: 9").replace("const 細かさ = Math.min(devicePixelRatio, 2)", "const 細かさ = 0.2"), "x.html");
   await page.getByRole("dialog", { name: "手で直したファイル" }).waitFor();
   await shot("a6-html-touched");
   await open("直したまま動かす");
-  check("手で直したファイルを、直したまま動かせる。背景は透けて、絵だけが出る", (await said("「直した素材」を入れました")) && (await eventually(async () => (await painted()) > 0.05)), await painted());
+  check("手で直したファイルを、直したまま動かせる。背景は透けて、絵だけが出る", (await said("「直した素材」を入れました")) && (await eventually(async () => (await painted()) > 0.05, () => page.locator(".monitor .view").click())), await painted());
   await shot("a7-html-plain");
   await page.locator(".detail").getByRole("button", { name: "中身を変える" }).click();
   check("背景を透明にする印が付いていて、自分で終わる", (await page.getByLabel(/ページの背景を透明にする/).isChecked()) && (await page.getByLabel("出し方", { exact: true }).inputValue()) === "self");
@@ -1591,7 +1596,7 @@ draw();
   await open("AI に頼む");
   await answer.fill('<!DOCTYPE html><html><title>道具</title><body><script src="https://cdn.jsdelivr.net/npm/paint@1/paint.js"></script><script src="https://cdn.jsdelivr.net/npm/none@1/none.js"></script><script src="https://evil.example/x.js"></script></body></html>');
   await open("この答えで、いまのものを変える");
-  check("道具を使う HTML は、取り込んでから開き直す", (await page.waitForFunction(() => document.querySelector(".toast").innerText.includes("もう全部取り込んであります"), null, { timeout: 8000 }).then(() => true, () => false)) && (await isColor(32, 64, 255, 0.8, 0.8)), [await text(".toast"), await colorAt(0.8, 0.8)]);
+  check("道具を使う HTML は、取り込んでから開き直す", (await page.waitForFunction(() => document.querySelector(".toast").innerText.includes("もう全部取り込んであります"), null, { timeout: 30000 }).then(() => true, () => false)) && (await isColor(32, 64, 255, 0.8, 0.8)), [await text(".toast"), await colorAt(0.8, 0.8)]);
   await until(() => document.querySelector(".htmlpanel").innerText.includes("読めなかったもの"));
   check("取り込んだ道具・読めなかったもの・止めた通信が、分けて出る", (await text(".htmlpanel li")).startsWith("paint.js（cdn.jsdelivr.net）") && (await text(".htmlpanel")).includes("読めなかったもの：none.js") && (await text(".htmlpanel")).includes("止めました（evil.example）") && !(await text(".htmlpanel .trouble")).includes("x.js") && !(await text(".htmlpanel .trouble")).includes("paint.js"), await text(".htmlpanel"));
   await shot("a8-html-tools");

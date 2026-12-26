@@ -1,18 +1,20 @@
 // 書き出した HTML が、アプリの中と同じ絵になるかを、画面を出さない Edge で、点ごとに比べる（ADR 0011・0016 判断8）。
 // 使い方：npm run web && npm run test:page　（test/out/page/ に、書き出した HTML が残る。違ったものは、2枚の絵も残る）
-import { chromium } from "playwright-core";
+// 片方だけなら npm run test:page -- pictures（絵を比べる）／ clock（本物の時計で動かす）
+import { edge } from "./edge.mjs";
 import { runnerImport } from "vite";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out/page");
+const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out/page"), part = process.argv[2];
+if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pictures・clock のどちらかを選ぶ`);
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
 const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
-const browser = await chromium.launch({ channel: "msedge", args: ["--lang=en-US"] });
+const browser = await edge("--lang=en-US");
 
 let failed = 0;
 const check = (name, ok, more = "") => {
@@ -93,7 +95,7 @@ const compare = (a, b) => app.evaluate(async (urls) => {
 const SAME = 0.0002;
 try {
   let same = 0, pairs = 0;
-  for (const [i, effect] of ALL.entries()) {
+  for (const [i, effect] of part === "clock" ? [] : ALL.entries()) {
     const { url } = await write(effect.name, effect);
     for (const [width, height] of i < 7 ? [[640, 360], [390, 700]] : [[640, 360]]) {
       const size = { at: effect.shot ?? 0.5, width, height }, mine = await inApp(effect, size), { png, errors } = await inPage(url, size);
@@ -104,38 +106,67 @@ try {
       if (!ok && mine) for (const [k, u] of [["app", mine], ["html", png]]) fs.writeFileSync(path.join(out, `${effect.name}-${width}-${k}.png`), b64(u));
     }
   }
-  check(`${ALL.length}種を、アプリの中の絵と比べた（縦長の画面も入れて ${pairs} 組。全部の点が同じものは ${same} 組）`, pairs === ALL.length + 7);
+  if (part !== "clock") check(`${ALL.length}種を、アプリの中の絵と比べた（縦長の画面も入れて ${pairs} 組。全部の点が同じものは ${same} 組）`, pairs === ALL.length + 7);
+  if (part !== "pictures") await clock();
+} catch (e) {
+  failed++;
+  console.log("× 途中で止まりました", e);
+} finally {
+  await browser.close();
+}
+console.log(failed ? `${failed} 件が思ったとおりでない` : "全部、思ったとおり");
+process.exit(failed ? 1 : 0);
 
-  // ───── 本物の時計で動かす ─────
+// ───── 本物の時計で動かす ─────
+async function clock() {
   const page = await browser.newPage({ viewport: { width: 800, height: 450 } }), errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   const seen = () => page.locator("#screen").evaluate((c) => getComputedStyle(c).visibility === "visible" && c.width > 300);
+  // 遅い PC（GitHub の、GPU の無い PC）では、「いま出ているか」を外から聞く前に、消える時刻が来る。出たことを、ページの中で数えておく
+  await page.addInitScript(() => {
+    window.did = { shown: 0, keys: 0, frames: 0 };
+    addEventListener("keydown", () => window.did.keys++, true);
+    requestAnimationFrame(function f() { window.did.frames++; requestAnimationFrame(f); });
+    addEventListener("DOMContentLoaded", () => {
+      const c = document.querySelector("#screen");
+      if (c) new MutationObserver(() => { if (c.style.visibility === "visible" && c.width > 300) window.did.shown++; }).observe(c, { attributes: true });
+    });
+  });
+  const did = () => page.evaluate(() => ({ ...window.did, focus: document.hasFocus(), now: Math.round(performance.now()) }));
+  /** 叩いて、出るまで待つ。出なければ、5秒ごとに叩き直す */
+  const appears = async (tap) => {
+    const { shown } = await did();
+    for (let k = 0; k < 300; k++) {
+      if (k % 50 === 0) await tap();
+      if ((await did()).shown > shown) return true;
+      await wait(100);
+    }
+    return false;
+  };
+  const until = async (f) => { for (let k = 0; k < 100; k++) { if (await f()) return true; await wait(100); } return false; };
+  const gone = () => until(async () => !(await seen()));
   const of = (name) => ALL.find((e) => e.name === name), wait = (ms) => page.waitForTimeout(ms);
   await page.goto((await write("落雷", { ...of("落雷"), show: { mode: "once", seconds: 0.8 } })).url);
   await page.screenshot({ path: path.join(out, "hint.png") });
   check("開くと、何をすればよいかが出る", (await page.locator("#hint").innerText()).includes("キーを叩くか、画面をタップ"));
-  await page.keyboard.press("KeyA");
-  await wait(150);
-  check("叩くと出て、説明は消える", (await page.locator("#screen").evaluate((c) => c.width === 800)) && (await page.locator("#hint").count()) === 0);
+  check("叩くと出て、説明は消える", (await appears(() => page.keyboard.press("KeyA"))) && (await page.locator("#screen").evaluate((c) => c.width === 800)) && (await page.locator("#hint").count()) === 0);
   await wait(1500);
-  check("決めた秒がたつと消える", !(await seen()));
-  await page.mouse.click(300, 200);
-  await wait(150);
-  check("クリックでも出る", await seen());
+  check("決めた秒がたつと消える", await gone());
+  check("クリックでも出る", await appears(() => page.mouse.click(300, 200)), await did());
   await page.goto((await write("ためて放つ", of("ためて放つ"))).url);
   await page.keyboard.down("KeyA");
   await wait(600);
-  const held = await seen();
+  const held = (await until(seen)) && (await did()).keys === 1;
   await page.keyboard.up("KeyA");
   await wait(2200);
-  check("「押している間」のものは、離すと、終わりの演出をしてから消える", held && !(await seen()));
+  check("「押している間」のものは、離すと、終わりの演出をしてから消える", held && (await gone()), await did());
   await page.goto((await write("はじめの形", { ...of("はじめの形"), show: { mode: "toggle" } })).url);
   await page.keyboard.press("KeyA");
   await wait(500);
-  const on = await seen();
+  const on = await until(seen);
   await page.keyboard.press("KeyA");
   await wait(800);
-  check("「もう一度叩くまで」のものは、もう一度叩くと消える", on && !(await seen()));
+  check("「もう一度叩くまで」のものは、もう一度叩くと消える", on && (await gone()), await did());
   check("エラーが無い", errors.length === 0, errors);
 
   // 箱1つだけを渡すページ（ADR 0031）。絵そのものは、上の比べ方で確かめてある
@@ -143,13 +174,10 @@ try {
     const { name, kind, code } = PARTS.find((p) => p.id === "box:" + id);
     await page.goto((await write(`箱_${name}`, null, { version: 1, id: "my-a", name, base: "box:" + id, kind, code, values: {}, star: false, used: 0 })).url);
     if (id === "glow") await page.screenshot({ path: path.join(out, "box-before.png") });
-    await page.keyboard.press("KeyA");
-    // 遅い PC（GitHub の、GPU の無い PC）では、シェーダーを作る間に、消える時刻が来る。作り終えたあとで見えるように、叩き直す
-    let shown = false;
-    for (let k = 1; k <= 100 && !(shown = await seen()); k++) { await wait(100); if (k % 25 === 0) await page.keyboard.press("KeyA"); }
+    const shown = await appears(() => page.keyboard.press("KeyA"));
     await wait(300);
     await page.screenshot({ path: path.join(out, `box-${id}.png`) });
-    check(`箱のページ：${name}。見本が動いて、コードが読める`, shown && (await page.locator("h1").innerText()) === `箱「${name}」` && (await page.locator("pre").innerText()) === code && (await page.locator("#problem").count()) === 0);
+    check(`箱のページ：${name}。見本が動いて、コードが読める`, shown && (await page.locator("h1").innerText()) === `箱「${name}」` && (await page.locator("pre").innerText()) === code && (await page.locator("#problem").count()) === 0, await did());
   }
   check("箱のページで、エラーが無い", errors.length === 0, errors);
 
@@ -168,16 +196,9 @@ try {
     fs.writeFileSync(text.file, lines.with(to, broken + lines[to]).join("\n"));
     await page.goto(text.url);
     await page.keyboard.press("KeyA");
-    await wait(150);
+    await until(async () => (await page.locator("#problem").count()) > 0);
     const said = await page.locator("#problem").innerText().catch(() => "");
     check(`${name}は、何行目かを出す`, said.includes(`${to + 1} 行目`), [said, to + 1]);
   }
   await page.screenshot({ path: path.join(out, "problem.png") });
-} catch (e) {
-  failed++;
-  console.log("× 途中で止まりました", e);
-} finally {
-  await browser.close();
 }
-console.log(failed ? `${failed} 件が思ったとおりでない` : "全部、思ったとおり");
-process.exit(failed ? 1 : 0);

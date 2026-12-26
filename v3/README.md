@@ -37,14 +37,16 @@ npm test                 割り当て・出番・箱の読み取り・つなぎ�
 npm run web              画面をまとめて dist/ に置く（下の5つの前に要る）
 npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。6つに分けて同時に動かす。
                          1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html）
-npm run test:page        書き出した HTML が、アプリの中と同じ絵になるかを、点ごとに比べる（約1分。test/out/page/ に HTML が残る）
+npm run test:page        書き出した HTML が、アプリの中と同じ絵になるかを、点ごとに比べる（約1分。test/out/page/ に HTML が残る）。
+                         片方だけなら npm run test:page -- pictures（絵を比べる）／ clock（本物の時計で動かす）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断
 npm run test:app         本体を約20秒動かす（先に cargo build --release --manifest-path app/Cargo.toml）。
                          透明な画面に素材が出る。キーは受け取らず、マウスも動かさない
 npm run test:app:html    本体で、HTML のエフェクトを確かめる（約30秒）：外へ持ち出せない・固まっても片付く・道具を取り込める
 ```
 
-- 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く
+- 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く。失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
+- CI でだけ失敗するのは、たいてい、GitHub の PC に GPU が無くて遅いため。手元でまねる方法は `test/edge.mjs` の初めに書いてある
 - 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` → `render.mjs`、重さは `look.mjs`、HTML は `html.mjs`
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す

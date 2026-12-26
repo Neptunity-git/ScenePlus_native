@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [panel, nodes, ask, boxes, files, html, page]
+        part: [panel, nodes, ask, boxes, files, html, pictures, clock]
     defaults:
       run:
         working-directory: v3
@@ -88,12 +88,21 @@ jobs:
         run: npm run web
 
       - name: Screen checks
-        if: matrix.part != 'page'
+        if: matrix.part != 'pictures' && matrix.part != 'clock'
         run: npm run test:screen -- ${{ matrix.part }}
 
       - name: Exported pages
-        if: matrix.part == 'page'
-        run: npm run test:page
+        if: matrix.part == 'pictures' || matrix.part == 'clock'
+        run: npm run test:page -- ${{ matrix.part }}
+
+      # 失敗したときの、画面の写真と、書き出したページ
+      - name: Keep what it looked like
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: out-${{ matrix.part }}
+          path: v3/test/out
+          retention-days: 7
 
   # 人に配るファイル（インストーラーと、入れずに使う ZIP）を作る。確認が全部通ったときだけ。
   # できたものは、Actions の画面からダウンロードして、Releases の下書きに付ける（docs/decisions/0037）
