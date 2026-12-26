@@ -1555,6 +1555,15 @@ draw();
   for (let i = 0; i < 40 && pages() > 1; i++) await wait(100); // 小さな絵を作り終えるまで
   check("使っていないページは、開いたままにしない", pages() <= 1, pages());
 
+  // 小さな絵を作るときは、音を出さない。鳴ったら、ページの名前にしるしが付く
+  const heard = [], listen = `const a = new AudioContext(), o = a.createOscillator(), meter = a.createAnalyser(); o.connect(meter); const to = o.connect(a.destination); o.start(); addEventListener("keydown", () => { const real = AudioNode.prototype.connect.toString().includes("native code"); console.log("sound:" + (real ? "鳴る" : "鳴らない")); });`;
+  const hear = (m) => m.text().startsWith("sound:") && heard.push(m.text().slice(6));
+  page.on("console", hear);
+  await give(`<!DOCTYPE html><title>音</title><canvas></canvas><script>${listen}</script>`, "sound.html");
+  for (let i = 0; i < 40 && new Set(heard).size < 2; i++) await wait(100);
+  check("見せるときは音が鳴り、小さな絵を作るときは鳴らない", heard.includes("鳴る") && heard.includes("鳴らない"), heard);
+  page.off("console", hear);
+
   // 書き出した素材を、手で直したまま動かす（ADR 0014 判断2）
   await page.locator(".cards.samples .card").nth(1).click();
   await open("書き出す");

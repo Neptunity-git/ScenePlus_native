@@ -51,6 +51,18 @@ addEventListener("message", ({ source, data: m }: MessageEvent<ToPage>) => {
 });
 window.close = () => send({ t: "close" });
 
+// ───── 見えない所で小さな絵を作るときは、音を出さない ─────
+if (window.name === "shot") {
+  const { connect } = AudioNode.prototype, { play } = HTMLMediaElement.prototype;
+  AudioNode.prototype.connect = function (this: AudioNode, to: AudioNode | AudioParam, ...more: number[]) {
+    return to instanceof AudioDestinationNode ? to : (connect as (...a: unknown[]) => AudioNode).call(this, to, ...more);
+  } as typeof connect;
+  HTMLMediaElement.prototype.play = function () { this.muted = true; return play.call(this); };
+  addEventListener("play", (e) => { (e.target as HTMLMediaElement).muted = true; }, true);
+  speechSynthesis.speak = () => {};
+}
+window.name = "";
+
 // ───── 起きたことを、作っている人に知らせる ─────
 let notes = 0;
 const note = (is: PageNote["is"], text: unknown, line = 0) => { if (notes++ < 30) send({ t: "note", note: { is, text: String(text).slice(0, 300), line } }); };

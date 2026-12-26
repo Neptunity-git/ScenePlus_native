@@ -51,6 +51,7 @@ class Frame {
   constructor(root: Node, readonly effect: Effect, readonly why: "show" | "shot", private host: PageHost, private hear: (m: FromPage) => void) {
     this.el.sandbox.value = "allow-scripts"; // allow-same-origin は、決して付けない（ADR 0012 判断4）
     this.el.allow = "autoplay";
+    this.el.name = why; // 小さな絵を作るときは、bridge.ts が音を消す
     this.el.title = "エフェクト";
     this.el.tabIndex = -1;
     this.el.style.cssText = "position:absolute;left:0;top:0;border:0;pointer-events:none;background:transparent;color-scheme:normal;transform-origin:0 0";
@@ -100,6 +101,8 @@ export class Pages {
   private drawing = 0;
   private visits = new Set<Frame>();
   private watch: number;
+  /** 前に、固まっていないかを見た時刻 */
+  private checkedAt = 0;
   private look: ResizeObserver;
   constructor(private root: ShadowRoot, box: HTMLElement, private host: PageHost, private to: Listeners) {
     this.look = new ResizeObserver(() => {
@@ -213,7 +216,10 @@ export class Pages {
     this.drawing = any ? requestAnimationFrame(this.tick) : 0;
   };
   private check() {
-    const now = performance.now();
+    const now = performance.now(), rested = now - this.checkedAt > 1500;
+    this.checkedAt = now;
+    // PC が眠っていたときなど、こちらも止まっていたなら、返事が無いのは、ページのせいではない
+    if (rested) for (const p of this.pages.values()) if (p.frame?.askedAt) p.frame.askedAt = now;
     for (const p of [...this.pages.values()]) {
       if (!p.frame?.frozen(now)) continue;
       if (p.on) {
@@ -255,6 +261,9 @@ export class Pages {
     });
   }
 }
+
+/** 音を出しそうなページか。作る画面で、くり返し叩いて見せると、うるさい */
+export const makesSound = (html: string) => /AudioContext|new Audio\b|<audio|<video|speechSynthesis/.test(html);
 
 /** canvas を使わないページの、一覧に出す絵の代わり。名前を書いた札 */
 export async function cardFace(name: string, width: number, height: number): Promise<ArrayBuffer> {

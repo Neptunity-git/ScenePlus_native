@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import type { Effect, Html } from "../engine/effect";
 import { boxOf, liveWires, lookOf, nodeOf, single, type Kind, type Node } from "../engine/graph";
 import type { PageNote } from "../engine/page-messages";
+import { makesSound } from "../engine/pages";
 import type { Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import type { Secret } from "../engine/secrets";
@@ -702,7 +703,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
             onCode={(id, code, mark, kind) => editNow((now) => (nodeOf(now, id) ? setCode(now, id, code, kind) : now), `${id} ${mark}`)} />}</div>}
       </Fragment>}
       <aside className="side">
-        <Monitor ref={monitor} page={backend.boxes} pages={backend.pages} onNote={hearNote} effects={effects} shown={shown} nudge={look ?? null} onLab={lab.tell} onReady={makeThumbs} loop={simple} place={draft && { ...dock.style("monitor"), visibility: dock.shown("monitor") ? undefined : "hidden" }} />
+        <Monitor ref={monitor} page={backend.boxes} pages={backend.pages} onNote={hearNote} effects={effects} shown={shown} nudge={look ?? null} onLab={lab.tell} onReady={makeThumbs} loop={simple && !(draft?.html && makesSound(draft.html.text))} place={draft && { ...dock.style("monitor"), visibility: dock.shown("monitor") ? undefined : "hidden" }} />
         {draft ? dock.shown("values") && <div className="pane values" style={dock.style("values")}>
           {isHtml ? <HtmlPanel effect={draft} notes={notes.get(draft.id) ?? []} taking={tools.taking === draft.id} onEdit={editNow} onTakeTools={() => tools.bring(draft)} /> : <>
           {troubles.filter((t) => !t.box).map((t, i) => <p key={i} className="trouble">{t.text}</p>)}
