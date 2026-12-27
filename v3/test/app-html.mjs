@@ -60,6 +60,7 @@ put("my-b2go", "移る", page("移る", `addEventListener("keydown", () => { loc
 put("my-b3meta", "移る2", page("移る2", `addEventListener("keydown", () => { const m = document.createElement("meta"); m.httpEquiv = "refresh"; m.content = "0;url=${U}/metarefresh"; document.head.append(m); });`), { mode: "toggle" });
 put("my-b6file", "移る3", page("移る3", `addEventListener("keydown", () => { const a = document.createElement("a"); a.href = "${U}/download"; a.download = "x"; document.body.append(a); a.click(); });`), { mode: "toggle" });
 put("my-b4hang", "固まる", page("固まる", `${color("#f00")} addEventListener("keydown", () => { for (;;); });`));
+put("my-b7twice", "見張り", page("見張り", `addEventListener("keydown", () => console.log("見張り：叩いた")); addEventListener("keyup", () => console.log("見張り：離した"));`), { mode: "toggle" });
 put("my-b5sound", "音", page("音", `addEventListener("keydown", async () => { const a = new AudioContext(); await a.resume(); document.title = a.state; ${color("#00f")} });`), { mode: "hold" });
 
 const app = spawn(path.join(root, "app/target/release/sceneplus.exe"), ["demo", dir, "wait"], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=9338 --log-net-log="${log}" --net-log-capture-mode=IncludeSensitive` } });
@@ -69,7 +70,7 @@ try {
   for (let i = 0; !browser && i < 60; i++) browser = await chromium.connectOverCDP("http://127.0.0.1:9338").catch(() => wait(250));
   const find = async (ends) => { for (let i = 0; i < 80; i++) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => ends.includes(new URL(p.url()).pathname)); if (p) return p; await wait(100); } };
   const overlay = await find(["/overlay.html"]), panel = await find(["/index.html", "/"]);
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 18, null, { timeout: 60000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 19, null, { timeout: 60000 });
   check("HTML のエフェクトも、小さな絵ができる", true);
   const card = (name) => panel.locator(".cards.mine .card").filter({ has: panel.locator(".name", { hasText: new RegExp(`^${name}$`) }) }), frame = (id, on = overlay) => on.frames().find((f) => f.url().startsWith(`http://fx.${on === overlay ? "o" : "p"}-${id}.`));
   const show = async (name) => { await card(name).click(); await panel.getByRole("button", { name: "画面に出してみる" }).click(); };
@@ -93,6 +94,12 @@ try {
   check("ページは、どこの住所でもない扱い（ほかの小窓・親・命令に、手が届かない）", got?.origin === "null" && got.stolen === null, got);
   check("待ち受けた口には、何も届かない", hits.length === 0, [hits, got?.tried]);
   // ───── 出してみたものを、キーで消す（ADR 0039） ─────
+  const heard = [], hear = (m) => m.text().startsWith("見張り") && heard.push(m.text().slice(4));
+  overlay.on("console", hear);
+  await show("見張り");
+  await until(() => heard.length === 2);
+  await panel.keyboard.press("KeyA");
+  check("消すために叩いたことは、ページに知らせない（出だしの動きが、もう一度始まらない）", (await until(() => !frame("my-b7twice"), 3000)) && heard.join() === "叩いた,離した", heard);
   await panel.keyboard.press("Enter");
   check("出たままのものは、どのキーでも消える", await until(() => !frame("my-b1leak"), 3000), overlay.frames().map((f) => f.url()));
   await show("持ち出し");

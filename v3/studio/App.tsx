@@ -1,6 +1,6 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Effect, Html } from "../engine/effect";
+import { howOf, type Effect, type Html } from "../engine/effect";
 import { boxOf, liveWires, lookOf, mainType, MARK, nodeOf, single, type Kind, type Node } from "../engine/graph";
 import type { PageNote } from "../engine/page-messages";
 import { makesSound } from "../engine/pages";
@@ -577,10 +577,14 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
 
   // 作る画面では、どのキーを叩いても、開いているものが、本物の画面と MONITOR に出る（ADR 0039）
   const pressed = useRef(new Set<string>()), tryId = making && (making.kept ? making.h.now.id : making.from);
+  /** 本物の画面と一緒に、MONITOR でも叩くか */
+  const alsoMonitor = (e: Mine) =>
+    !(e.html && makesSound(e.html.text)) && // 音の出るものを、2か所で同時に鳴らさない
+    // もう一度叩くと消えるものは、片方だけが出ているとき、出ているほうに合わせる。両方を叩くと、いつまでも逆になる
+    (howOf(e, e.show).mode !== "toggle" || !!monitor.current?.isOn(e.id) === trying.out.includes(tryId!));
   const fire = (code: string) => {
     pressed.current.add(code);
-    // 音の出るものを、2か所で同時に鳴らさない
-    if (making && (engine.why === "stopped" || !(draft?.html && makesSound(draft.html.text)))) monitor.current?.press(code);
+    if (making && draft && (engine.why === "stopped" || alsoMonitor(draft))) monitor.current?.press(code);
     trying.press(tryId ? [tryId] : trying.held, code);
   };
   // 開いているものが替わったら、出してみたものを片付ける。残すと、どのキーでも消せなくなる

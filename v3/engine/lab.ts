@@ -48,7 +48,9 @@ class Lab {
       this.mouse = m.mouse;
       if (this.recheck) this.troubles.run.clear();
       this.recheck = false;
-      if (this.turn?.press(now)) this.restart(now);
+      const how = this.turn?.press(now);
+      if (how === "end") return;
+      if (how === "start") this.restart(now);
       this.presses = [{ key: m.key, at: now, until: Infinity }, ...this.presses].slice(0, 8);
       this.count++;
     } else if (m.t === "release") {
