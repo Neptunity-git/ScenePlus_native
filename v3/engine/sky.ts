@@ -56,12 +56,12 @@ function argOf(code: string, name: string, at: number): string | null {
   }
   return null;
 }
-/** 地平線の高さ。「水平線の高さ」のようなつまみ → sea・clouds・city を呼んでいるところの順にさがす */
+/** 地平線の高さ。「水平線の高さ」のようなつまみ → sea・land・clouds・city を呼んでいるところの順にさがす */
 function levelOf(n: Node): number | null {
   const box = boxOf(n), knob = box.inputs.find((a) => a.type === "number" && /(?:水|地)平線/.test(a.label) && !/色|明る|太|ぼ|光/.test(a.label));
   if (knob) return Number(valueOf(n, knob));
   const plain = stripComments(n.code), main = plain.slice(Math.max(plain.search(new RegExp(`\\b${box.fn}\\s*\\(`)), 0));
-  const flat = argOf(main, "sea", 1) ?? argOf(main, "clouds", 1) ?? argOf(main, "skyColor", 1), tall = argOf(main, "city", 4), low = flat === null ? null : valueIn(n, flat), high = tall === null ? null : valueIn(n, tall);
+  const flat = argOf(main, "sea", 1) ?? argOf(main, "land", 1) ?? argOf(main, "clouds", 1) ?? argOf(main, "skyColor", 1), tall = argOf(main, "city", 4), low = flat === null ? null : valueIn(n, flat), high = tall === null ? null : valueIn(n, tall);
   return low ?? (high === null ? null : 0.2 * high);
 }
 /** 見回した向きで描ける道具を使っているか */

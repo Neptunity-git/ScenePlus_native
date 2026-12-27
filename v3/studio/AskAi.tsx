@@ -8,7 +8,7 @@ import type { Mine, MyBox } from "./backend";
 import { askAgainText, askBoxText, askText, lostWires, readBox, readDraft, type Draft } from "./draft";
 import { setCode } from "./edit";
 import { askChangeHtml, askNewHtml, isCut, readHtml } from "./html";
-import { askChangeText, askNewText, isMaterial, materialOf, readMaterial, type Material } from "./material";
+import { askChangeText, askNewText, isMaterial, materialOf, readMaterial, scenesTold, type Material } from "./material";
 import { forAi } from "./shelf";
 
 type Props = {
@@ -63,7 +63,9 @@ export function AskAi({ now, box: picked, only, simple, troubles, shelf, effects
   const example = html ? (now ? "例：もっとゆっくりにして、最後にぱっと散るようにしたい" : "例：叩くと、画面の下から3Dの立方体がたくさん飛び出して、くるくる回りながら落ちていく") : material ? (now ? "例：もっとゆっくり流して、夕焼けの色にしたい" : base ? "例：冬の夜の、凍った湖にしたい" : "例：ひえた黒い岩のすき間から、赤く光る溶岩")
     : box ? "例：もっと大きくして、最後にぱっと散るようにしたい" : now ? "例：もっとゆっくりにして、色を夕焼けみたいにしたい" : "例：叩くとハートがはじけて、ゆっくり落ちていく";
   const title = !now ? "AI に作ってもらう" : html ? `「${now.name}」を、AI に変えてもらう` : material ? `素材「${now.name}」を、AI に変えてもらう` : box ? `箱「${box.name}」だけを、AI に変えてもらう` : `「${now.name}」を、AI に変えてもらう`;
-  const extra = html ? `HTML の書き方の説明${now ? "と、いまの HTML" : ""}` : material ? "素材の書き方の説明" : `エフェクトの書き方の説明書${!box && mine.length ? `と、★ を付けた自分の箱（${mine.length}つ）の使い方` : ""}`;
+  /** 頼む文に入る、場面を描く道具の組。書いたことに合わせて変わる */
+  const told = material ? scenesTold(want, now ? picked : base?.node) : [];
+  const extra = html ? `HTML の書き方の説明${now ? "と、いまの HTML" : ""}` : material ? `素材の書き方の説明${told.length ? `と、場面を描く道具（${told.join("・")}${want.trim() ? "" : "。上に書いたことに合わせて変わります"}）の使い方` : ""}` : `エフェクトの書き方の説明書${!box && mine.length ? `と、★ を付けた自分の箱（${mine.length}つ）の使い方` : ""}`;
   return (
     <dialog ref={dialog} className="ask" aria-label="AI に頼む" onClose={onClose}>
       <h1>{title}</h1>

@@ -891,8 +891,12 @@ async function askMaterial() {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open("AI に作ってもらう");
   check("初めは「素材1つ」が選ばれている。土台には、素材が12個以上並ぶ", (await page.getByRole("button", { name: "素材1つ", exact: true }).getAttribute("aria-pressed")) === "true" && (await page.getByLabel("作り方").locator("option").count()) >= 13, await page.getByLabel("作り方").locator("option").count());
+  const told = [await text(".step [role=status]")];
   await page.getByLabel("ほしい素材").fill("赤く光る溶岩");
+  told.push(await text(".step [role=status]"));
+  check("頼む文に入る、場面を描く道具が、書いたことに合わせて変わる（ADR 0040）", told[0].includes("夜の街・空と雲・水面") && told[1].includes("（炎と煙）") && !told[1].includes("夜の街"), told);
   const fresh = await copy();
+  check("お願いに合う組の道具だけが、頼む文に入る", fresh.includes("- float fire(float2 p") && !fresh.includes("- float3 city("));
   check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 8000 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
   await page.getByLabel("作り方").selectOption({ label: "「水底の光」を土台に、作り変える" });
   const based = await copy();

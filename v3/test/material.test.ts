@@ -7,7 +7,7 @@ import { mendCode, MENDS } from "../engine/shader";
 import { toUnity } from "../engine/unity";
 import { setValue } from "../studio/edit";
 import example from "../studio/material/example.hlsl?raw";
-import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, TOOLS, withTools } from "../studio/material";
+import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, TOOLS, withTools } from "../studio/material";
 
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
 const LAVA = `// 溶岩：ひえた岩のすき間が、赤く光る
@@ -28,15 +28,42 @@ test("初めから入っている素材は、どれも土台にできる。絵�
 });
 test("頼む文は短く、道具・手本・お願いが入る", () => {
   const fresh = askNewText("ほしいもの"), based = askNewText("氷にして", waterBox);
+  const scenic = new Set(SCENES.flatMap((s) => s.tools));
   for (const s of [fresh, based, askChangeText("青く", waterBox)]) {
     expect(s).not.toContain("{{");
-    for (const t of TOOLS) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
+    for (const t of TOOLS) if (!scenic.has(t)) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
   }
   expect(fresh.length).toBeLessThan(8000);
   expect(fresh).toMatch(/## お願い\nほしいもの\n$/);
   expect(based).toContain("## 土台の素材\n```\n// 水底の光：" + waterBox.code.trimEnd().slice(3));
   expect(based).toMatch(/作り変えてください：氷にして\n$/);
   expect(based, "手本は、土台があれば要らない").not.toContain("mossyStone");
+});
+test("場面を描く道具は、お願いに合う組だけを渡す（ADR 0040）", () => {
+  const usual = ["夜の街", "空と雲", "水面", "ぬれたガラスとぼけた明かり"];
+  const wishes: Record<string, string[]> = {
+    夜の街: ["夜の街"], 海: ["空と雲", "水面"], 雨の窓: ["ぬれたガラスとぼけた明かり"], 夕焼け: ["空と雲"], 雲海: ["空と雲"], 焚き火: ["炎と煙"], 爆発: ["炎と煙"], 桜吹雪: ["空と雲", "大地", "舞うもの"], しんしんと降る雪: ["空と雲", "大地", "舞うもの"],
+    砂漠: ["空と雲", "大地"], 深海: ["大地", "海の中"], 海の中のクジラ: ["大地", "海の中"], 山にかこまれた湖: ["空と雲", "水面", "大地"], 火山の噴火: ["空と雲", "大地", "炎と煙"], 港の夜景: ["夜の街", "空と雲", "水面"], 夜空の花火: ["夜の街", "空と雲"],
+    // どれに合うか分からないお題と、まだ書いていないとき
+    記憶: usual, 大切な言葉: usual, 電波: usual, "": usual,
+  };
+  for (const [want, names] of Object.entries(wishes)) {
+    const s = askNewText(want);
+    expect(scenesTold(want), want).toEqual(names);
+    for (const g of SCENES) expect([s.includes(g.rule), ...g.tools.map((t) => s.includes(t.say))], `${want}：${g.name}`).toEqual(Array(g.tools.length + 1).fill(names.includes(g.name)));
+    expect(s.length, want).toBeLessThan(8000);
+  }
+  // 変えてもらうときは、いまのコードが呼んでいる道具の組も入れる
+  const fire = { ...waterBox, code: withTools("// 火：炎\nfloat4 f(float2 uv) {\n  return float4(burn(float3(0.0, 0.0, 0.0), fire(uv, 0.5, 1.0, 0.7, time), float3(1.0, 0.8, 0.4), float3(1.0, 0.3, 0.0)), 1.0);\n}") };
+  expect([scenesTold("もっと大きく", fire), scenesTold("うしろを海に", fire), scenesTold("もっと大きく", waterBox)]).toEqual([["炎と煙"], ["空と雲", "水面", "炎と煙"], []]);
+  expect(askChangeText("もっと大きく", waterBox)).not.toContain("場面を描く道具");
+});
+test("組の書き方（scenes.md）：道具の名前は合っていて、言葉と説明がある", () => {
+  for (const s of SCENES) {
+    expect(s.tools.every(Boolean), s.name).toBe(true);
+    expect([s.words.length > 0, s.rule.length > 20, /^(?:言葉|除く|ともに|道具|迷ったら): /.test(s.rule)], s.name).toEqual([true, true, false]);
+    expect(s.needs.every((n) => SCENES.some((x) => x.name === n)), s.name).toBe(true);
+  }
 });
 test("答えから、名前とコードを取り出し、呼んだ道具だけを足す", () => {
   const m = readMaterial("できました。\n```hlsl\n" + LAVA + "\n```\nどうぞ")!, { functions, problem, fn } = boxOf({ kind: "hlsl", code: m.code });

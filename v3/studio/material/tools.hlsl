@@ -21,7 +21,7 @@ float cloud(float2 p) {
   }
   return v * 1.016;
 }
-//@ float2 flow(float2 p, float t)：場所 p を、液体のように流してゆがめた場所。cloud(flow(p, time * 0.2)) のように、ほかの道具に渡す前に使う。cells や hexes のような、はっきりした線や区切りに使うと、引きのばされて筋に見えるので、cloud か noise だけに使う
+//@ float2 flow(float2 p, float t)：場所 p を、液体のように流してゆがめた場所。cloud(flow(p, time * 0.2)) のように使う。cloud か noise だけに使う（cells や hexes は、筋に見える）
 float2 flow(float2 p, float t) {
   for (int i = 0; i < 4; i++) {
     float k = float(i);
@@ -65,7 +65,7 @@ float neon(float d, float w) {
   d = abs(d);
   return smoothstep(w * 1.6, w * 0.4, d) + 0.3 * w / (d + w * 1.5) * exp(-d * 9.0);
 }
-//@ float studio(float3 d)：向き d に見える、撮影スタジオの明かり（数1つ）。light の中でも使っている
+//@ （中で使う）float studio(float3 d)：向き d に見える、撮影スタジオの明かり（数1つ）
 float studio(float3 d) {
   float up = d.y * 0.5 + 0.5;
   float v = 0.03 + 0.34 * smoothstep(0.46, 1.0, up);
@@ -105,17 +105,18 @@ float3 blend3(float3 a, float3 b, float3 c, float x) {
   x = saturate(x);
   return x < 0.5 ? lerp(a, b, smoothstep(0.0, 1.0, x * 2.0)) : lerp(b, c, smoothstep(0.0, 1.0, x * 2.0 - 1.0));
 }
-//@ float stars(float2 p)：またたく星空の明るさ（大小がばらばら）。脇役なので、夜空の部分にだけ足す（水や霧や、画面全体には散らさない）
+//@ float stars(float2 p)：またたく星空の明るさ（大小がばらばら）。地面や水に散らばらないように、必ず stars(uv) * smoothstep(地平線の高さ, 地平線の高さ + 0.3, uv.y) のように、空だけに掛けて足す
 float stars(float2 p) {
   float v = 0.0;
   for (int i = 0; i < 3; i++) {
     float2 g = p * (9.0 + 11.0 * float(i)) + 31.7 * float(i), c = floor(g), at = 0.2 + 0.6 * float2(dice(c + 3.1), dice(c + 8.3));
     float r = length(g - c - at), big = dice(c + 15.7);
-    v += step(0.55, dice(c)) * (0.2 + big * big * big) * (smoothstep(0.09, 0.0, r) + 0.05 / (0.05 + r * r * 60.0) * smoothstep(0.2, 0.0, r)) * (0.7 + 0.3 * sin(time * (1.0 + 3.0 * big) + big * 90.0));
+    big = 0.12 + 0.88 * pow(big, 7.0);
+    v += step(0.60, dice(c)) * big * (smoothstep(0.05 + 0.03 * big, 0.0, r) + 0.05 * big / (0.05 + r * r * 90.0) * smoothstep(0.2, 0.0, r)) * (0.7 + 0.3 * sin(time * (1.0 + 3.0 * big) + big * 90.0));
   }
   return v;
 }
-//@ float sparks(float2 p, float t)：下から上へ舞う、火の粉や光のつぶの明るさ。t は時間。脇役なので、主役の上に少しだけ足す（これだけで画面を作らない）
+//@ float sparks(float2 p, float t)：下から上へ舞う、火の粉や光のつぶの明るさ。t は時間。画面じゅうに散らばらないように、必ず sparks(uv, time) * exp(-6.0 * uv.x * uv.x) のように、炎や主役の上の細い所だけに掛けて足す
 float sparks(float2 p, float t) {
   float v = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -127,7 +128,7 @@ float sparks(float2 p, float t) {
   }
   return v;
 }
-//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）。city とは一緒に使わない。遠くの明かりがぼけて見える場面（ぬれた窓の向こうの街など）の、背景の一部にだけ使う。泡・雪・雲・光の粒の代わりにして、画面いっぱいに敷きつめない
+//@ float2 bokeh(float2 p)：ピントの外れた、丸い明かりの集まり。.x は明るさ（0〜1。明かりの無い所は 0）、.y は明かりごとのでたらめな数（0〜1。色を変えるのに使う）。縦と横は同じ倍率で渡す（違うと、つぶれただ円になる）。遠くの明かりがぼけて見える場面（ぬれた窓の向こうの街など）の、背景の一部にだけ使う。泡・雪・雲・光の粒の代わりにして、画面いっぱいに敷きつめない
 float2 bokeh(float2 p) {
   float sum = 0.0, best = 0.0, id = 0.0;
   for (int i = 0; i < 3; i++) {
@@ -186,7 +187,7 @@ float3 wet(float3 c, float3 d) {
   v += 0.9 * smoothstep(0.30, 0.12, length(n - float2(-0.38, 0.46))) + 0.25 * smoothstep(0.28, 0.0, length((n - float2(0.30, -0.62)) * float2(0.7, 1.6)));
   return lerp(c, v, d.z);
 }
-//@ float3 skyDir(float2 p, float down)：画面の場所 p から見ている向き（長さ 1。.y が上、.z が奥）。down は地平線の高さ。山や砂漠など、見わたす景色を立体で描くときに使う
+//@ （中で使う）float3 skyDir(float2 p, float down)：画面の場所 p から見ている向き（長さ 1。.y が上、.z が奥）。down は地平線の高さ
 float3 skyDir(float2 p, float down) {
   return normalize(float3(p.x, p.y - down, 1.7));
 }
@@ -455,4 +456,215 @@ float3 water(float3 c, float4 w, float3 deep) {
   // 波の頭ほど、光が透けて明るい
   float3 body = deep * (0.25 + 0.5 * high + 2.2 * pow(saturate(high * 1.25 - 0.35), 2.0));
   return lerp(lerp(body, c, w.z), float3(0.85, 0.92, 0.95) * (0.25 + 0.75 * min(day, 1.0)), white);
+}
+//@ float fire(float2 p, float wide, float tall, float wild, float t)：写真のような炎の熱さ（炎の無い所は 0）。p は、炎の根元を (0,0)、のびる向きを +y にした場所。wide は太さ、tall は高さ（焚き火が主役なら 0.45 と 1.2）、wild は荒さ（0.1 はろうそく、0.7 は焚き火、1.2 は吹き荒れる炎）。wide を tall より大きくすると、火の壁になる。turn で回した場所を渡せば横へ吹く炎、float2(1.2 * sin(角度), length(uv) - 0.45) を渡せば火の輪になる
+float fire(float2 p, float wide, float tall, float wild, float t) {
+  // 炎の太さを 1 とした場所。横に長い炎は、細い炎がいくつも並ぶ
+  float unit = max(min(wide, 0.36 * tall), 0.001), high = tall / unit, more = wide / unit - 1.0, heat = 0.0;
+  float2 s = p / unit;
+  if (s.y < -0.6 || s.y > 1.5 * high || abs(s.x) > 1.7 + more + 1.4 * wild) return 0.0;
+  float z = -1.25 + 0.05 * dice(p * 713.0), calm = smoothstep(0.5, 0.1, wild);
+  for (int i = 0; i < 40; i++) {
+    float3 q = float3(s, z);
+    float amp = wild * (0.08 + 1.05 * sqrt(saturate(q.y / high + 0.04))), f = 1.3;
+    // 上へ流れる、大小のうずで、ゆがめる
+    for (int j = 0; j < 6; j++) {
+      float k = float(j);
+      q.xz += amp * sin(float2(q.y * 0.50 - t * 2.2, q.y * 0.42 - t * 1.9) * f + q.zx * f + k * float2(1.7, 4.1)) / f;
+      f *= 1.7;
+    }
+    // 舌の高さは、場所ごとに違い、伸び縮みする
+    float tip = lerp(0.50 + 0.85 * noise(float2(q.x * 1.3 + 7.0, t * 0.9 + q.z * 0.7)), 1.0, calm), h = q.y / (high * tip);
+    float r = 0.80 * smoothstep(-0.12, 0.30, h) * pow(saturate(1.0 - h), 0.8);
+    float side = max(abs(q.x) - more, 0.0), d = sqrt(side * side + q.z * q.z) - r;
+    // うすい膜を、真横から見る所ほど明るい
+    float fold = abs(sin(q.x * 3.1 + q.z * 1.7 + 1.5 * sin(q.z * 2.3 + q.y * 0.6)));
+    heat += smoothstep(0.10, -0.35, d) * smoothstep(-0.14, 0.25, h) * (0.12 + 0.20 * calm + 0.55 * pow(1.0 - fold, 3.0));
+    heat += 0.010 / (0.012 + d * d) * smoothstep(-0.08, 0.10, h) * smoothstep(1.02, 0.5, h);
+    z += 0.0625;
+  }
+  return heat * 0.115;
+}
+//@ float3 burn(float3 c, float x, float3 hot, float3 cool)：fire の仕上げ。うしろの色 c に、熱さ x の炎を重ねた色。hot は芯の色、cool は外の色（焚き火は #ffd070 と #ff4a08、青い炎は #c0f0ff と #2060ff）
+float3 burn(float3 c, float x, float3 hot, float3 cool) {
+  // うすい所は暗く濃い色、重なった所ほど、芯の色へ
+  float3 v = lerp(lerp(cool * cool, cool, smoothstep(0.0, 0.55, x)), hot, smoothstep(0.45, 1.6, x));
+  return c * exp(-x * 1.5) + v * (0.8 * x + 0.7 * x * x);
+}
+//@ （中で使う）float2 billow(float3 q, float tall, float t, float fine)：煙の濃さ（.x）と、こぶの盛り上がり（.y）。fine が 0 なら、細かいところを省く
+float2 billow(float3 q, float tall, float t, float fine) {
+  // 根元から上へのびる軸からの、遠さ。上へ行くほど太い
+  float a = clamp(q.y, 0.0, tall), up = a / max(tall, 0.001), big = tall > 0.01 ? lerp(0.55, 1.6, sqrt(up)) : 1.0;
+  float left = 1.0 - length(float3(q.x + 0.45 * up * sin(q.y * 0.8 - t * 0.5), q.y - a, q.z)) / big - 0.45 * up * up;
+  if (left < -0.35) return float2(0.0, 0.0);
+  // ます目が見えないように、斜めに回し、流してゆがめる
+  float3 n = q / lerp(1.0, big, 0.6) - float3(0.0, t, 0.0);
+  n = float3(0.80 * n.x + 0.60 * n.y, 0.80 * n.y - 0.60 * n.x, n.z);
+  n = float3(n.x, 0.80 * n.y + 0.60 * n.z, 0.80 * n.z - 0.60 * n.y);
+  n += 0.13 * sin(n.yzx * 2.3 + t * 0.4) + 0.035 * sin(n.zxy * 6.1 - t * 0.3);
+  float lump = 0.50 * puff(n * 1.6 + 3.0);
+  if (left + 0.95 * lump < 0.24) return float2(0.0, 0.0);
+  lump += 0.28 * puff(n * 3.7 + 11.0);
+  lump += fine > 0.5 ? 0.15 * puff(n * 8.3 + 5.0) + 0.09 * puff(n * 17.0) : 0.10;
+  return float2(saturate((left + 0.95 * lump - 0.72) * 3.2), lump);
+}
+//@ float3 smoke(float2 p, float wide, float tall, float thick, float heat, float t)：立体の煙。p は、根元を (0,0) にした場所。tall が 0.0 なら半径 wide のかたまり（爆発・土けむり）、0.0 より大きければ上へのびる煙。thick は濃さ（0.15 は湯気、1.0 は黒煙）、heat は中の熱（ただの煙は 0.0）。重いので、1つの点につき2回まで
+float3 smoke(float2 p, float wide, float tall, float thick, float heat, float t) {
+  float3 q = float3(p / max(wide, 0.001), 0.0), l = normalize(float3(-0.55, 0.75, 0.45));
+  float high = tall / max(wide, 0.001), clear = 1.0, shine = 0.0, glow = 0.0, gap = 0.11, go = gap;
+  if (abs(q.x) > 2.4 || q.y < -1.2 || q.y > high + 1.9) return float3(0.0, 0.0, 0.0);
+  q.z = 1.65 - gap * (0.4 + 0.2 * dice(p * 713.0));
+  for (int i = 0; i < 44; i++) {
+    if (q.z < -1.65 || clear < 0.05) break;
+    float2 v = billow(q, high, t, 1.0);
+    if (v.x <= 0.01) { q.z -= gap; go = gap; continue; }
+    if (go > gap * 0.99) {
+      // 煙に入ったところ。ふちの場所を、細かくさがす
+      float out0 = q.z + gap, in0 = q.z;
+      for (int k = 0; k < 3; k++) { float m = 0.5 * (out0 + in0); if (billow(float3(q.xy, m), high, t, 1.0).x > 0.01) in0 = m; else out0 = m; }
+      q.z = in0;
+      go = gap * 0.35;
+      v = billow(q, high, t, 1.0);
+    }
+    float take = clear * (1.0 - exp(-max(v.x, 0.08) * go * 17.0 * thick));
+    float near = billow(q + l * 0.13, high, t, 1.0).x, far = billow(q + l * 0.45, high, t, 0.0).x;
+    shine += take * (0.72 * exp(-1.8 * near - 1.3 * far) + 0.28 * saturate(1.1 - 0.8 * near) * (1.0 - 0.6 * far));
+    // 中のほうと、こぶの谷ほど熱い
+    glow += take * pow(saturate(1.55 - length(float3(q.x, q.y - clamp(q.y, 0.0, high), q.z)) - 1.1 * v.y), 2.0);
+    clear -= take;
+    q.z -= go;
+    go = min(go * 1.35, gap * 0.98);
+  }
+  float cover = 1.0 - clear;
+  return float3(saturate(cover * 1.05), saturate(shine / max(cover, 0.001) * 1.3), heat * glow);
+}
+//@ float3 smoky(float3 c, float3 w, float3 lit, float3 shade)：smoke の仕上げ。w は smoke の結果、lit は明るい側の色、shade は影の色
+float3 smoky(float3 c, float3 w, float3 lit, float3 shade) {
+  return lerp(c, lerp(shade, lit, w.y), w.x);
+}
+//@ （中で使う）float relief(float2 q, float rocky, float n)：大地の高さ（0〜1 くらい）。n は重ねる細かさの数
+float relief(float2 q, float rocky, float n) {
+  // 目の前から奥へ、曲がりながら続く谷。まわりほど高い
+  float way = abs(q.x - 4.0 * sin(q.y * 0.11) - 1.5 * sin(q.y * 0.27)), v = 0.0, a = 0.62, w = 1.0;
+  // 先に、ゆるく曲げておく（ます目が見えないように）
+  float2 x = q * 0.17 + 0.16 * sin(q.yx * 0.31 + float2(1.0, 4.0)) + 0.06 * sin(q.yx * 0.83 + float2(3.0, 0.5));
+  for (int i = 0; i < 11; i++) {
+    if (float(i) >= n) break;
+    float r = 1.0 - abs(2.0 * noise(x) - 1.0);
+    r *= r;
+    v += a * r * w;
+    // 尾根ほど、細かく荒い。砂丘は、大きな形だけ
+    w = lerp(0.5, saturate(r * 1.5 + 0.15), rocky);
+    x = float2(1.62 * x.x + 1.24 * x.y, 1.62 * x.y - 1.24 * x.x) + 5.7;
+    a *= lerp(0.20, 0.50, rocky);
+  }
+  return v * lerp(lerp(0.50, 0.16, rocky), 1.0, smoothstep(0.3, 5.0, way));
+}
+//@ float4 land(float2 p, float level, float high, float steep, float rocky, float snow, float2 sun, float t)：見わたす、立体の大地。level は地平線の高さで、「地平線の高さ」のつまみにする。high は見る高さ（0.3 は地上、2.0 は空の上）、steep はけわしさ（0.3 は丘、0.5 は砂丘、1.0 は高い山）、rocky は岩らしさ（0.0 は砂丘、0.2 は雪原や草原、1.0 は岩山）、snow は雪や草が積もり始める高さ（0.0 は全部、0.3 は山の上のほう、2.0 は積もらない）、sun は太陽か月の場所、t は「time * 0.2 + 0〜500 の番号」（番号ごとに地形が変わる）。重いので、1つの点につき1回だけ
+float4 land(float2 p, float level, float high, float steep, float rocky, float snow, float2 sun, float t) {
+  float3 r = skyDir(p, level), s = skySun(sun, level), l = normalize(float3(s.x, max(s.y, 0.10), 0.4 * s.z)), o = skyEye(high, t);
+  float tall = 3.2 * steep, few = rocky < 0.2 ? 3.0 : 5.0;
+  o.x += 4.0 * sin(o.z * 0.11) + 1.5 * sin(o.z * 0.27);
+  o.y += tall * relief(o.xz, rocky, 3.0) + 0.25;
+  // いちばん高い所より上は、とばす
+  float at = r.y < 0.0 ? max((tall * 1.2 - o.y) / r.y, 0.3) : 0.3, was = at, on = 1.0, near = 9.0, best = at;
+  for (int i = 0; i < 60; i++) {
+    float3 u = o + r * at;
+    if ((u.y > tall * 1.2 && r.y > 0.0) || at > 70.0) { on = 0.0; break; }
+    float gap = u.y - tall * relief(u.xz, rocky, few);
+    if (gap < 0.001 * at) break;
+    if (gap / at < near) { near = gap / at; best = at; }
+    was = at;
+    at += max(gap * lerp(0.9, 0.62, rocky), 0.010 * at);
+  }
+  // 当たらなければ、空か、遠くのもやの中。稜線をかすめた所は、うすく描いて、なめらかにする
+  float miss = 1.0 - on;
+  if (miss > 0.5 && r.y < 0.0) return float4(1.0, 50.0, 0.0, 0.0);
+  if (miss > 0.5) { on = smoothstep(0.004, 0.0, near); at = best; was = best; }
+  if (on <= 0.0) return float4(0.0, 0.0, 0.0, 0.0);
+  for (int k = 0; k < 4; k++) {
+    float m = 0.5 * (was + at);
+    float3 u = o + r * m;
+    if (u.y < tall * relief(u.xz, rocky, few)) at = m; else was = m;
+  }
+  float3 g = o + r * at;
+  float e = 0.0022 * at + 0.002, n = clamp(11.0 - log2(at + 1.0) * 1.3, 5.0, 11.0), h = relief(g.xz, rocky, n), sand = saturate(1.0 - rocky * 8.0);
+  // 砂の上の、風の筋
+  float wind = sand * 0.05 * exp(-at * 0.25) * cos(dot(g.xz + 0.12 * noise(g.xz * 3.0), float2(17.0, 31.0)) + 3.0 * noise(g.xz * 2.0));
+  float3 m = normalize(float3((h - relief(g.xz + float2(e, 0.0), rocky, n)) * tall / e + wind * 0.5, 1.0, (h - relief(g.xz + float2(0.0, e), rocky, n)) * tall / e + wind));
+  // 影：太陽のほうへ進んで、さえぎるものをさがす
+  float lit = 1.0, spot = lerp(0.65 + 0.7 * cloud(g.xz * 5.0), 1.0, sand);
+  for (int j = 1; j <= 8; j++) {
+    float far = 0.03 + 0.05 * float(j * j);
+    float3 u = g + l * far;
+    lit = min(lit, 0.5 + 3.0 * (u.y - tall * relief(u.xz, rocky, 3.0)) / far);
+  }
+  lit = saturate(lit) * saturate(dot(m, l) * 1.2) * lerp(1.0, spot, 0.5);
+  // へこんだ所と、下を向いた所は暗い
+  float dim = saturate(0.45 + 1.1 * (h - relief(g.xz, rocky, 3.0)) + 0.5 * h) * (0.5 + 0.5 * m.y) * spot;
+  float top = snow <= 0.0 ? 1.0 : smoothstep(snow - 0.10, snow + 0.10, h + 0.12 * (noise(g.xz * 2.5) - 0.5));
+  return float4(on, floor(saturate(dim) * 100.0) + min(lit, 0.99), top * smoothstep(0.50, 0.75, m.y + 0.16 * noise(g.xz * 6.0)), exp(-at * 0.05));
+}
+//@ float3 ground(float3 c, float4 g, float3 rock, float3 cover, float3 glow, float3 haze, float fog)：land の仕上げ。c はうしろの空の色、rock は岩や砂の色、cover は積もるもの（雪・草・砂）の色、glow は日の光の色、haze は遠くのもやの色（skyColor の low と同じ色にする）、fog はもやの濃さ（1.0 は晴れ、4.0 は霧や水の中）
+float3 ground(float3 c, float4 g, float3 rock, float3 cover, float3 glow, float3 haze, float fog) {
+  float dim = floor(g.y) / 100.0;
+  float3 v = lerp(rock * (0.6 + 0.6 * dim), cover, g.z) * (haze * 0.7 * dim + glow * frac(g.y) * 1.6);
+  return lerp(c, lerp(haze, v, pow(g.w, fog)), g.x);
+}
+//@ float4 drift(float2 p, float k, float size, float many, float2 go, float t)：たくさん舞うものの、1枚の中の場所。k は層（0.0 がいちばん奥、5.0 がいちばん手前）、size は大きさ（花びらは 0.08、雪は 0.03）、many は量（0〜1）、go は流れる向きと速さ（降るなら float2(0.1, -0.25)、昇るなら float2(0.0, 0.2)）。.xy は1枚の中の場所（真ん中が 0、ふちが ±1）、.z は1枚ごとのでたらめな数、.w は光の当たり方（0〜1）
+float4 drift(float2 p, float k, float size, float many, float2 go, float t) {
+  // 奥（k が 0）は小さくたくさん、手前ほど大きく、速い
+  float big = size * (0.45 + 0.17 * k + 0.055 * k * k), room = 3.4;
+  // 層ごとに向きを変え、列ごとにずらす（ます目が見えないように）
+  float2 g = turn(p - go * t * (0.55 + 0.22 * k), 0.35 + 0.5 * k) / (big * room) + k * 19.3;
+  float col = floor(g.x);
+  g.y += 7.0 * dice(float2(col, k + 3.0));
+  float2 c = float2(col, floor(g.y));
+  float s = dice(c + k * 7.1), u = dice(c + 31.7), w = dice(c + 57.9);
+  if (u * 0.999 >= many) return float4(9.0, 9.0, 0.0, 0.0);
+  float2 at = 0.11 * (2.0 * float2(dice(c + 3.3), dice(c + 8.8)) - 1.0) + 0.05 * float2(sin(t * (0.9 + s) + s * 40.0), cos(t * (0.7 + u) + u * 40.0));
+  float2 v = turn((g - c - 0.5 - at) * room / (0.65 + 0.35 * dice(c + 77.1)), w * 6.283 + t * 1.6 * (s - 0.5) + 0.6 * sin(t * 1.1 + s * 20.0));
+  // ひらひらと、ひっくり返る
+  float flip = s * 9.0 + t * (0.7 + 1.2 * u);
+  v.x /= max(abs(cos(flip)), 0.18);
+  return float4(v, w, 0.35 + 0.65 * abs(sin(flip * 0.5 + 0.8)));
+}
+//@ float2 petal(float2 q, float soft)：桜の花びら。.x は形（0〜1）、.y は色に掛ける濃さ。q は drift の .xy、soft はふちのぼけ
+float2 petal(float2 q, float soft) {
+  // 根元は細く、先に切れこみがある
+  float y = saturate(q.y * 0.5 + 0.5), wide = 0.80 * pow(y, 0.65) * sqrt(saturate(1.10 - y)) * 1.45;
+  float d = max(abs(q.x) - wide, q.y - 0.72 - 0.75 * abs(q.x) + 0.9 * q.x * q.x);
+  float vein = 0.5 + 0.5 * cos(q.x * 15.0 / (0.30 + y));
+  return float2(smoothstep(soft, -soft, d) * smoothstep(-1.0, -0.9, q.y), 0.72 + 0.36 * y - 0.05 * vein * saturate(1.1 - y));
+}
+//@ float2 leaf(float2 q, float points, float soft)：葉。points が 1.0 なら木の葉、7.0 ならもみじ。返すものは petal と同じ
+float2 leaf(float2 q, float points, float soft) {
+  float a = atan2(q.x, q.y + 0.25), r = length(q + float2(0.0, 0.25)), d, vein;
+  if (points < 2.0) {
+    // 先のとがっただ円と、まん中の筋、ななめの筋
+    d = abs(q.x) - 0.48 * pow(saturate(1.0 - pow(abs(q.y - 0.1) / 0.88, 1.7)), 0.8) * (1.0 + 0.05 * sin(q.y * 40.0));
+    vein = max(smoothstep(0.045, 0.0, abs(q.x)), 0.6 * smoothstep(0.16, 0.0, abs(frac((q.y - 0.7 * abs(q.x)) * 5.0) - 0.5)));
+  } else {
+    // もみじのように、指を広げた形。まん中の指ほど長い
+    float wide = 4.9 / points, id = clamp(floor(a / wide + 0.5), 0.5 - 0.5 * points, 0.5 * points - 0.5), b = abs(a / wide - id);
+    float far = 1.18 - 0.62 * pow(abs(id * wide) / 2.4, 1.5);
+    d = 0.55 * (r - 0.30 - (far - 0.30) * pow(saturate(1.0 - 2.0 * b), 1.5) * (1.0 + 0.10 * sin(r * 38.0)));
+    vein = smoothstep(0.035, 0.0, r * abs(sin(a - id * wide)));
+  }
+  // じく
+  float stem = max(abs(q.x - 0.10 * q.y * q.y) - 0.022, max(q.y + 0.2, -0.98 - q.y));
+  return float2(smoothstep(soft, -soft, min(d, stem)), 0.95 - 0.35 * vein + 0.30 * (noise(q * 4.0) - 0.5));
+}
+//@ float2 flake(float2 q, float id, float soft)：雪の結晶。id は drift の .z。soft を 0.25 より大きくすると、丸い雪の粒になる。返すものは petal と同じ
+float2 flake(float2 q, float id, float soft) {
+  // 六つに折りたたんで、枝を描く。ぼけるほど、丸い粒になる
+  float r = length(q), a = abs(frac(atan2(q.x, q.y) / 1.0471976 + 0.5) - 0.5) * 1.0471976, d = r - 0.10, blur = saturate(soft * 5.0 - 0.5);
+  float2 v = r * float2(cos(a), sin(a));
+  d = min(d, max(v.y - 0.035, v.x - 0.92));
+  for (int i = 0; i < 3; i++) {
+    float k = float(i), at = 0.28 + 0.24 * k + 0.10 * (dice(float2(id * 91.0, k)) - 0.5);
+    float2 b = float2(0.5 * (v.x - at) + 0.866 * v.y, 0.5 * v.y - 0.866 * (v.x - at));
+    d = min(d, max(abs(b.y) - 0.028, max(-b.x, b.x - (0.34 - 0.07 * k) * (0.5 + dice(float2(id * 57.0, k + 4.0))))));
+  }
+  return float2(smoothstep(soft, -soft, lerp(d, r - 0.5, blur)), 1.0);
 }
