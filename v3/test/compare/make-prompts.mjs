@@ -30,6 +30,7 @@ const WITHOUT = rules + `
 const topics = {
   night: "夜の街", sea: "海", rain: "雨の窓", esea: "電子の海", deep: "深海", memory: "記憶", sunset: "夕焼け", cloudsea: "雲海", storm: "嵐の海", moon: "月夜", summer: "夏の空",
   bonfire: "焚き火", blast: "爆発", magic: "青い魔法の炎", candle: "ろうそくの明かり", volcano: "火山の噴火", snowmt: "雪山", desert: "砂漠", mars: "火星", lake: "山にかこまれた湖", sakura: "桜吹雪", momiji: "紅葉", snow: "しんしんと降る雪", heart: "ハートが舞う",
+  cyber: "サイバー感のあるめちゃくちゃかっこいいやつ", holo: "ホログラムの浮かぶ未来都市", fireworks: "夜空の花火", dragon: "夜の街を飛ぶ光の龍", harbor: "港の夜景", magictown: "街の上に浮かぶ巨大な魔法陣",
 };
 mkdirSync(OUT + "prompts", { recursive: true });
 mkdirSync(OUT + "answers", { recursive: true });

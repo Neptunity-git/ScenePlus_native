@@ -22,29 +22,32 @@ function formOf([, type, args]: RegExpMatchArray): string {
   return `${type}(${args!.split(",").map((a) => a.trim().replace(/\s+\w+$/, "")).join(",")})`;
 }
 const tell = (list: typeof TOOLS) => list.map((t) => `- ${t.say}\n`).join("");
-type Scene = { name: string; words: string[]; not: string[]; needs: string[]; tools: typeof TOOLS; usual: boolean; rule: string };
+type Scene = { name: string; words: string[]; not: string[]; needs: string[]; instead: string[]; tools: typeof TOOLS; usual: boolean; rule: string };
 /** 場面を描く道具の組（scenes.md）。お願いの言葉に合う組だけを、頼む文に入れる（ADR 0040） */
 export const SCENES: Scene[] = lf(sceneText).split(/^# /m).slice(1).map((s) => {
   const words = (key: string) => s.match(new RegExp(`^${key}: (.+)$`, "m"))?.[1]!.split(" ") ?? [];
-  return { name: s.slice(0, s.indexOf("\n")), words: words("言葉"), not: words("除く"), needs: words("ともに"), usual: words("迷ったら").length > 0, tools: words("道具").map((n) => TOOLS.find((t) => t.name === n)!), rule: s.trimEnd().split("\n").at(-1)! };
+  return { name: s.slice(0, s.indexOf("\n")), words: words("言葉"), not: words("除く"), needs: words("ともに"), instead: words("代わり"), usual: words("迷ったら").length > 0, tools: words("道具").map((n) => TOOLS.find((t) => t.name === n)!), rule: s.trimEnd().split("\n").at(-1)! };
 });
-/** お願いの言葉か、いまのコードに合う組。いっしょに要る組も足す。お願いがまだ無いときは、いろいろなお題に使える組（迷ったら: 渡す）にする */
+/** お願いの言葉か、いまのコードに合う組。いっしょに要る組（ともに）も足す。代わりになる組（代わり）は、その組も合うときだけ、入れ替える。お願いがまだ無いときは、いろいろなお題に使える組（迷ったら: 渡す）にする */
 export function scenesFor(want: string, code = ""): Scene[] {
+  const used = (s: Scene) => s.tools.some((t) => calls(code, t.name));
   const hit = SCENES.filter((s) => {
     if (!want.trim() && s.usual) return true;
     const w = s.not.reduce((t, x) => t.replaceAll(x, "　"), want.toLowerCase());
-    return s.words.some((x) => w.includes(x)) || s.tools.some((t) => calls(code, t.name));
-  });
-  return SCENES.filter((s) => hit.includes(s) || hit.some((h) => h.needs.includes(s.name)));
+    return s.words.some((x) => w.includes(x)) || used(s);
+  }).filter((s, _, hit) => used(s) || s.instead.every((n) => hit.some((h) => h.name === n)));
+  return SCENES.filter((s) => (hit.includes(s) || hit.some((h) => h.needs.includes(s.name))) && !hit.some((h) => h.instead.includes(s.name)));
 }
 const BASIC = tell(TOOLS.filter((t) => !t.say.startsWith("（中で使う）") && !SCENES.some((s) => s.tools.includes(t))));
-const craftOf = (scenes: Scene[]) => lf(rules) + lf(craft).replace("{{TOOLS}}\n", () => BASIC).replace("{{EXAMPLE}}", () => lf(example).trim())
-  .replace("{{SCENES}}", () => (scenes.length ? `\n### 場面を描く道具（写真のような質になる。お願いに合うなら、必ずこれで描く）\n${scenes.map((s) => `【${s.name}】${s.rule}\n${tell(s.tools)}`).join("")}` : ""));
+/** 街の番号（どんな街並みになるか）。AI に選ばせると、いつも同じ番号になるので、お願いの言葉から決めて渡す */
+const townOf = (want: string) => [...want].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 499, 7);
+const craftOf = (scenes: Scene[], want: string) => lf(rules) + lf(craft).replace("{{TOOLS}}\n", () => BASIC).replace("{{EXAMPLE}}", () => lf(example).trim())
+  .replace("{{SCENES}}", () => (scenes.length ? `\n### 場面を描く道具（写真のような質になる。お願いに合うなら、必ずこれで描く）\n${scenes.some((s) => s.name.endsWith("夜の街")) ? `今回の街の番号は ${townOf(want)}.0。\n` : ""}${scenes.map((s) => `【${s.name}】${s.rule}\n${tell(s.tools)}`).join("")}` : ""));
 /** 一から作ってもらうとき。どの組に合うか分からないお題（「記憶」など）でも、AI が場面を選べるように、お願いが無いときと同じ組を渡す */
 export const freshScenes = (want: string) => { const s = scenesFor(want); return s.length ? s : scenesFor(""); };
-const fresh = (want: string) => craftOf(freshScenes(want));
+const fresh = (want: string) => craftOf(freshScenes(want), want);
 /** いまあるものを変えてもらうときは、手本と手順の代わりに、その素材そのものを渡す */
-const based = (want: string, code: string) => craftOf(scenesFor(want, code)).split("\n## 質を上げる手順")[0]!;
+const based = (want: string, code: string) => craftOf(scenesFor(want, code), want).split("\n## 質を上げる手順")[0]!;
 /** 頼む文に入る組の名前。画面で伝える */
 export const scenesTold = (want: string, from?: Node) => (from ? scenesFor(want, withoutTools(from.code)) : freshScenes(want)).map((s) => s.name);
 
@@ -56,8 +59,12 @@ export function materialOf(g: Graph): Node | null {
   return n && isMaterial(n) ? n : null;
 }
 
-/** コードから、こちらで足した道具を抜く（頼む文を短くするため） */
-export const withoutTools = (code: string) => TOOLS.reduce((s, t) => s.replace(t.code + "\n", () => ""), lf(code));
+/** コードから、こちらで足した道具を抜く（頼む文を短くするため）。2026-12-27 までの city（1つの長い関数）も抜く。いまの city は同じ街を描くので、答えには、いまのものが足される */
+export function withoutTools(code: string): string {
+  const rest = TOOLS.reduce((s, t) => s.replace(t.code + "\n", () => ""), lf(code));
+  return drop(rest, functionsOf(rest).filter((f) => f.name === "city" && rest.slice(f.from, f.to).includes(OLD_CITY)));
+}
+const OLD_CITY = "float3 o = skyEye(0.5 + 0.8 * tall, t * 0.15), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);";
 /** つまみで変えた値を、コードの中の初めの値にする。AI は、コードしか見ないため */
 export function bake(n: Node): string {
   return boxOf(n).inputs.reduce((code, a) => {

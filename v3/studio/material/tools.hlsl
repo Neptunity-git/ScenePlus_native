@@ -293,79 +293,88 @@ float3 cloudy(float3 c, float4 w, float3 lit, float3 shade) {
   // 遠い雲ほど、空の色に溶ける。太陽の丸は、透けて見えないようにする
   return lerp(c, lerp(min(c, lerp(shade, lit, 0.7)), body, w.w), w.x);
 }
-//@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t)：高い所から見わたす、立体の夜の街の色（ビル・窓明かり・車の流れる通り・もや・夜空の全部入り）。これだけで写真として完成しているので、お願いに無いもの（bokeh・stars・雨・雲など）を上に重ねない。night・warm・cool は夜・暖かい明かり・冷たい明かりの色、tall は見る高さ（1 はビルの間、3 は展望台、4 は空の上）、t を進めると前へ飛ぶ（t は「time * 速さ + 街の番号」。街の番号は 0〜500 のどれかで、番号ごとに街並みが変わる。お願いに合わせて、毎回ちがう番号を選ぶ）。空は p.y が 0.2 * tall より上。重いので、1つの点につき2回まで
-float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {
+//@ （中で使う）float cityHigh(float2 c)：ます c に建つビルの高さ
+float cityHigh(float2 c) {
+  float s = dice(c + 3.7), big = noise(c * 0.23 + 5.1);
+  return 0.25 + 0.7 * s * s + 3.4 * pow(dice(c + 9.2), 2.5) * smoothstep(0.30, 0.75, big) * smoothstep(1.0, 4.0, abs(c.x + 0.5));
+}
+//@ （中で使う）float3 cityBox(float2 c, float k, float h)：ビルの1段の大きさ。k は 0 が下の広い段、1 が上の塔、2 が屋上の小さな箱。.xy は横と奥の幅の半分、.z はてっぺんの高さ
+float3 cityBox(float2 c, float k, float h) {
+  float s = dice(c + 3.7), thin = min(k, 1.0), top = step(1.5, k);
+  float2 w = float2(0.36, 0.36) - 0.10 * float2(dice(c + 1.3), dice(c + 2.9)) - thin * (0.03 + 0.12 * s * float2(dice(c + 4.1), dice(c + 6.7)));
+  w = lerp(w, w * float2(0.25 + 0.4 * dice(c + 11.0), 0.25 + 0.4 * dice(c + 12.0)), top);
+  return float3(w, h * lerp(lerp(0.45, 1.0, step(0.6, s)), 1.0, thin) + top * (0.03 + 0.05 * s));
+}
+//@ float4 cityAt(float2 p, float tall, float t)：画面の場所 p に見えている、街の中の場所。.x は横（0 が大通りで、通りは 1 ごと）、.y は地面からの高さ（ビルは 0.3〜4）、.z は奥へ（手前 1、遠く 20）。.w は中で使う。tall は見る高さのつまみ（0.5..4.0 で、初めは 2.4 くらい。1 はビルの間、3 は展望台）、t は「time * 0.4 + 街の番号」
+float4 cityAt(float2 p, float tall, float t) {
+  float3 o = skyEye(0.5 + 0.8 * tall, t * 0.15), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);
+  // 1ますに1つ建つビルを、手前から順に調べる
+  float2 c = floor(o.xz), way = float2(r.x < 0.0 ? -1.0 : 1.0, r.z < 0.0 ? -1.0 : 1.0), inv = 1.0 / (abs(r.xz) + 0.00001), next = (way * (c - o.xz) + 0.5 + 0.5 * way) * inv;
+  float3 rinv = 1.0 / (abs(r) + 0.00001), rs = float3(way.x, r.y < 0.0 ? -1.0 : 1.0, way.y);
+  // 当たった面：0 は空、1 は地面、2 は屋上、3 と 4 は壁。段（0〜2）ごとに 5 を足す
+  float face = 0.0, dist = 60.0;
+  for (int i = 0; i < 56; i++) {
+    float h = cityHigh(c);
+    for (int j = 0; j < 3; j++) {
+      float k = float(j);
+      float3 w = cityBox(c, k, h);
+      float2 off = step(1.5, k) * 0.5 * (w.xy - 0.06) * (2.0 * float2(dice(c + 14.0), dice(c + 15.0)) - 1.0);
+      float3 m = float3(c.x + 0.5 + off.x, 0.5 * w.z, c.y + 0.5 + off.y), b = float3(w.x, 0.5 * w.z, w.y);
+      float3 a = (m - o) * rs * rinv, e = b * rinv, t0 = a - e, t1 = a + e;
+      float tn = max(t0.x, max(t0.y, t0.z)), tf = min(t1.x, min(t1.y, t1.z));
+      if (tn < tf && tn > 0.0 && tn < dist) { dist = tn; face = 5.0 * k + (t0.x >= tn ? 3.0 : (t0.y >= tn ? 2.0 : 4.0)); }
+    }
+    float go = min(next.x, next.y);
+    if (face > 0.5 || go > 60.0) break;
+    if (next.x < next.y) { next.x += inv.x; c.x += way.x; } else { next.y += inv.y; c.y += way.y; }
+  }
+  float down = r.y < -0.0001 ? -o.y / r.y : 1000.0;
+  if (down < dist) { dist = down; face = 1.0; }
+  return float4(r.x * dist, o.y + r.y * dist, r.z * dist, dist + 100.0 * face);
+}
+//@ float3 cityLit(float2 p, float4 g, float3 night, float3 warm, float3 cool, float tall, float t)：cityAt の仕上げ。窓明かり・車・もや・夜空まで入った、街の色。night は夜、warm は多いほうの明かり、cool は少ないほうの明かりの色
+float3 cityLit(float2 p, float4 g, float3 night, float3 warm, float3 cool, float tall, float t) {
   float3 o = skyEye(0.5 + 0.8 * tall, t * 0.15), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);
   float3 lamp = lerp(warm, float3(1.0, 0.85, 0.65), 0.35);
+  float code = floor(g.w / 100.0), dist = g.w - 100.0 * code, step3 = floor((code - 0.5) / 5.0), face = code - 5.0 * step3;
   // 空：地平線に近いほど、街の明かりで明るい
   float up = max(r.y, 0.0);
   float3 haze = night * 0.55 + lamp * 0.13, sky = lerp(haze, night * 0.20, smoothstep(0.0, 0.45, up));
-  sky += lamp * 0.10 * smoothstep(0.35, 0.9, cloud(r.xz / (up + 0.12) * 0.5 + t * 0.01)) * exp(-up * 5.0);
-  float3 col = sky;
-  float far = 60.0, glow = 0.0;
-  // 1ますに1つ建つ建物を、手前から順に調べる
-  float2 c = floor(o.xz), way = float2(r.x < 0.0 ? -1.0 : 1.0, r.z < 0.0 ? -1.0 : 1.0), inv = 1.0 / (abs(r.xz) + 0.00001), next = (way * (c - o.xz) + 0.5 + 0.5 * way) * inv;
-  float3 rinv = 1.0 / (abs(r) + 0.00001), rs = float3(way.x, r.y < 0.0 ? -1.0 : 1.0, way.y);
-  float hit = 0.0, dist = far;
-  float2 at = c;
-  float3 n = float3(0.0, 0.0, 0.0), mid = n, size = n;
-  for (int i = 0; i < 56; i++) {
-    float s = dice(c + 3.7), big = noise(c * 0.23 + 5.1);
-    float h = 0.25 + 0.7 * s * s + 3.4 * pow(dice(c + 9.2), 2.5) * smoothstep(0.30, 0.75, big) * smoothstep(1.0, 4.0, abs(c.x + 0.5));
-    // 下の広い段・上の塔・屋上の小さな箱の3段
-    for (int k = 0; k < 3; k++) {
-      float thin = min(float(k), 1.0), top = step(1.5, float(k));
-      float2 w = float2(0.36, 0.36) - 0.10 * float2(dice(c + 1.3), dice(c + 2.9)) - thin * (0.03 + 0.12 * s * float2(dice(c + 4.1), dice(c + 6.7)));
-      w = lerp(w, w * float2(0.25 + 0.4 * dice(c + 11.0), 0.25 + 0.4 * dice(c + 12.0)), top);
-      float hh = h * lerp(lerp(0.45, 1.0, step(0.6, s)), 1.0, thin) + top * (0.03 + 0.05 * s);
-      float2 off = top * 0.5 * (w - 0.06) * (2.0 * float2(dice(c + 14.0), dice(c + 15.0)) - 1.0);
-      float3 m = float3(c.x + 0.5 + off.x, 0.5 * hh, c.y + 0.5 + off.y), b = float3(w.x, 0.5 * hh, w.y);
-      float3 a = (m - o) * rs * rinv, e = b * rinv, t0 = a - e, t1 = a + e;
-      float tn = max(t0.x, max(t0.y, t0.z)), tf = min(t1.x, min(t1.y, t1.z));
-      if (tn < tf && tn > 0.0 && tn < dist) {
-        dist = tn; hit = 1.0 + top; at = c; mid = m; size = b;
-        n = t0.x >= tn ? float3(-rs.x, 0.0, 0.0) : (t0.y >= tn ? float3(0.0, -rs.y, 0.0) : float3(0.0, 0.0, -rs.z));
-      }
-    }
-    float go = min(next.x, next.y);
-    if (hit > 0.5 || go > far) break;
-    if (next.x < next.y) { next.x += inv.x; c.x += way.x; } else { next.y += inv.y; c.y += way.y; }
-  }
-  // 地面：通りの明かりと、車の列
-  float floorAt = r.y < -0.0001 ? -o.y / r.y : 1000.0;
-  if (floorAt < dist && floorAt < far) {
-    dist = floorAt;
-    float2 g = o.xz + r.xz * dist, q = frac(g + 0.5) - 0.5;
-    float2 road = float2(smoothstep(0.13, 0.09, abs(q.x)), smoothstep(0.13, 0.09, abs(q.y)));
-    float wet = 0.6 + 0.8 * noise(g * 9.0);
+  sky += lamp * 0.10 * smoothstep(0.35, 0.9, cloud(r.xz / (up + 0.12) * 0.5 + t * 0.01)) * exp(-up * 5.0) * smoothstep(-0.10, 0.0, r.y);
+  if (code < 0.5) return sky;
+  float3 col, u = float3(g.x, g.y, g.z + o.z);
+  float2 c = floor(u.xz);
+  if (code < 1.5) {
+    // 地面：通りの明かりと、車の列
+    float2 q = frac(u.xz + 0.5) - 0.5, road = float2(smoothstep(0.13, 0.09, abs(q.x)), smoothstep(0.13, 0.09, abs(q.y)));
+    float wet = 0.6 + 0.8 * noise(u.xz * 9.0);
     col = night * 0.10 + lamp * (0.06 + 0.34 * max(road.x, road.y)) * wet;
-    float fade = 1.0 / (1.0 + dist * 0.10);
     // 車：右側と左側で、向きと色が違う
-    float side = q.x > 0.0 ? 1.0 : -1.0, lane = abs(q.x) - 0.045, z = g.y * 7.0 + side * t * 1.5 + 7.0 * dice(float2(floor(g.x + 0.5), side));
-    float car = step(0.35, dice(float2(floor(z), floor(g.x + 0.5) * 2.0 + side))) * exp(-pow((frac(z) - 0.5) * 9.0, 2.0)) * exp(-lane * lane * 6000.0);
+    float side = q.x > 0.0 ? 1.0 : -1.0, lane = abs(q.x) - 0.045, z = u.z * 7.0 + side * t * 1.5 + 7.0 * dice(float2(floor(u.x + 0.5), side));
+    float car = step(0.35, dice(float2(floor(z), floor(u.x + 0.5) * 2.0 + side))) * exp(-pow((frac(z) - 0.5) * 9.0, 2.0)) * exp(-lane * lane * 6000.0);
     col += (side > 0.0 ? float3(1.0, 0.10, 0.04) : float3(1.0, 0.92, 0.75)) * car * 4.0;
-    side = q.y > 0.0 ? 1.0 : -1.0; lane = abs(q.y) - 0.045; z = g.x * 7.0 + side * t * 1.5 + 7.0 * dice(float2(side, floor(g.y + 0.5)));
-    car = step(0.45, dice(float2(floor(z), floor(g.y + 0.5) * 2.0 + side + 50.0))) * exp(-pow((frac(z) - 0.5) * 9.0, 2.0)) * exp(-lane * lane * 6000.0);
+    side = q.y > 0.0 ? 1.0 : -1.0; lane = abs(q.y) - 0.045; z = u.x * 7.0 + side * t * 1.5 + 7.0 * dice(float2(side, floor(u.z + 0.5)));
+    car = step(0.45, dice(float2(floor(z), floor(u.z + 0.5) * 2.0 + side + 50.0))) * exp(-pow((frac(z) - 0.5) * 9.0, 2.0)) * exp(-lane * lane * 6000.0);
     col += (side > 0.0 ? float3(1.0, 0.10, 0.04) : float3(1.0, 0.92, 0.75)) * car * 3.4;
     // 街灯
-    float2 l = float2(abs(q.x) - 0.11, frac(g.y * 4.0) - 0.5);
+    float2 l = float2(abs(q.x) - 0.11, frac(u.z * 4.0) - 0.5);
     col += lamp * 2.2 * exp(-l.x * l.x * 6000.0 - l.y * l.y * 90.0);
-  } else if (hit > 0.5) {
-    float3 g = o + r * dist, u = g - mid;
-    float s = dice(at + 21.0), kind = dice(at + 33.0);
-    float3 wall = lerp(night, float3(0.35, 0.33, 0.32), 0.35) * (0.10 + 0.10 * s);
-    if (abs(n.y) > 0.5) {
-      col = wall * (0.5 + 0.8 * noise(g.xz * 30.0)) + lamp * 0.012;
-      float2 edge = size.xz - abs(u.xz);
-      col += lerp(warm, cool, s) * 0.5 * step(0.7, kind) * step(hit, 1.5) * smoothstep(0.012, 0.004, min(edge.x, edge.y));
-    } else if (hit > 1.5) {
+  } else {
+    float s = dice(c + 21.0), kind = dice(c + 33.0);
+    float3 wall = lerp(night, float3(0.35, 0.33, 0.32), 0.35) * (0.10 + 0.10 * s), box = cityBox(c, step3, cityHigh(c));
+    if (face < 2.5) {
+      col = wall * (0.5 + 0.8 * noise(u.xz * 30.0)) + lamp * 0.012;
+      float2 edge = box.xy - abs(u.xz - c - 0.5);
+      col += lerp(warm, cool, s) * 0.5 * step(0.7, kind) * step(step3, 1.5) * smoothstep(0.012, 0.004, min(edge.x, edge.y));
+    } else if (step3 > 1.5) {
       col = wall * 1.3;
     } else {
-      float side = abs(n.x) > 0.5 ? u.z : u.x;
-      float2 grid = float2(34.0 + 22.0 * s, 36.0 + 14.0 * kind), f = float2(side, g.y) * grid, id = floor(f), q = frac(f) - 0.5;
-      float2 seed = id + at * 17.0 + n.xz * 5.0;
+      float flank = step(face, 3.5), side = flank > 0.5 ? u.z - c.y - 0.5 : u.x - c.x - 0.5;
+      float2 n = flank > 0.5 ? float2(r.x < 0.0 ? 1.0 : -1.0, 0.0) : float2(0.0, r.z < 0.0 ? 1.0 : -1.0);
+      float2 grid = float2(34.0 + 22.0 * s, 36.0 + 14.0 * kind), f = float2(side, u.y) * grid, id = floor(f), q = frac(f) - 0.5;
+      float2 seed = id + c * 17.0 + n * 5.0;
       // 階ごと・窓ごとに、ついているかを決める
-      float storey = dice(float2(id.y, at.x * 7.0 + at.y * 13.0)), one = dice(seed);
+      float storey = dice(float2(id.y, c.x * 7.0 + c.y * 13.0)), one = dice(seed);
       float on = kind > 0.55 ? step(0.45, storey) * step(0.25, one) : step(0.68, one);
       float blur = saturate(dist * 0.0011 * grid.y - 0.12);
       float2 pane = float2(kind > 0.55 ? 0.46 : 0.30, 0.30);
@@ -375,20 +384,55 @@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float 
       shine = lerp(shine, mean * (0.6 + 0.8 * one), blur);
       float3 tint = lerp(warm, cool, smoothstep(0.45, 0.75, 0.75 * s + 0.35 * dice(seed + 8.0)));
       tint = lerp(tint, float3(1.0, 0.93, 0.82), 0.35);
-      col = wall * (0.6 + 0.4 * abs(n.x)) + tint * shine * 2.8;
+      col = wall * (0.6 + 0.4 * flank) + tint * shine * 2.8;
       // 通りの明かりが、下の階を照らす
-      col += lamp * 0.75 * exp(-g.y * 8.0) + lamp * 0.07 * exp(-g.y * 1.6);
+      col += lamp * 0.75 * exp(-u.y * 8.0) + lamp * 0.07 * exp(-u.y * 1.6);
       // 屋上のふちの明かり
-      col += tint * 0.8 * step(0.78, dice(at + 41.0)) * smoothstep(0.020, 0.010, size.y - u.y);
+      col += tint * 0.8 * step(0.78, dice(c + 41.0)) * smoothstep(0.020, 0.010, box.z - u.y);
     }
   }
   // 通りの上の空気も、下から照らされて光る
-  float low = r.y < -0.0001 ? exp(-max(o.y + r.y * dist, 0.0) * 2.2) : 0.0;
-  col += lamp * 0.10 * low * (1.0 - exp(-dist * 0.12));
+  col += lamp * 0.10 * (r.y < -0.0001 ? exp(-max(u.y, 0.0) * 2.2) : 0.0) * (1.0 - exp(-dist * 0.12));
   // 遠いほど、もやに溶ける
-  float fog = 1.0 - exp(-dist * 0.035 - dist * dist * 0.0010);
-  col = lerp(col, lerp(haze, sky, step(0.0, r.y)), dist < far ? fog : 1.0);
-  return col;
+  return lerp(col, lerp(haze, sky, step(0.0, r.y)), 1.0 - exp(-dist * 0.035 - dist * dist * 0.0010));
+}
+//@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t)：高い所から見わたす、立体の夜の街の色（ビル・窓明かり・車の流れる通り・もや・夜空の全部入り）。これだけで写真として完成しているので、お願いに無いもの（bokeh・stars・雨・雲など）を上に重ねない。night・warm・cool は夜・暖かい明かり・冷たい明かりの色、tall は見る高さ（1 はビルの間、3 は展望台、4 は空の上）、t を進めると前へ飛ぶ（t は「time * 速さ + 街の番号」。街の番号は 0〜500 のどれかで、番号ごとに街並みが変わる。お願いに合わせて、毎回ちがう番号を選ぶ）。空は p.y が 0.2 * tall より上。重いので、1つの点につき2回まで
+float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {
+  return cityLit(p, cityAt(p, tall, t), night, warm, cool, tall, t);
+}
+//@ （中で使う）float3 citySpot(float3 at, float tall)：画面の場所 at.xy の、奥へ at.z だけ進んだ所。目の真下の地面が (0,0,0)
+float3 citySpot(float3 at, float tall) {
+  float3 m = skySun(at.xy + float2(0.25, 0.0), 0.2 * tall);
+  return skyEye(0.5 + 0.8 * tall, 0.0) + m / max(m.z, 0.2) * at.z;
+}
+//@ float3 holo(float2 p, float4 g, float3 at, float lie, float tall)：街の空中に浮かぶ、見えない板。.xy は板の上の場所（uv と同じ数え方で、真ん中が 0）、.z は見えている量（ビルに隠れると 0）。at は板の真ん中（.xy は画面の場所、.z は奥行き）。lie は寝かせ方（0.0 は立てる、1.0 は地面と平行）
+float3 holo(float2 p, float4 g, float3 at, float lie, float tall) {
+  float3 m = citySpot(at, tall), o = skyEye(0.5 + 0.8 * tall, 0.0), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);
+  float a = lie * 1.5707963, far = g.w - 100.0 * floor(g.w / 100.0);
+  float3 v = float3(0.0, cos(a), sin(a)), n = float3(0.0, sin(a), -cos(a));
+  float k = dot(m - o, n) / (abs(dot(r, n)) < 0.0001 ? 0.0001 : dot(r, n));
+  if (k <= 0.0) return float3(9.0, 9.0, 0.0);
+  float3 q = o + r * k - m;
+  return float3(float2(q.x, dot(q, v)) * 1.7 / at.z, saturate((far - k) * 12.0) * exp(-k * 0.03));
+}
+//@ float cityGlow(float2 p, float4 g, float3 at, float wide, float tall)：at に浮かぶ光が、まわりのビル・ぬれた通り・もやを照らす明るさ。wide は届く広さ
+float cityGlow(float2 p, float4 g, float3 at, float wide, float tall) {
+  float3 m = citySpot(at, tall), o = skyEye(0.5 + 0.8 * tall, 0.0), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall), l = m - g.xyz;
+  float code = floor(g.w / 100.0), far = g.w - 100.0 * code, face = code - 5.0 * floor((code - 0.5) / 5.0), w = wide * at.z / 1.7;
+  // もや：目から見えている面までの間で、光のそばを通る所ほど明るい
+  float3 e = o + r * clamp(dot(m - o, r), 0.0, far) - m;
+  float v = 0.10 / (1.0 + 5.0 * dot(e, e) / (w * w));
+  if (code < 0.5) return v;
+  float3 n = face < 2.5 ? float3(0.0, 1.0, 0.0) : (face < 3.5 ? float3(r.x < 0.0 ? 1.0 : -1.0, 0.0, 0.0) : float3(0.0, 0.0, r.z < 0.0 ? 1.0 : -1.0));
+  float near = 1.0 / (1.0 + dot(l, l) / (w * w)), wet = face < 1.5 ? 1.0 : 0.35;
+  v += near * near * (0.15 + 0.85 * saturate(dot(n, normalize(l)))) * (face < 1.5 ? 0.45 : 0.30) * (0.7 + 0.6 * noise(g.xz * 9.0 + g.y * 31.0));
+  if (face < 2.5) {
+    // ぬれた面に、縦に長くにじんで映る
+    float3 d = reflect(r, n);
+    e = g.xyz + d * max(dot(l, d), 0.0) - m;
+    v += wet * 0.8 * exp(-(e.x * e.x + e.z * e.z + 0.15 * e.y * e.y) / (0.12 * w * w)) * (0.4 + 0.9 * noise(g.xz * 14.0));
+  }
+  return v * exp(-far * 0.02);
 }
 //@ （中で使う）float3 swell(float2 q, float t, float n, float far)：水面のうねり。.x は高さ（0〜1）、.yz は q の横と奥へのかたむき。n は重ねる波の数、far は1点が水面で覆う広さ（それより細かい波は消す）
 float3 swell(float2 q, float t, float n, float far) {
