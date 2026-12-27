@@ -34,7 +34,7 @@ export function materialOf(g: Graph): Node | null {
 }
 
 /** コードから、こちらで足した道具を抜く（頼む文を短くするため） */
-const withoutTools = (code: string) => TOOLS.reduce((s, t) => s.replace(t.code + "\n", () => ""), lf(code));
+export const withoutTools = (code: string) => TOOLS.reduce((s, t) => s.replace(t.code + "\n", () => ""), lf(code));
 /** つまみで変えた値を、コードの中の初めの値にする。AI は、コードしか見ないため */
 export function bake(n: Node): string {
   return boxOf(n).inputs.reduce((code, a) => {
@@ -52,7 +52,7 @@ export const askNewText = (want: string, base?: Node) => {
   const wish = want.trim() || "作りたい素材は、次に伝えます。";
   return base ? `${BASED}${lf(remix)}\n## 土台の素材\n${fence(withoutTools(titled(base, bake(base))))}\n\n## お願い\n土台の素材を、次のように作り変えてください：${wish}\n` : `${FRESH}\n## お願い\n${wish}\n`;
 };
-const wrongText = (code: string, troubles: Wrong[]) => {
+export const wrongText = (code: string, troubles: Wrong[]) => {
   const lines = code.split("\n");
   // 行の番号は、抜いた道具の分だけずれるので、その行の中身で伝える
   return `うまく動かないところ：\n${troubles.map((t) => `- ${t.line && lines[t.line - 1]?.trim() ? `「${lines[t.line - 1]!.trim()}」の行：` : ""}${t.text}${t.raw && t.raw !== t.text ? `（${t.raw}）` : ""}`).join("\n")}\n`;

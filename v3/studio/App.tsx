@@ -1,7 +1,7 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Effect, Html } from "../engine/effect";
-import { boxOf, liveWires, lookOf, nodeOf, single, type Kind, type Node } from "../engine/graph";
+import { boxOf, liveWires, lookOf, mainType, MARK, nodeOf, single, type Kind, type Node } from "../engine/graph";
 import type { PageNote } from "../engine/page-messages";
 import { makesSound } from "../engine/pages";
 import type { Part } from "../engine/parts";
@@ -11,6 +11,7 @@ import type { Trouble } from "../engine/shader";
 import type { Backend, Board, Busy, Exported, Mine, MyBox, PanelStart, Settings } from "./backend";
 import * as b from "./board";
 import { AskAi } from "./AskAi";
+import { AskBox } from "./AskBox";
 import { BoxCode } from "./BoxCode";
 import { copyText } from "./copy";
 import type { Draft } from "./draft";
@@ -40,6 +41,7 @@ import { Library, type View } from "./Library";
 import { BoxPanel, Hints, MakeBar, ShowPanel, Switch, type Edit } from "./Make";
 import { Monitor, type MonitorHandle } from "./Monitor";
 import { Name } from "./Name";
+import { partOfNew, type NewBox } from "./newbox";
 import { Nodes, type Picked, type Views } from "./Nodes";
 import { pack, packBox, packHtml, sameAs, unpack, type GotBox, type GotEffect, type GotHtml, type Unpacked } from "./pack";
 import { SetBar } from "./SetBar";
@@ -70,9 +72,10 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const [lit, setLit] = useState<ReadonlySet<string>>(new Set());
   const [thumbs, setThumbs] = useState<ReadonlyMap<string, string>>(new Map());
   const [dialog, setDialog] = useState(false);
-  /** 生成AI に頼む画面を出している。box：選んでいる箱だけを頼む */
-  const [asking, setAsking] = useState<"all" | "box" | null>(null);
-  const ask = (what: "all" | "box") => { (document.activeElement as HTMLElement | null)?.blur(); setAsking(what); };
+  /** 生成AI に頼む画面を出している。box：選んでいる箱だけを頼む / new：新しい箱を1つ頼む */
+  const [asking, setAsking] = useState<"all" | "box" | "new" | null>(null);
+  const ask = (what: "all" | "box" | "new") => { (document.activeElement as HTMLElement | null)?.blur(); setAsking(what); };
+  const askNew = useCallback(() => ask("new"), []);
   /** 書き出したもの。kept：鍵ではないと言われた文字 */
   const [exported, setExported] = useState<{ out: Out; made: Exported; secrets: Secret[]; kept: ReadonlySet<string> } | null>(null);
   const [unity, setUnity] = useState<(UnityState & { id: string }) | null>(null);
@@ -297,6 +300,14 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     editLatest.current(() => next, `箱${id}を足す`);
     setPicked({ node: id });
   }, []);
+  /** AI に作ってもらった箱を、開いている作品に置く。つなぐのは、使う人がする（ADR 0038） */
+  const useNewBox = async (b: NewBox) => {
+    const [made] = await mended([b]);
+    setAsking(null);
+    addBox(partOfNew(made!));
+    const type = mainType(made!);
+    say(`箱「${b.name}」を置きました。${MARK[type]} から線を引いて、${type === "image" ? "「画面」か、ほかの箱" : "ほかの箱"}の ${MARK[type]} につないでください`);
+  };
   const keepBox = (n: Node, old?: MyBox) => {
     if (boxOf(n).problem || troubles.some((t) => t.box === n.id)) return say("うまく動いていない箱です。直してから入れてください");
     const made = copyBox(n, shelf.list, old);
@@ -691,7 +702,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </Fragment>}
       {draft && <Fragment>
         {dock.frame}
-        {dock.shown("tools") && <div className="pane" style={dock.style("tools")}><Toolbox mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox} onGive={exportBox}
+        {dock.shown("tools") && <div className="pane" style={dock.style("tools")}><Toolbox onAskAi={askNew} mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox} onGive={exportBox}
           mineSeen={dock.kinds.includes("mine") && dock.shown(kindPane("mine"))} onApart={dock.openKind} onGrab={dock.grabKind} /></div>}
         {dock.kinds.map((c) => dock.shown(kindPane(c)) && <div key={c} className="pane" style={dock.style(kindPane(c))}><KindPane kind={c} mine={shelf.list} onAdd={addBox} onKeep={shelf.keep} onRemove={dropBox} onGive={exportBox} /></div>)}
         {dock.shown("nodes") && <div className="pane" style={dock.style("nodes")}>
@@ -720,7 +731,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       </aside>
       {dialog && <SettingsDialog backend={backend} version={start.version} onFail={say} settings={settings} onSave={saveSettings} onClose={() => setDialog(false)}
         onReset={async () => { keepWithUndo(await backend.firstBoard(), "割り当てを、最初に戻しました"); setChosen(null); setDialog(false); }} />}
-      {asking && <AskAi now={draft} wrong={draft?.html ? (notes.get(draft.id) ?? []).filter((n) => n.is !== "blocked").map((n) => `${n.line ? `${n.line}行目：` : ""}${n.is === "missing" ? "読めなかったファイル " : ""}${n.text}`) : undefined} onUseHtml={useHtml} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onCheck={checkCode} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
+      {asking === "new" && <AskBox onCheck={checkCode} onUse={useNewBox} onClose={() => setAsking(null)} />}
+      {asking && asking !== "new" && <AskAi now={draft} wrong={draft?.html ? (notes.get(draft.id) ?? []).filter((n) => n.is !== "blocked").map((n) => `${n.line ? `${n.line}行目：` : ""}${n.is === "missing" ? "読めなかったファイル " : ""}${n.text}`) : undefined} onUseHtml={useHtml} box={box?.kind === "screen" ? undefined : box} only={asking === "box"} simple={simple} troubles={boxTroubles} shelf={shelf.list} effects={effects} onUse={useDraft} onUseBox={useBox} onCheck={checkCode} onUseMaterial={useMaterial} onClose={() => setAsking(null)} />}
       {exported && <ExportedDialog key={exported.made.file} made={exported.made} box={!!exported.out.box} html={!!exported.out.effect.html} secrets={exported.secrets} onClose={() => setExported(null)}
         onOpen={(how) => void backend.openExported(how).catch((e: Error) => { setExported(null); say(e.message); })} onKeep={(s) => void giveOut(exported.out, new Set([...exported.kept, s.text]), true)} />}
       {film.filming && <FilmDialog f={film.filming} onCancel={film.cancel} onClose={film.close}

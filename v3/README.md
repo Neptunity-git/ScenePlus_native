@@ -22,7 +22,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 | フォルダ | 中身 |
 |---|---|
 | `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`、鍵を抜くのは `secrets.ts` |
-| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、人に渡すファイルは `pack.ts`（箱のデータを入れる・読む）と `Files.tsx`（画面）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、素材1つだけを頼むときは `material.ts` と `material/`（短い頼む文と、AI に呼ばせる道具の関数）、HTML をまるごと頼むときは `html.ts` と `html/ask.md`、その作る画面と道具を取り込む流れは `HtmlPane.tsx`、どちらでも使う文字の扱いは `answer.ts`、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
+| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、人に渡すファイルは `pack.ts`（箱のデータを入れる・読む）と `Files.tsx`（画面）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、素材1つだけを頼むときは `material.ts` と `material/`（短い頼む文と、AI に呼ばせる道具の関数）、新しい箱1つを頼むときは `AskBox.tsx`（画面）と `newbox.ts` と `box/`（短い頼む文。[ADR 0038](../docs/decisions/0038-ask-ai-for-a-new-box.md)）、頼む画面の同じところは `AskParts.tsx`、HTML をまるごと頼むときは `html.ts` と `html/ask.md`、その作る画面と道具を取り込む流れは `HtmlPane.tsx`、どちらでも使う文字の扱いは `answer.ts`、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
 | `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
 | `release/` | 人に配るもの：一緒に入れる文（`readme.txt`）・公開の文（`notes.md`）・部品の使用条件を集める `notices.mjs`・まとめて作る `pack.mjs` |
@@ -33,7 +33,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 ```
 npm run types            型
-npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り（作品と、素材1つ）・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色・HTML の書き出しと読み戻し（エフェクトと、箱1つ）・鍵を抜くところ・連番画像の段取り
+npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り（作品と、素材1つと、新しい箱1つ）・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色・HTML の書き出しと読み戻し（エフェクトと、箱1つ）・鍵を抜くところ・連番画像の段取り
 npm run web              画面をまとめて dist/ に置く（下の5つの前に要る）
 npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。6つに分けて同時に動かす。
                          1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html）
@@ -47,7 +47,7 @@ npm run test:app:html    本体で、HTML のエフェクトを確かめる（�
 
 - 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く。失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
 - CI でだけ失敗するのは、たいてい、GitHub の PC に GPU が無くて遅いため。手元でまねる方法は `test/edge.mjs` の初めに書いてある
-- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` → `render.mjs`、重さは `look.mjs`、HTML は `html.mjs`
+- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` → `render.mjs`、重さは `look.mjs`、HTML は `html.mjs`、新しい箱1つは `box.mjs`
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す
 
