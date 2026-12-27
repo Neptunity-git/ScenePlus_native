@@ -24,6 +24,8 @@ type Shelf = {
   onGive: (b: MyBox) => void;
 };
 type Props = Shelf & {
+  /** 新しい箱を、生成AI に作ってもらう */
+  onAskAi: () => void;
   /** 「わたしの箱」が、別の枠で見えている */
   mineSeen: boolean;
   /** 種類を、別の枠に出す */
@@ -31,7 +33,7 @@ type Props = Shelf & {
   /** 種類をつかんで、枠を置く所まで引っぱる */
   onGrab: (e: ReactPointerEvent, c: Group) => void;
 };
-export const Toolbox = memo(function Toolbox({ mineSeen, onApart, onGrab, ...shelf }: Props) {
+export const Toolbox = memo(function Toolbox({ onAskAi, mineSeen, onApart, onGrab, ...shelf }: Props) {
   const { mine } = shelf, [query, setQuery] = useState(""), [now, setNow] = useState(last.kind), q = query.trim();
   const groups = GROUPS.filter((c) => c !== "mine" || mine.length > 0), at = groups.includes(now) ? now : "make";
   // さがしている間は、種類をまたいで、見つかったものを全部並べる
@@ -47,6 +49,7 @@ export const Toolbox = memo(function Toolbox({ mineSeen, onApart, onGrab, ...she
   return (
     <section className="toolbox" aria-label="道具箱">
       <input type="text" placeholder="箱をさがす" aria-label="箱をさがす" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <button className="small yellow" data-tip={"ほしい箱が無いとき\n書いたとおりの箱を1つ、生成AI に作ってもらいます"} onClick={onAskAi}>AI に箱を作ってもらう</button>
       <nav>
         {groups.map((c) => (
           <button key={c} className={`${CATS[c][2]}${!q && c === at ? " now" : ""}`} aria-label={CATS[c][0]} aria-pressed={!q && c === at} onClick={() => go(c)}

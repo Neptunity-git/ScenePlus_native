@@ -120,18 +120,24 @@ function showAll(g: Graph, [first, ...rest]: Source[]): Graph | string {
   join(now, screenOf(g)!.id, "picture");
   return next;
 }
-/** 数や色の箱が、いつも同じものしか出さないなら、その理由。AI は、中身を仮の式のまま返したり、入口につなぎ忘れたりする（2026-12-17 の5回目の答えは、両方だった） */
-function stuck(g: Graph, n: Node): string | null {
-  const { inputs, outputs, problem } = boxOf(n), code = stripComments(n.code), type = mainType(n);
-  if (n.kind === "screen" || problem || type === "image") return null;
+/** 数や色の箱が、仮の式のままで、いつも同じものしか出さないなら、その理由。「〜の出口…」「〜は、…」のように、箱の名前に続けて読む */
+export function stale(n: Pick<Node, "kind" | "code">): string | null {
+  const { outputs, problem } = boxOf(n), code = stripComments(n.code);
+  if (n.kind === "screen" || problem || mainType(n) === "image") return null;
   if (n.kind === "hlsl") {
     const still = outputs.filter((o) => {
       const set = [...code.matchAll(o.name === "out" ? /\breturn\b()([^;]*);/g : new RegExp(`\\b${o.name}(?:\\.\\w+)?\\s*([-+*/]?)=(?!=)([^;]*);`, "g"))];
       return set.length > 0 && set.every((m) => !m[1] && /^\s*-?\d+(\.\d*)?\s*$/.test(m[2]!)) && new Set(set.map((m) => Number(m[2]))).size === 1;
     });
-    if (still.length) return `「${n.name}」の出口${still.map((o) => `「${o.label}」`).join("")}は、いつも同じ${still.every((o) => o.type === "color") ? "色" : "数"}なので、つないでも動きません`;
+    if (still.length) return `の出口${still.map((o) => `「${o.label}」`).join("")}は、いつも同じ${still.every((o) => o.type === "color") ? "色" : "数"}なので、つないでも動きません`;
   }
-  if (/\*\s*0(?:\.0*)?(?![\w.])|(?<![\w.])0(?:\.0*)?\s*\*/.test(code)) return `「${n.name}」は、式の中で 0 を掛けているので、思ったとおりに動かないかもしれません`;
+  return /\*\s*0(?:\.0*)?(?![\w.])|(?<![\w.])0(?:\.0*)?\s*\*/.test(code) ? "は、式の中で 0 を掛けているので、思ったとおりに動かないかもしれません" : null;
+}
+/** 作品の中で、いつも同じものしか出さない箱なら、その理由。AI は、中身を仮の式のまま返したり、入口につなぎ忘れたりする（2026-12-17 の5回目の答えは、両方だった） */
+function stuck(g: Graph, n: Node): string | null {
+  const { inputs, problem } = boxOf(n), code = stripComments(n.code), type = mainType(n), why = stale(n);
+  if (n.kind === "screen" || problem || type === "image") return null;
+  if (why) return `「${n.name}」${why}`;
   const ports = inputs.filter((a) => a.port), alone = ports.length > 0 && !liveWires(g).some((w) => w.to === n.id);
   return alone && !/\b(time|mouse|key\w+|endTime|dt|random)\b/.test(code) ? `「${n.name}」は、入口に何もつながっていないので、ずっと同じ${type === "color" ? "色" : "数"}のままです` : null;
 }

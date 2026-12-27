@@ -969,6 +969,65 @@ async function askMaterial() {
   await page.setViewportSize({ width: 1180, height: 780 });
 }
 
+/** 新しい箱1つを、生成AI に作ってもらって置く（ADR 0038） */
+async function askNewBox() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), copied = () => page.evaluate(async () => (await navigator.clipboard.readText()).replace(/\r/g, "")), nodes = () => page.locator(".node").count(), lines = () => page.locator(".wires .line").count();
+  const copy = async () => { await open("頼む文をコピー"); await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました")); return copied(); };
+  const flower = "// 花：叩くと咲く花\nfloat4 flower(\n  float2 uv,\n  float3 tint,  // 色 = #ff88aa：花びらの色\n  float size    // 大きさ 0.1..1.0 = 0.5：大きいほど大きい\n) {\n  float3 c = 0.5 + 0.3 * size;\n  float a = step(length(uv) + noise(uv * 4) * 0.1, size);\n  return float4(c * tint * a, a);\n}";
+  const bounce = "// はずみ：はずんで、だんだん低くなる数\nfloat bounce(\n  float stop // 止まる早さ 1..8 = 2：大きいほど早い\n) {\n  return exp(-keyTime * stop) * abs(cos(keyTime * 9.0));\n}";
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("＋ 箱をつないで、新しく作る");
+  const [n, l] = [await nodes(), await lines()], answer = page.getByLabel("返ってきた答え"), use = page.getByRole("button", { name: "この箱を置く" });
+  await open("AI に箱を作ってもらう");
+  check("初めは「絵を出す箱」が選ばれている", (await text(".ask [aria-pressed=true]")) === "絵を出す箱", await text(".ask [aria-pressed=true]"));
+  await page.getByLabel("ほしい箱").fill("叩くと咲く花");
+  const image = await copy();
+  await open("数を出す箱");
+  check("選びなおすと、コピーし直すように戻る", (await text(".ask .step [role=status]")).includes("が付きます"), await text(".ask .step"));
+  const number = await copy();
+  check("頼む文は短くて、選んだ種類の書き方だけが入る", image.length < 6500 && number.length < 3500 && image.includes("## 作る箱：絵を出す") && !image.includes("## 作る箱：数を出す") && number.includes("## 作る箱：数を出す") && number.trimEnd().endsWith("叩くと咲く花"), [image.length, number.length]);
+  await answer.fill("作れません");
+  check("読めない答えでは、置けない", (await use.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
+  await answer.fill(flower);
+  check("頼んだものと違うときは、知らせる", (await text(".found li")) === "頼んだのは数ですが、絵を出す箱です" && !(await use.isDisabled()), await text(".found"));
+  await open("絵を出す箱");
+  await answer.fill(flower.replace("length(uv)", "lenth(uv)"));
+  await page.locator(".found li").waitFor();
+  await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
+  await until(() => document.querySelector(".found .step span").textContent.startsWith("コピーしました"));
+  check("置く前に組み立ててみて、直してもらう文をコピーできる", (await text(".found li")).includes("「lenth」") && (await copied()).includes("## 前の答え") && (await copied()).includes("もとのお願い：叩くと咲く花") && !(await copied()).includes("float noise(float2 p) {"), [await text(".found"), (await copied()).slice(-500)]);
+  await answer.fill("できました。\n```hlsl\n" + flower + "\n```");
+  check("読めた箱の名前と、つまみの数が出る", await eventually(async () => (await text(".found")) === "箱「花」が読めました（つまみ 2つ）。"), await text(".found"));
+  await shot("47-ask-new-box");
+  await use.click();
+  await until(() => !document.querySelector(".ask"));
+  check("開いている作品に置かれて、選ばれる。線は、つながない", (await nodes()) === n + 1 && (await lines()) === l && (await page.getByLabel("箱の名前").inputValue()) === "花" && (await text(".toast")).includes("箱「花」を置きました"), [await nodes(), await lines(), await text(".toast")]);
+  const code = await page.getByLabel("箱のコード").inputValue();
+  check("使った道具が足され、書き方の違いが直っている", code.startsWith("// 叩くと咲く花\n") && code.includes("float noise(float2 p) {") && code.includes("float3 c = float3(") && code.includes("noise(uv * 4.0)") && (await page.locator(".trouble").count()) === 0, [code, await text(".trouble")]);
+  check("箱に、小さな絵が出る", await eventually(async () => (await face(page.locator(".node", { hasText: "花" }).locator("canvas"))) > 0.02));
+  await shot("48-new-box");
+  await open("＋ 道具箱に入れる");
+  check("気に入ったら、自分で道具箱に入れられる", (await text(".owntile .tile b")).split("|").includes("花"), await text(".owntile .tile b"));
+  await open("戻す");
+  check("置く前に、戻せる", (await nodes()) === n && (await lines()) === l);
+  await open("AI に箱を作ってもらう");
+  await open("数を出す箱");
+  await answer.fill(bounce);
+  await use.click();
+  await until(() => !document.querySelector(".ask"));
+  check("数の箱も置ける", (await page.getByLabel("箱の名前").inputValue()) === "はずみ" && (await text(".toast")).includes("● から線を引いて、ほかの箱の ● に") && (await page.locator(".trouble").count()) === 0, await text(".toast"));
+  await page.setViewportSize({ width: 860, height: 600 });
+  await page.waitForTimeout(200);
+  await shot("49-toolbox-small");
+  await open("AI に箱を作ってもらう");
+  await shot("49-ask-new-box-small");
+  await open("やめる");
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
+
 /** 補完。終わったら、打つ前の文字に戻す */
 async function complete(area, now) {
   const list = page.getByRole("listbox", { name: "書けるもの" }), options = async () => (await list.locator("b").allInnerTexts()).join("|"), picked = () => list.locator("[aria-selected=true] b").innerText();
@@ -1609,7 +1668,7 @@ const GROUPS = {
   html: [htmlPart],
   panel: [panelPart],
   nodes: [mineOne, frames, nodes, rename, script],
-  ask: [mineOne, ask, askMaterial, myBoxes],
+  ask: [mineOne, ask, askMaterial, myBoxes, askNewBox],
   boxes: [mineOne, mineTwo, numbers, joins, folders],
   files: [mineOne, mineTwo, filesPart],
 };

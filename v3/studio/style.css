@@ -27,7 +27,7 @@ h1 { font: bold 17px/1.5 var(--cyber); margin: 0 0 6px; } h2 { font: 12px/1 var(
 .panel { --side: clamp(290px, 27vw, 440px); position: relative; height: 100%; display: grid; grid-template: 54px 54px auto minmax(0, 1fr) / minmax(0, 1fr) var(--side); }
 .band { grid-column: 1 / -1; padding: 10px 22px 0; border-bottom: 1px solid var(--line); min-width: 0; overflow: hidden; }
 header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 2px solid var(--cyan); background: linear-gradient(180deg, #000, rgba(10, 20, 25, .9)); min-width: 0; }
-.pages { display: flex; flex: none; } .pages button { padding: 6px 14px; } .pages button + button { margin-left: -1px; }
+.pages { display: flex; flex: none; } .pages button { padding: 6px 14px; } .pages button + button { margin-left: -1px; } .pages .give { display: flex; align-items: center; gap: 8px; } .give[aria-pressed=true] .shape { background: #000; border-color: #000; }
 .logo { font: bold 17px var(--cyber); color: var(--cyan); text-shadow: 0 0 8px var(--cyan); letter-spacing: 2px; }
 .status { flex: 0 1 auto; font-size: 14px; color: var(--cyan); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 80px; } .status.off { color: var(--muted); }
 .win { display: flex; align-self: stretch; margin-right: -16px; } .win button { width: 46px; padding: 0; border: 0; color: var(--text); font: 18px/1 "Segoe UI Symbol", var(--ui); } .win button:last-child:not(:first-child):hover { background: #c42b1c; box-shadow: none; }
@@ -102,7 +102,7 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; pad
 .spot { position: absolute; z-index: 20; background: color-mix(in srgb, var(--yellow) 18%, transparent); border: 2px dashed var(--yellow); pointer-events: none; } .spot.between { background: var(--yellow); border: 0; box-shadow: 0 0 8px var(--yellow); } .heldtab { position: fixed; z-index: 21; padding: 4px 14px; background: var(--yellow); color: #000; font-weight: bold; pointer-events: none; }
 .making .monitor { container-type: size; display: grid; place-content: center; } .making .view { width: min(100cqw, 100cqh * 16 / 9); }
 
-.toolbox { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / 56px minmax(0, 1fr); background: #000c; min-width: 0; } .toolbox > input { grid-column: 1 / -1; margin: 10px; min-width: 0; }
+.toolbox { height: 100%; display: grid; grid-template: auto auto minmax(0, 1fr) / 56px minmax(0, 1fr); background: #000c; min-width: 0; } .toolbox > input, .toolbox > button { grid-column: 1 / -1; margin: 10px 10px 0; min-width: 0; } .toolbox > button { margin: 8px 10px 10px; }
 .toolbox nav { border-top: 1px solid var(--line); border-right: 1px solid var(--line); overflow: auto; } .toolbox nav button { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; padding: 9px 0; border: 0; border-left: 3px solid transparent; color: var(--muted); font: 500 13px/1.2 var(--ui); letter-spacing: 0; } .toolbox nav .now { border-left-color: var(--c); color: var(--text); background: #ffffff0d; }
 .parts { position: relative; overflow: hidden auto; padding: 0 9px 40px; border-top: 1px solid var(--line); } .parts h2 { font: 500 14px/1.3 var(--ui); letter-spacing: .5px; color: var(--muted); margin: 0; padding: 13px 0 7px; } .parts .none { margin-top: 16px; color: var(--muted); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(64px, min(50% - 5px, 104px)), 1fr)); gap: 8px; }
