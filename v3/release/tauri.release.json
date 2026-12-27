@@ -1,0 +1,13 @@
+{
+  "bundle": {
+    "publisher": "Neo_Neptunity",
+    "homepage": "https://github.com/Neptunity-git/ScenePlus_native",
+    "shortDescription": "キーを叩くと、デスクトップの上に映像が出る",
+    "licenseFile": "../release/out/readme.txt",
+    "resources": { "../release/out/readme.txt": "はじめに読む.txt", "../release/out/LICENSES.txt": "LICENSES.txt" },
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
+      "nsis": { "installMode": "currentUser", "languages": ["Japanese"], "installerIcon": "icons/icon.ico" }
+    }
+  }
+}

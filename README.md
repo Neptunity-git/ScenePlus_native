@@ -19,6 +19,10 @@
 
 ---
 
+> **次の版（v3）のテスト版**を作っています。生成AI に頼んで、自分のエフェクトを作れるようになりました。[説明書](v3/GUIDE.md) ・ [ダウンロード（Pre-release の印が付いたもの）](https://github.com/Neptunity-git/ScenePlus_native/releases)
+> 
+> このページの下は、いまの版（v2）の説明です。
+
 ## 🌟 コンセプト (Concept)
 
 > **「背景不要、短尺OK、形式自由。」**  

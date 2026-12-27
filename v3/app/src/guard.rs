@@ -1,11 +1,13 @@
 // エフェクトが外へ何も送れないようにする守り（ADR 0012 判断4・ADR 0015・ADR 0016 判断5）。
 // WebView2 から外への通信は、相手がどこでも、全部断る。
+use crate::{pages, tools};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::time::Duration;
 use tauri::http::Response;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{take_pwstr, WebResourceRequestedEventHandler};
+use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows_core::{Interface, HSTRING, PWSTR};
 
 /// 断り役の口の番号。いつも同じにする：起動の設定が前と違うと、閉じた直後に残っている WebView2 とぶつかって、開き直せない
@@ -32,10 +34,12 @@ pub fn browser_args() -> String {
         format!("--proxy-server=\"http://127.0.0.1:{PORT}\""),
         "--proxy-bypass-list=\"<-loopback>\"".into(),
         "--webrtc-ip-handling-policy=disable_non_proxied_udp".into(),
+        // キーは本体が受け取るので、ブラウザは「まだ触られていない」と思い、HTML のエフェクトの音を止めてしまう
+        "--autoplay-policy=no-user-gesture-required".into(),
     ]
     .join(" ")
 }
-fn set(w: tauri::webview::PlatformWebview) -> windows_core::Result<()> {
+fn set(w: tauri::webview::PlatformWebview, note: bool) -> windows_core::Result<()> {
     unsafe {
         let env = w.environment();
         let view: ICoreWebView2_22 = w.controller().CoreWebView2()?.cast()?;
@@ -50,36 +54,53 @@ fn set(w: tauri::webview::PlatformWebview) -> windows_core::Result<()> {
             let Some(a) = a else { return Ok(()) };
             let mut s = PWSTR::null();
             a.Request()?.Uri(&mut s)?;
-            if !take_pwstr(s).starts_with("https://") {
+            let url = take_pwstr(s);
+            if !url.starts_with("https://") {
                 return Ok(());
             }
-            a.SetResponse(&env.CreateWebResourceResponse(None, 404, &HSTRING::from("Not Found"), &HSTRING::new())?)
+            let r = match tools::find(&url) {
+                Some((body, kind)) => {
+                    let head = format!("content-type: {kind}\r\naccess-control-allow-origin: *\r\ncache-control: no-store");
+                    env.CreateWebResourceResponse(SHCreateMemStream(Some(&body)).as_ref(), 200, &HSTRING::from("OK"), &HSTRING::from(head))?
+                }
+                None => {
+                    if note {
+                        tools::miss(&url);
+                    }
+                    env.CreateWebResourceResponse(None, 404, &HSTRING::from("Not Found"), &HSTRING::from("cache-control: no-store"))?
+                }
+            };
+            a.SetResponse(&r)
         }));
         let mut token = 0;
         view.add_WebResourceRequested(&refuse, &mut token)
     }
 }
-/// https の頼みは全部 404 にし、WebRTC を取り除く
-pub fn guard(w: tauri::webview::PlatformWebview) {
+/// https の頼みは、しまってある道具なら渡し、ほかは全部 404 にする。どちらも、外へは出ない。WebRTC は取り除く。
+/// note：足りなかった道具を覚えておく（パネルだけ。取り込むのは、HTML を貼ったとき）
+pub fn guard(w: tauri::webview::PlatformWebview, note: bool) {
     // 守りを付けられないまま、使う人のコードを動かさない（WebView2 が古すぎるとき）
-    if let Err(e) = set(w) {
-        eprintln!("守りを付けられません: {e}");
-        std::process::exit(3);
+    if let Err(e) = set(w, note) {
+        crate::fatal(&format!("Microsoft Edge（WebView2）が古いようです。Windows Update で新しくしてください（{e}）"));
     }
 }
 
 /// エフェクトの中でできること。外の相手を1つも書かない
 const CSP: &str = include_str!("../../engine/csp.txt");
-/// 隔離した小窓のページ。いまは、箱専用の1枚だけ（http://fx.boxes.localhost/）
+/// 隔離した小窓のページ。箱専用の1枚（http://fx.boxes.localhost/）と、HTML のエフェクト1つずつ（pages.rs）
 pub fn fx_page(app: &tauri::AppHandle, host: &str) -> Response<Vec<u8>> {
-    let known = host.trim_end_matches(".localhost").trim_start_matches("fx.") == "boxes";
-    let code = known.then(|| app.asset_resolver().get("boxes.js".into())).flatten();
-    let page = code.map(|a| [b"<!DOCTYPE html><meta charset=utf-8><body><script>", a.bytes.as_slice(), b"</script>"].concat());
+    let name = host.trim_end_matches(".localhost").trim_start_matches("fx.");
+    let (page, csp) = if name == "boxes" {
+        let code = app.asset_resolver().get("boxes.js".into());
+        (code.map(|a| [b"<!DOCTYPE html><meta charset=utf-8><body><script>", a.bytes.as_slice(), b"</script>"].concat()), CSP)
+    } else {
+        (pages::page(app, name), pages::csp())
+    };
     Response::builder()
         .status(if page.is_some() { 200 } else { 404 })
         .header("content-type", "text/html; charset=utf-8")
         .header("cache-control", "no-store")
-        .header("content-security-policy", CSP)
+        .header("content-security-policy", csp)
         .body(page.unwrap_or_default())
         .expect("response")
 }

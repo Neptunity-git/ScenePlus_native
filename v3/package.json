@@ -9,6 +9,8 @@
     "test:screen": "node test/screen.mjs",
     "test:page": "node test/page.mjs",
     "test:app": "node test/app.mjs",
+    "test:app:html": "node test/app-html.mjs",
+    "pack": "node release/pack.mjs",
     "bindings": "cargo run --manifest-path app/Cargo.toml -- bindings app/bindings.ts",
     "start": "vite build && cargo run --manifest-path app/Cargo.toml --release"
   },

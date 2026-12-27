@@ -2,13 +2,18 @@
 import { commands, events } from "../app/bindings";
 import type { Effect } from "../engine/effect";
 import { SAMPLES } from "../engine/samples";
+import type { PageHost } from "../engine/pages";
 import { Stage } from "../engine/stage";
 
 const start = await commands.startOverlay();
 const known = new Map<string, Effect>([...SAMPLES, ...start.mine].map((e) => [e.id, e]));
 let using = start.effects;
 let active = false;
-const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, {
+const pages: PageHost = {
+  open: async (e) => ({ src: `http://fx.o-${e.id}.localhost/` }),
+  end: (e) => void commands.endPage(`o-${e.id}`),
+};
+const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, pages, {
   onCount(count) {
     if (active === count > 0) return;
     active = count > 0;
@@ -18,7 +23,7 @@ const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, {
   onStat: (id, stat) => void (start.perf && commands.perfNote(JSON.stringify({ id, ...stat }))),
 });
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
-const prepare = () => stage.prepare([...using.flatMap((id) => known.get(id) ?? []), ...[...known.values()].filter((e) => !using.includes(e.id))]);
+const prepare = () => stage.prepare([...using.flatMap((id) => known.get(id) ?? []), ...[...known.values()].filter((e) => !using.includes(e.id))], using.length);
 prepare();
 
 await events.keyHit.listen(({ payload: { code, down, effects, mouse, at } }) => {

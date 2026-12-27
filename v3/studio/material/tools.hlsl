@@ -190,6 +190,10 @@ float3 wet(float3 c, float3 d) {
 float3 skyDir(float2 p, float down) {
   return normalize(float3(p.x, p.y - down, 1.7));
 }
+//@ （中で使う）float3 skySun(float2 p, float down)：太陽や月の向き。skyDir と同じ計算だが、見回しても、いつも前にある
+float3 skySun(float2 p, float down) {
+  return normalize(float3(p - float2(0.0, down), 1.7));
+}
 //@ （中で使う）float2 skySpot(float3 r, float down)：skyDir の逆。向き r が見える、画面の場所
 float2 skySpot(float3 r, float down) {
   return r.xy / max(r.z, 0.2) * 1.7 + float2(0.0, down);
@@ -197,6 +201,96 @@ float2 skySpot(float3 r, float down) {
 //@ （中で使う）float3 skyEye(float high, float ahead)：見わたす景色を見ている、目の場所。high は高さ、ahead は前へ進んだ長さ
 float3 skyEye(float high, float ahead) {
   return float3(0.0, high, ahead);
+}
+//@ （中で使う）float puff(float3 p)：立体のもくもく（0〜1）。丸いこぶの真ん中が 1、こぶとこぶの谷が 0
+float puff(float3 p) {
+  float z = floor(p.z), f = p.z - z;
+  float2 q = p.xy + float2(37.0, 17.0) * z;
+  return abs(2.0 * lerp(noise(q), noise(q + float2(37.0, 17.0)), f * f * (3.0 - 2.0 * f)) - 1.0);
+}
+//@ （中で使う）float vapor(float3 g, float amount, float heap, float fine)：雲の濃さ。g.xz は場所、g.y は雲の層の中の高さ（0 が底、1 がいちばん上）。fine が 0 なら、細かいところを省く
+float vapor(float3 g, float amount, float heap, float fine) {
+  // どこに雲があるか。すじ雲は、横に長く引きのばす
+  float2 q = float2(g.x * lerp(0.3, 1.0, heap), g.z);
+  float where = 0.60 * noise(q * 0.45) - 0.80 + 0.70 * amount;
+  if (where < -0.40 || g.y < 0.0 || g.y > 1.0) return 0.0;
+  float body = saturate((where + 0.40 * noise(q * 1.25 + 9.0)) * 2.4);
+  // 底は平らで、濃い所ほど高く盛り上がる
+  float top = lerp(0.35, 1.0, body * heap + 1.0 - heap), shape = body * smoothstep(0.0, 0.10, g.y) * smoothstep(top, top * 0.35, g.y);
+  if (shape <= 0.0) return 0.0;
+  float3 v = float3(q.x, g.y * lerp(0.4, 1.1, heap), q.y);
+  // 大きいこぶから順に足す。もう雲にならないと分かったら、そこでやめる
+  float thin = 0.80 * (1.0 - 0.45 * shape), lump = 0.50 * puff(v * 2.3);
+  if (shape < thin * (0.50 - lump)) return 0.0;
+  lump += 0.27 * puff(v * 5.1 + 5.0);
+  if (fine < 0.5) lump += 0.10;
+  else {
+    if (shape < thin * (0.77 - lump)) return 0.0;
+    // 細かいこぶは、斜めにずらした平らなむらで足りる（立体で計算すると、倍の重さになる）
+    lump += 0.16 * abs(2.0 * noise(v.xz * 11.7 + v.y * float2(8.3, 6.1)) - 1.0) + 0.07 * noise(v.xz * 27.0 - v.y * float2(13.0, 19.0));
+  }
+  return saturate((shape - thin * (1.0 - lump)) * lerp(2.0, 5.0, heap));
+}
+//@ float3 skyColor(float2 p, float level, float3 top, float3 low, float2 sun, float3 glow)：見わたす空の色と、太陽か月。low は地平線の近くの色、top は上の色、sun は太陽か月を置く画面の場所、glow はその色。level は地平線の高さ
+float3 skyColor(float2 p, float level, float3 top, float3 low, float2 sun, float3 glow) {
+  float3 r = skyDir(p, level), s = skySun(sun, level);
+  float near = dot(r, s), bright = max(glow.r, max(glow.g, glow.b));
+  float3 c = lerp(low, top, 1.0 - exp(-max(r.y, 0.0) * 4.5));
+  // 太陽の側の、地平線の近くほど、太陽の色に染まる
+  c = lerp(c, glow * lerp(low, float3(1.0, 1.0, 1.0), 0.35), 0.55 * bright * pow(saturate(0.5 + 0.5 * near), 6.0) * exp(-abs(r.y) * 5.0));
+  // 丸は、画面の上の近さで描く（向きで描くと、端に置いたときに、つぶれて見える）。後ろ側には出さない
+  float round = length(p - sun) + step(near, 0.3) * 9.0;
+  c += glow * (0.10 * pow(saturate(near), 8.0) + 0.45 * exp(-round * round * 26.0) + 2.5 * smoothstep(0.062, 0.056, round));
+  // 地平線より下は、もやに沈む地面
+  return c * lerp(1.0, 0.45, smoothstep(0.0, -0.35, r.y));
+}
+//@ float4 clouds(float2 p, float level, float high, float amount, float heap, float2 sun, float t)：見わたす空の、立体の雲。空・雲・夕焼け・月夜・雲海は、手伝いの関数 float3 back(float2 p, 色や数…) の中を return cloudy(skyColor(p, level, top, low, sun, glow), clouds(p, level, high, amount, heap, sun, time), lit, shade); とするだけで完成する（cloud や bokeh で雲を描き足さない）。level は「地平線の高さ」のつまみにする（-0.6 で空が広い、0.4 で見下ろす）。high は見る高さ（0.0 は地上、3.0 は雲の上。雲海は 3.0 で level は 0.4）、amount は量（0.45 は晴れ、0.6 は雲が多い、0.9 は曇り空）、heap は形（0.0 はすじ雲、1.0 は入道雲）。星は、skyColor(…) に + stars(p) と足す（雲の後ろに隠れる）。海に映すなら、この back を sea に渡す
+float4 clouds(float2 p, float level, float high, float amount, float heap, float2 sun, float t) {
+  // 雲の層の中からは何も見えないので、雲の上まで行かない高さは、層の下に収める
+  float3 r = skyDir(p, level), s = skySun(sun, level), o = skyEye(high < 2.4 ? high * 0.2 : high, 0.0);
+  // 雲の層は、高さ 1 から。外から見るとき、地平線の近くは、地球の丸みの分だけ、手前で層に入る
+  float deep = lerp(0.25, 0.9, heap), way = r.y < 0.0 ? -1.0 : 1.0, up = way * max(abs(r.y) + (o.y < 1.0 || o.y > 1.0 + deep ? 0.03 : 0.0), 0.0005);
+  float a = (1.0 - o.y) / up, b = (1.0 + deep - o.y) / up, from = max(min(a, b), 0.0), to = max(a, b);
+  if (to <= 0.0 || from > 40.0) return float4(0.0, 0.0, 0.0, 0.0);
+  to = min(to, from + 5.0);
+  float gap = (to - from) / lerp(12.0, 20.0, heap), at = from + gap * (0.35 + 0.3 * dice(p * 913.0)), go = gap, clear = 1.0, far = 0.0;
+  float3 move = float3(r.x, up / deep, r.z), g0 = float3(t * 0.10, (o.y - 1.0) / deep, t * 0.04);
+  for (int i = 0; i < 28; i++) {
+    if (at > to || clear < 0.08) break;
+    float v = vapor(g0 + move * at, amount, heap, 1.0);
+    if (v <= 0.01) { at += gap; go = gap; continue; }
+    if (go > gap * 0.99) {
+      // 雲に入ったところ。間をはさんで、ふちの場所を細かくさがす
+      float out0 = at - gap, in0 = at;
+      for (int k = 0; k < 2; k++) { float m = 0.5 * (out0 + in0); if (vapor(g0 + move * m, amount, heap, 1.0) > 0.01) in0 = m; else out0 = m; }
+      at = in0;
+      go = gap * 0.3;
+    }
+    float take = clear * (1.0 - exp(-max(v, 0.15) * go * 24.0));
+    far += take * at;
+    clear -= take;
+    go = min(go * 1.5, gap * 0.98);
+    at += go;
+  }
+  float cover = 1.0 - clear;
+  if (cover < 0.004) return float4(0.0, 0.0, 0.0, 0.0);
+  far /= cover;
+  // 光は、見えているあたりの1か所で計算する。太陽の側と真上に、どれだけ雲があるか
+  float3 g = g0 + move * far, l = float3(s.x, max(s.y, 0.12) / deep, s.z);
+  float own = vapor(g, amount, heap, 1.0), sunny = 0.9 * vapor(g + l * 0.08, amount, heap, 1.0) + 1.8 * vapor(g + l * 0.26, amount, heap, 0.0);
+  float over = vapor(g + float3(0.0, 0.20, 0.0), amount, heap, 0.0);
+  float shine = 0.72 * exp(-1.5 * sunny) + 0.28 * (1.0 - 0.8 * over) * (1.0 - 0.35 * own) * saturate(0.4 + 0.8 * g.y);
+  // 一面の曇り空でも、のっぺりしないように、雲の底に、厚い所と薄い所のむらを付ける
+  float2 q = g.xz + 0.35 * noise(g.xz * 1.7);
+  shine += 0.42 * over * (1.0 - 0.6 * saturate(g.y * 2.0)) * smoothstep(0.25, 0.85, 0.55 * abs(2.0 * noise(q * 0.9 + 3.0) - 1.0) + 0.45 * noise(q * 2.6));
+  cover = saturate(cover * 1.087);
+  return float4(cover, saturate(shine * 1.25), pow(saturate(dot(r, s)), 20.0) * (0.25 + 3.0 * (1.0 - cover)), exp(-far * 0.06));
+}
+//@ float3 cloudy(float3 c, float4 w, float3 lit, float3 shade)：clouds の仕上げ。lit は雲の日なたの色（昼は #ffffff、夕方は #ffc890、月夜は #90a8d0）、shade は日かげの色（昼は #8093b8、夕方は #6a4a7a、月夜は #0c1428）
+float3 cloudy(float3 c, float4 w, float3 lit, float3 shade) {
+  float3 body = lerp(shade, lit * 1.25, w.y) + lit * 0.7 * w.z;
+  // 遠い雲ほど、空の色に溶ける。太陽の丸は、透けて見えないようにする
+  return lerp(c, lerp(min(c, lerp(shade, lit, 0.7)), body, w.w), w.x);
 }
 //@ float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t)：高い所から見わたす、立体の夜の街の色（ビル・窓明かり・車の流れる通り・もや・夜空の全部入り）。これだけで写真として完成しているので、お願いに無いもの（bokeh・stars・雨・雲など）を上に重ねない。night・warm・cool は夜・暖かい明かり・冷たい明かりの色、tall は見る高さ（1 はビルの間、3 は展望台、4 は空の上）、t を進めると前へ飛ぶ（t は「time * 速さ + 街の番号」。街の番号は 0〜500 のどれかで、番号ごとに街並みが変わる。お願いに合わせて、毎回ちがう番号を選ぶ）。空は p.y が 0.2 * tall より上。重いので、1つの点につき2回まで
 float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {

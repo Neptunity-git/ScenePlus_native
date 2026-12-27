@@ -47,16 +47,103 @@ jobs:
       - name: Tests
         run: npm test
 
-      - name: Screen checks
-        run: npm run test:screen
-
-      - name: Exported pages
-        run: npm run test:page
-
+      # どれかが失敗しても、残りも確かめる（1つの失敗が、ほかの失敗を隠さないように）
       - name: Rust tests
+        if: ${{ !cancelled() }}
         run: cargo test --locked --manifest-path app/Cargo.toml
 
       - name: Bindings are up to date
+        if: ${{ !cancelled() }}
         run: |
           npm run bindings
           git diff --exit-code -- app/bindings.ts
+
+  # 画面を操作する確認。GPU の無い PC では遅いので、別々の PC で同時に動かす
+  screen:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [panel, nodes, ask, boxes, files, html, pictures, clock]
+    defaults:
+      run:
+        working-directory: v3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: v3/package-lock.json
+
+      - name: Package install
+        run: npm ci
+
+      - name: Build pages
+        run: npm run web
+
+      - name: Screen checks
+        if: matrix.part != 'pictures' && matrix.part != 'clock'
+        run: npm run test:screen -- ${{ matrix.part }}
+
+      - name: Exported pages
+        if: matrix.part == 'pictures' || matrix.part == 'clock'
+        run: npm run test:page -- ${{ matrix.part }}
+
+      # 失敗したときの、画面の写真と、書き出したページ
+      - name: Keep what it looked like
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: out-${{ matrix.part }}
+          path: v3/test/out
+          retention-days: 7
+
+  # 人に配るファイル（インストーラーと、入れずに使う ZIP）を作る。確認が全部通ったときだけ。
+  # できたものは、Actions の画面からダウンロードして、Releases の下書きに付ける（docs/decisions/0037）
+  package:
+    needs: [check, screen]
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: v3
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: v3/package-lock.json
+
+      - name: Package install
+        run: npm ci
+
+      - name: Build pages
+        run: npm run web
+
+      - name: Installer and ZIP
+        run: npm run pack
+
+      - name: Install, open, uninstall
+        run: ./release/try.ps1
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: ScenePlus-v3
+          path: |
+            v3/release/out/*.exe
+            v3/release/out/*.zip
+            v3/release/out/SHA256.txt
+            v3/release/out/notes.md
+          if-no-files-found: error

@@ -7,15 +7,24 @@ export type Mode = "once" | "hold" | "toggle" | "self";
 export const MODES: Record<Mode, string> = { once: "叩くと出て、数秒で消える", hold: "押している間だけ出る", toggle: "もう一度叩くまで出る", self: "エフェクトが自分で終わる" };
 /** 使う人が選んだ出し方。書いていないものは、コードを見て決める */
 export type Show = { mode?: Mode | null; seconds?: number | null; out?: number | null };
-export type Effect = Graph & { id: string; name: string; show?: Show; /** 一覧の絵にする時刻（秒） */ shot?: number; /** ワールドの背景として見回すとき。書き出す前に見せる間だけ付ける（しまわない） */ sky?: Sky };
+/** HTML をまるごとエフェクトにしたとき（ADR 0012 判断3）。clear：ページの背景を透明にする */
+export type Html = { text: string; clear: boolean };
+export type Effect = Graph & { /** あれば、箱は無く、この HTML がそのまま動く */ html?: Html | null; id: string; name: string; show?: Show; /** 一覧の絵にする時刻（秒） */ shot?: number; /** ワールドの背景として見回すとき。書き出す前に見せる間だけ付ける（しまわない） */ sky?: Sky };
 
 export type How = { mode: Mode; seconds: number; outSeconds: number; usesEnd: boolean; usesClose: boolean };
 /** 違いは、変えられる値だけか。そうなら、動かしたまま変えられる */
 export const onlyValuesDiffer = (a: Effect, b: Effect) =>
-  (["mode", "seconds", "out"] as const).every((k) => (a.show?.[k] ?? null) === (b.show?.[k] ?? null)) && JSON.stringify(a.sky) === JSON.stringify(b.sky) && shapeOf(a) === shapeOf(b);
+  (["mode", "seconds", "out"] as const).every((k) => (a.show?.[k] ?? null) === (b.show?.[k] ?? null)) && JSON.stringify(a.sky) === JSON.stringify(b.sky) && a.html?.text === b.html?.text && a.html?.clear === b.html?.clear && shapeOf(a) === shapeOf(b);
+
+/** ページが、自分で閉じるか。dialog.close() や audio.close() は、ページを閉じるものではない */
+const closesItself = (html: string) => /(?<![.\w$])close\s*\(|(?:window|self|globalThis)\.close\s*\(/.test(html.replace(/<!--[\s\S]*?-->/g, ""));
 
 /** 出し方を決める。選んでいなければ、close を使うなら self、使わないなら once。画面につながっていない箱は見ない */
-export function howOf(g: Graph, show: Show = {}): How {
+export function howOf(g: Graph & { html?: Html | null }, show: Show = {}): How {
+  if (g.html) {
+    const usesClose = closesItself(g.html.text);
+    return { mode: show.mode ?? (usesClose ? "self" : "once"), seconds: show.seconds ?? 3, outSeconds: 0, usesEnd: false, usesClose };
+  }
   const all = onScreen(g), given = (name: string) => all.some((n) => n.kind === "js" && boxOf(n).args.some((a) => a.role === "given" && a.name === name));
   const usesClose = given("close"), usesEnd = given("endTime") || all.some((n) => n.kind === "hlsl" && /\bendTime\b/.test(stripComments(n.code)));
   return { mode: show.mode ?? (usesClose ? "self" : "once"), seconds: show.seconds ?? 3, outSeconds: show.out ?? 1, usesEnd, usesClose };

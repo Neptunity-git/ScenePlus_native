@@ -134,6 +134,32 @@ pub fn open(path: &Path, how: OpenHow) -> Result<(), String> {
     std::process::Command::new("explorer.exe").raw_arg(arg).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// アプリから開ける、外のページ。住所は、ここにあるものだけ
+#[derive(Serialize, Deserialize, Type, Clone, Copy, Debug)]
+#[serde(rename_all = "camelCase")]
+pub enum Link {
+    /// 説明書
+    Guide,
+    /// 感想・不具合を書く所
+    Issues,
+    /// 画面を出すのに要る、Windows の部品
+    #[serde(skip)]
+    WebView2,
+}
+/// いつものブラウザで開く
+pub fn visit(link: Link) -> Result<(), String> {
+    use windows::core::{w, HSTRING, PCWSTR};
+    use windows::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+    let url = match link {
+        Link::Guide => "https://github.com/Neptunity-git/ScenePlus_native/blob/main/v3/GUIDE.md",
+        Link::Issues => "https://github.com/Neptunity-git/ScenePlus_native/issues/new?template=v3-beta.md",
+        Link::WebView2 => "https://developer.microsoft.com/ja-jp/microsoft-edge/webview2/",
+    };
+    let r = unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(url), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL) };
+    // 32 以下は、失敗の印
+    if r.0 as usize > 32 { Ok(()) } else { Err(format!("ブラウザを開けませんでした。{url} を、ブラウザで開いてください")) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
-import type { Effect } from "../engine/effect";
+import { howOf, type Effect } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, single } from "../engine/graph";
 import { toHtml } from "../engine/page";
 import { PARTS, partOf, showOf, starter } from "../engine/parts";
 import { allText, findSecrets, KEY_MARK } from "../engine/secrets";
 import { setCode, setNode, setTo, setValue } from "../studio/edit";
 import type { MyBox } from "../studio/backend";
-import { pack, packBox, sameAs, unpack, type GotBox, type GotEffect } from "../studio/pack";
+import { pack, packBox, packHtml, sameAs, unpack, type GotBox, type GotEffect } from "../studio/pack";
 import { stateOf } from "../studio/shelf";
 import { ALL, JS, named } from "./cases";
 
@@ -109,6 +109,25 @@ test("書き出せないときは、理由を言う", async () => {
   expect(toHtml(named("a", { ...g, wires: g.wires.slice(0, 2) }))).toMatchObject({ problem: expect.stringContaining("つながっていません") });
   expect(toHtml(named("a", setCode(g, 3, "float x")))).toMatchObject({ problem: expect.stringContaining("箱「波紋」") });
 });
+test("ふつうの HTML は、まるごとエフェクトになる。HTML でないものは断る", async () => {
+  const page = "<!DOCTYPE html>\r\n<title>花火 &amp; 音</title><body>";
+  expect(await unpack(page, "x.html")).toEqual({ what: "html", name: "花火 & 音", html: { text: page.replace("\r", ""), clear: false }, keys: [] });
+  expect(await unpack("<body>名前の無いページ", "もらった.HTML")).toMatchObject({ what: "html", name: "もらった" });
+  expect(await unpack("こんにちは", "x.html")).toMatchObject({ problem: expect.stringContaining("HTML のファイルではない") });
+});
+test("手で直した HTML は、直したまま動かすこともできる。アプリの中では、消えたことを自分で知らせる", async () => {
+  const e = JS.find((s) => s.name === "ためて放つ")!, text = (await html(e)).replace("<title>", "<title>直した"), got = await unpack(text);
+  if ("problem" in got || got.what !== "effect") throw new Error();
+  expect(got.touched).toBe(true);
+  expect(got.plain).toMatchObject({ what: "html", name: "直したためて放つ", html: { text, clear: true } });
+  expect(howOf({ nodes: [], wires: [], html: got.plain.html })).toMatchObject({ mode: "self", usesClose: true });
+});
+test("HTML のエフェクトを渡すときは、鍵だけを抜く", () => {
+  const key = "sk-" + "proj-nise0kagi1nise2kagi3nise4", page = { id: "my-1", name: "a", nodes: [], wires: [], html: { text: `<script>const K = "${key}"; f(K)</script>`, clear: false } };
+  const got = packHtml(page) as { html: string; secrets: { text: string }[] };
+  expect([got.html.includes(key), got.html.includes("f(K)</script>"), got.secrets.map((s) => s.text)]).toEqual([false, true, [key]]);
+  expect(packHtml(page, new Set([key]))).toMatchObject({ html: page.html.text });
+});
 test("壊れたデータ・わざとおかしくしたデータは、断る", async () => {
   const text = await html(named("a", starter())), line = text.split("\n").find((l) => l.startsWith('{"what"'))!, data = JSON.parse(line);
   const bad = async (change: (d: any) => void) => { const d = structuredClone(data); change(d); return unpack(text.replace(line, () => JSON.stringify(d))); };
@@ -124,7 +143,6 @@ test("壊れたデータ・わざとおかしくしたデータは、断る", as
   expect(await bad((d) => (d.version = 2))).toMatchObject({ problem: expect.stringContaining("新しい ScenePlus+") });
   expect(((await bad((d) => { d.show = { mode: "変", seconds: -1, out: "x" }; d.nodes[0].values = { speed: {}, a: null }; d.shot = 1e9; })) as GotEffect).effect)
     .toMatchObject({ show: { mode: null, seconds: null, out: null }, shot: 0.5 });
-  expect(await unpack("<html><body>ふつうのページ</body></html>")).toMatchObject({ problem: expect.stringContaining("入っていません") });
   expect(await unpack(text.replace(line, "{"))).toMatchObject(broken);
 });
 

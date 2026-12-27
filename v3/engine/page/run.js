@@ -22,7 +22,8 @@ const 離す = (名前) => {
   押している.delete(名前);
   if (!押している.size && 出し方.mode === "hold" && 始まり !== null) 終わり ??= performance.now();
 };
-const 消す = () => { 始まり = null; canvas.style.visibility = "hidden"; };
+// ScenePlus+ の中で、HTML のまま動かしているときは、消えたことをアプリに知らせる
+const 消す = () => { 始まり = null; canvas.style.visibility = "hidden"; if (parent !== window) close(); };
 
 const 指す = (e) => { [指す所[0], 指す所[1]] = [e.clientX / innerWidth, e.clientY / innerHeight]; };
 addEventListener("keydown", (e) => { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) 叩く(e.code); });

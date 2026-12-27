@@ -2,13 +2,18 @@
 import { useEffect, useImperativeHandle, useRef, type CSSProperties, type PointerEvent, type Ref } from "react";
 import { howOf, type Effect } from "../engine/effect";
 import type { At, FromLab } from "../engine/messages";
+import type { PageNote } from "../engine/page-messages";
+import type { PageHost, Visit } from "../engine/pages";
 import { Stage, type BoxesPage, type OnFilm } from "../engine/stage";
 import type { Mended } from "../engine/shader";
 import type { LabLine } from "./lab";
 
-export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<Mended[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"] };
+export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<Mended[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; lab: LabLine["send"]; /** HTML のエフェクトを、見えない所で開いて、叩いてみる */ visit: (e: Effect, seconds: number) => Promise<Visit>; /** HTML のエフェクトを開き直して、叩いて見せる */ reopen: (id: string) => void };
 type Props = {
   page: BoxesPage;
+  pages: PageHost;
+  /** HTML のエフェクトで起きたこと */
+  onNote: (id: string, note: PageNote) => void;
   effects: Effect[];
   /** 選んだもの。2つ以上なら、重ねて動かす */
   shown: string[];
@@ -29,19 +34,22 @@ const REST = 600;
 /** 値を変え続けている間、叩き直す間隔（ミリ秒） */
 const AGAIN = 500;
 
-export function Monitor({ page, effects, shown, nudge, onLab, onReady, loop = false, place, ref }: Props) {
+export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onReady, loop = false, place, ref }: Props) {
   const box = useRef<HTMLDivElement>(null), stage = useRef<Stage>(null), playedAt = useRef(0), letGo = useRef(0);
   // 箱ごとの小さな絵も、同じように叩く（作る画面を開いていなければ、何も起きない）
   const press = (key: string, at: At) => { shown.forEach((id) => stage.current!.press(id, key, at)); stage.current!.lab({ t: "press", key, mouse: at }); };
   const release = (key: string) => { shown.forEach((id) => stage.current?.release(id, key)); stage.current?.lab({ t: "release", key }); };
-  useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), mend: (codes) => stage.current!.mend(codes), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, lab: (m) => stage.current?.lab(m) }));
+  useImperativeHandle(ref, () => ({ shot: (e) => stage.current!.shot(e, 320, 180), mend: (codes) => stage.current!.mend(codes), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, lab: (m) => stage.current?.lab(m),
+    visit: (e, seconds) => stage.current!.visit(e, seconds), reopen: (id) => { stage.current!.reopen(id); if (shown.includes(id)) latestPlay.current(); } }));
+  const heard = useRef(onNote);
+  heard.current = onNote;
   useEffect(() => {
-    const s = (stage.current = new Stage(box.current!, page, { onLab, onCount: (n) => onCount.current(n) }));
+    const s = (stage.current = new Stage(box.current!, page, pages, { onLab, onNote: (id, n) => heard.current(id, n), onCount: (n) => onCount.current(n) }));
     onReady();
     return () => s.destroy();
-  }, [page, onReady, onLab]);
+  }, [page, pages, onReady, onLab]);
   // 選んだものを先に用意する。値だけが変わったものは、動かしたまま変わる
-  useEffect(() => stage.current!.prepare([...effects].sort((a, b) => Number(shown.includes(b.id)) - Number(shown.includes(a.id)))), [page, effects]);
+  useEffect(() => stage.current!.prepare([...effects].sort((a, b) => Number(shown.includes(b.id)) - Number(shown.includes(a.id))), shown.length), [page, pages, effects, shown.join("\n")]);
 
   const play = () => {
     playedAt.current = performance.now();

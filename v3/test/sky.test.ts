@@ -18,7 +18,7 @@ const ok = (r: ReturnType<typeof toUnity>) => {
 };
 
 test("向きの道具の中身が、背景用に差し替わる（道具の文を変えたら、sky.ts の表も変える）", () => {
-  for (const name of ["skyDir", "skySpot", "skyEye", "city"]) {
+  for (const name of ["skyDir", "skySun", "skySpot", "skyEye", "city"]) {
     const g = single("x", TOOLS.find((t) => t.name === name)!.code, "", "hlsl");
     expect(roundOf(g).nodes[0]!.code, name).not.toBe(g.nodes[0]!.code);
   }

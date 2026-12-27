@@ -33,7 +33,7 @@ const WITHOUT = rules + `
 6. 最後に、明るすぎる色を写真のようになめらかに収める。画面のすみまで絵で埋める
 `;
 
-const topics = { night: "夜の街", sea: "海", rain: "雨の窓", esea: "電子の海", deep: "深海", memory: "記憶" };
+const topics = { night: "夜の街", sea: "海", rain: "雨の窓", esea: "電子の海", deep: "深海", memory: "記憶", sunset: "夕焼け", cloudsea: "雲海", storm: "嵐の海", moon: "月夜", summer: "夏の空" };
 mkdirSync(OUT + "prompts", { recursive: true });
 mkdirSync(OUT + "answers", { recursive: true });
 for (const [k, wish] of Object.entries(topics)) {

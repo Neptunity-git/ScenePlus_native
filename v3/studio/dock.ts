@@ -21,6 +21,8 @@ export const panesIn = (t: Tree): Pane[] => (isLeaf(t) ? t : t.parts.flatMap(pan
 
 /** 箱が1つだけのときの、簡単な画面に出す枠と、その見出し（ADR 0034 判断7） */
 export const SIMPLE: Partial<Record<Pane, string>> = { monitor: "MONITOR", code: "コード", values: "つまみ" };
+/** HTML をまるごとエフェクトにしたものの見出し。並べ方は、簡単な画面と同じ（ADR 0036） */
+export const HTML: typeof SIMPLE = { monitor: "MONITOR", code: "HTML", values: "設定" };
 
 /** 並べ方。枠（中に見出しが1つ以上）か、分けたもの。row：横に並べる / sizes：大きさの比 */
 export type Tree = Pane[] | Split;

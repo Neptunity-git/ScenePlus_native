@@ -1,6 +1,6 @@
 [package]
 name = "sceneplus"
-version = "3.0.0-dev.1"
+version = "3.0.0-beta.1"
 description = "ScenePlus+ v3"
 edition = "2021"
 publish = false
@@ -23,6 +23,11 @@ tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
 webview2-com = "0.39"
 windows-core = "0.62"
 windows = { version = "0.62", features = [
+  "Foundation",
+  "Storage_Streams",
+  "Web_Http",
+  "Web_Http_Filters",
+  "Web_Http_Headers",
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_System_Com",

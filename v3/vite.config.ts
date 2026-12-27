@@ -27,14 +27,17 @@ function bundle(): Plugin {
   };
 }
 
-/** 箱専用の小窓の中身を、dist/boxes.js に置く。本体（Rust）が、隔離した住所のページに入れて渡す */
+/** 箱専用の小窓の中身（dist/boxes.js）と、HTML のエフェクトの前に足す橋渡し（dist/bridge.js）を置く。本体（Rust）が、隔離した住所のページに入れて渡す */
 function boxesPage(): Plugin {
   return {
     name: "sceneplus-boxes",
     apply: "build",
     async generateBundle() {
-      const code = await toText(path.resolve(import.meta.dirname, "engine/boxes.ts"));
-      this.emitFile({ type: "asset", fileName: "boxes.js", source: code.replaceAll("</script", "<\\/script") });
+      for (const name of ["boxes", "bridge"]) {
+        const code = await toText(path.resolve(import.meta.dirname, `engine/${name}.ts`));
+        // 橋渡しは1行にする。貼った HTML の、行の番号がずれないように
+        this.emitFile({ type: "asset", fileName: name + ".js", source: code.trim().replaceAll("</script", "<\\/script") });
+      }
     },
   };
 }
