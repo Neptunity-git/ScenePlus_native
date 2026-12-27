@@ -7,7 +7,7 @@ const WHY: Record<EngineState["why"], string> = {
   typing: "いまキーは、ふつうに文字を打てます",
   unknown: "いまキーは、ふつうに文字を打てます（アプリを見分けています）",
   picking: "割り当てるキーを待っています",
-  making: "いまキーを叩くと、MONITOR で動きます",
+  making: "どのキーを叩いても、このエフェクトが画面に出ます",
 };
 type Props = {
   backend: Backend;
@@ -35,7 +35,7 @@ export function Header({ backend, engine: { on, why }, full, toggleKey, making, 
         title="止めると、どのアプリでもキーを受け取らず、出ているものも消えます">
         <span>エンジン</span><i /><b>{stopped ? "強制オフ" : "自動"}</b>
       </button>
-      <span className={on ? "status" : "status off"} role="status">{WHY[why]}</span>
+      <span className={on || why === "making" ? "status" : "status off"} role="status">{WHY[why]}</span>
       <span className="space" />
       <button className="small" onClick={onSettings}>設定</button>
       <span className="win">

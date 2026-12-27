@@ -50,6 +50,7 @@ import { SettingsDialog } from "./SettingsDialog";
 import { Tips } from "./Tips";
 import { Toast, type Note } from "./Toast";
 import { KindPane, seeMine, Toolbox } from "./Toolbox";
+import { notForTap, useTrying } from "./trying";
 
 /** 次の操作を待っている。key：割り当てるキー / effect：キーに入れるエフェクト（swap なら、いまのものと替える） */
 export type Wait = { for: "key"; id: string } | { for: "effect"; code: string; swap: boolean } | null;
@@ -163,10 +164,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     keep(next);
     say(text, () => keep(before));
   };
-  const tryOut = (ids: string[]) => {
-    backend.tryOut(ids, true);
-    setTimeout(() => backend.tryOut(ids, false), 450);
-  };
+  const trying = useTrying(backend, mine.flush, effectOf), heardOnScreen = trying.hear;
 
   // ───── 本体からの知らせ ─────
   useEffect(() => backend.listen({
@@ -178,7 +176,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     }),
     problem: (p) => say(`「${nameOfEffect.current(p.id)}」が止まりました：${p.line ? `${p.line}行目 ` : ""}${p.text}`),
     full: (fullScreen) => setSettings((s) => ({ ...s, fullScreen })),
-  }), [backend, say]);
+    onScreen: heardOnScreen,
+  }), [backend, say, heardOnScreen]);
 
   // ───── 作る画面（ADR 0018 判断1）。変えるたびに、自動で残る ─────
   const openMake = (id: string, code: string | null) => {
@@ -562,7 +561,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       document.removeEventListener("focusout", later);
     };
   }, []);
-  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog || asking || exported || film.filming || touched || clash ? "typing" : making ? "making" : "no";
+  const busy: Busy = wait?.for === "key" ? "picking" : typing || dialog || asking || exported || film.filming || touched || clash ? "typing" : making || trying.held.length ? "making" : "no";
   useEffect(() => backend.setBusy(busy), [backend, busy]);
   useEffect(() => {
     if (!wait) return;
@@ -570,16 +569,39 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       if (e.key === "Escape") return setWait(null);
       if (wait.for !== "key" || e.ctrlKey || e.altKey || e.metaKey || e.repeat || !labels.has(e.code)) return;
       e.preventDefault();
-      tryOut(put(e.code, wait.id)); // 割り当てたものが、そのまま画面に出る
+      trying.tap(put(e.code, wait.id)); // 割り当てたものが、そのまま画面に出る
     };
     addEventListener("keydown", onKey, true);
     return () => removeEventListener("keydown", onKey, true);
   });
 
-  // 作る画面では、キーは MONITOR だけを動かす
-  const pressed = useRef(new Set<string>());
+  // 作る画面では、どのキーを叩いても、開いているものが、本物の画面と MONITOR に出る（ADR 0039）
+  const pressed = useRef(new Set<string>()), tryId = making && (making.kept ? making.h.now.id : making.from);
+  const fire = (code: string) => {
+    pressed.current.add(code);
+    // 音の出るものを、2か所で同時に鳴らさない
+    if (making && (engine.why === "stopped" || !(draft?.html && makesSound(draft.html.text)))) monitor.current?.press(code);
+    trying.press(tryId ? [tryId] : trying.held, code);
+  };
+  // 開いているものが替わったら、出してみたものを片付ける。残すと、どのキーでも消せなくなる
+  useEffect(() => () => trying.drop(), [tryId]);
+  // 出してみたものが画面をおおうと、下が見えない。出ている間は、Esc でいつでも消せる。
+  // もう一度叩くまで消えないものなら、Enter や Delete も「叩く」にする（見えないまま、箱が消えたり、ボタンが押されたりしないように）
   useEffect(() => {
-    const letGo = (code: string) => { if (pressed.current.delete(code)) monitor.current?.release(code); };
+    const onDown = (e: KeyboardEvent) => {
+      if (e.isComposing || notForTap(e)) return;
+      const esc = e.key === "Escape";
+      if (esc ? !trying.out.length : busy !== "making" || !trying.held.length) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.repeat) return;
+      if (esc) trying.drop(); else fire(e.code);
+    };
+    addEventListener("keydown", onDown, true);
+    return () => removeEventListener("keydown", onDown, true);
+  });
+  useEffect(() => {
+    const letGo = (code: string) => { if (pressed.current.delete(code)) { monitor.current?.release(code); trying.release(code); } };
     const onDown = (e: KeyboardEvent) => {
       if (!making || busy !== "making" || e.altKey) return;
       const at = document.activeElement;
@@ -596,9 +618,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       // スライダーは矢印キーで、ボタンはスペースで動かせるように、じゃまをしない
       if (!labels.has(e.code) || (at?.matches("input") && e.code.startsWith("Arrow")) || (at?.matches("button, input") && e.code === "Space")) return;
       e.preventDefault();
-      if (e.repeat) return;
-      pressed.current.add(e.code);
-      monitor.current?.press(e.code);
+      if (!e.repeat) fire(e.code);
     };
     const onUp = (e: KeyboardEvent) => letGo(e.code), onBlur = () => [...pressed.current].forEach(letGo);
     addEventListener("keydown", onDown);
@@ -678,7 +698,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           onName={(n) => editNow((now) => ({ ...now, name: freeName(n, own.filter((e) => e.id !== draft.id).map((e) => e.name)) }), "名前")}
           onUndo={past.length ? () => goBack(undo) : undefined} onRedo={future.length ? () => goBack(redo) : undefined}
           onAskAi={() => ask(simple ? "box" : "all")} onlyHtml={isHtml} onResetLayout={dock.reset}
-          onTry={() => { void mine.flush(); tryOut([making.kept ? draft.id : making.from]); }} onHtml={() => exportHtml(making.kept ? draft.id : making.from)} onFrames={() => exportFrames(making.kept ? draft.id : making.from)} onUnity={() => void exportUnity(making.kept ? draft.id : making.from)} onSky={() => void exportUnity(making.kept ? draft.id : making.from, "ask")} onAskKey={() => goHome(true)} />
+          onTry={() => trying.tap([tryId!])} onHtml={() => exportHtml(making.kept ? draft.id : making.from)} onFrames={() => exportFrames(making.kept ? draft.id : making.from)} onUnity={() => void exportUnity(making.kept ? draft.id : making.from)} onSky={() => void exportUnity(making.kept ? draft.id : making.from, "ask")} onAskKey={() => goHome(true)} />
       ) : <Fragment>
       <section className="band" aria-label="セット">
         <SetBar board={board} onGo={(i) => { setWait(null); setChosen(null); keep(b.goSet(board, i)); }} onAdd={() => { setWait(null); setChosen(null); keep(b.addSet(board)); }}
@@ -723,7 +743,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           ))}</div>
           {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel simple={simple} effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onGive={exportBox} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}
           {lone && <Switch simple={simple} onSwitch={swap} />}</>}
-        </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={tryOut}
+        </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={trying.tap}
           onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onUnity={(id) => void exportUnity(id)} onSky={(id) => void exportUnity(id, "ask")} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}
           onOrder={(code, ids) => keepWithUndo(b.setLayers(board, code, ids), `「${effectOf(ids[0]!)?.name}」が一番手前になりました`)}

@@ -9,6 +9,9 @@ import { ExportMenu, type ExportWays } from "./ExportMenu";
 import { NameInput } from "./Name";
 import { stateOf } from "./shelf";
 
+/** 「画面に出してみる」の説明 */
+export const HOW_TO_TRY = "出たままのときは、どれかのキーをもう一度叩くか、Esc を押すと消えます";
+
 type BarProps = {
   name: string;
   /** まだ何も変えていない見本を開いている */
@@ -39,7 +42,7 @@ export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRe
       <button title="戻す（Ctrl+Z）" aria-label="戻す" disabled={!onUndo} onClick={onUndo}>↶</button>
       <button title="やり直す（Ctrl+Y）" aria-label="やり直す" disabled={!onRedo} onClick={onRedo}>↷</button>
       <button title="いまのエフェクトを、生成AI に変えてもらう" onClick={onAskAi}>AI に頼む</button>
-      <button disabled={stopped} onClick={onTry}>画面に出してみる</button>
+      <button disabled={stopped} title={HOW_TO_TRY} onClick={onTry}>画面に出してみる</button>
       <ExportMenu {...ways} />
       <button className="yellow" onClick={onAskKey}>キーに割り当てる</button>
     </section>

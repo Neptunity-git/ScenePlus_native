@@ -8,16 +8,17 @@ import { Stage } from "../engine/stage";
 const start = await commands.startOverlay();
 const known = new Map<string, Effect>([...SAMPLES, ...start.mine].map((e) => [e.id, e]));
 let using = start.effects;
-let active = false;
+let shown = "";
 const pages: PageHost = {
   open: async (e) => ({ src: `http://fx.o-${e.id}.localhost/` }),
   end: (e) => void commands.endPage(`o-${e.id}`),
 };
 const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, pages, {
-  onCount(count) {
-    if (active === count > 0) return;
-    active = count > 0;
-    void commands.setActive(active);
+  onCount() {
+    const now = stage.shown().sort();
+    if (shown === now.join("\n")) return;
+    shown = now.join("\n");
+    void commands.setOnScreen(now);
   },
   onProblem: (id, line, text) => void commands.reportProblem({ id, line, text }),
   onStat: (id, stat) => void (start.perf && commands.perfNote(JSON.stringify({ id, ...stat }))),
@@ -43,3 +44,4 @@ await events.effectRemoved.listen(({ payload }) => {
   prepare();
 });
 await events.clearAll.listen(() => stage.clear());
+await events.takeDown.listen(({ payload }) => stage.clear(payload.effects));

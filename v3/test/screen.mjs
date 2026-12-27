@@ -1,6 +1,6 @@
 // 画面を出さない Edge で、まとめた画面（dist/）を開いて確かめる。本体（Rust）は無いので、studio/browser.ts が代わりをする。
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
-// 6つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
+// 7つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
 import { spawn } from "node:child_process";
 import { edge } from "./edge.mjs";
 import { preview } from "vite";
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
-const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html"], part = process.argv[2];
+const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys"], part = process.argv[2];
 if (!part) {
   // GitHub の PC は遅いので、1つずつ
   const waiting = [...NAMES], bad = [];
@@ -1259,7 +1259,7 @@ async function panelPart() {
   await page.waitForTimeout(400);
   await shot("7-make");
   check("作る画面で、素材が動く", (await painted()) > 0.02, await painted());
-  check("キーは、MONITOR で動く", await until(() => document.querySelector(".status").textContent.includes("MONITOR で動きます")), await text(".status"));
+  check("どのキーでも、開いているものが出ると分かる", await until(() => document.querySelector(".status").textContent.includes("どのキーを叩いても")), await text(".status"));
   check("変える前は、もとの素材のまま", (await text(".saving")).startsWith("初めから入っている素材です") && (await page.getByRole("button", { name: "戻す", exact: true }).isDisabled()), await text(".saving"));
   await open("パネル");
   check("変えずに戻ると、何も残らない", (await page.locator(".cards.mine").count()) === 0 && (await onKey("KeyF")) === "紙吹雪", await onKey("KeyF"));
@@ -1325,6 +1325,70 @@ async function panelPart() {
   await shot("10-mine");
 
 }
+/** 本物の画面に出してみて、キーで消す（ADR 0039）。本物の画面は無いので、頼んだことだけを見る。出ているという知らせは、ここから渡す */
+async function keysPart() {
+  const asked = () => page.evaluate(() => window.tried_.splice(0)), onScreen = async (...ids) => { await page.evaluate((ids) => window.onScreen_(ids), ids); await page.waitForTimeout(60); };
+  const says = (t) => page.waitForFunction((t) => document.querySelector(".status").textContent.includes(t), t, { timeout: 3000 }).then(() => true, () => false);
+  const hit = async (k) => { await page.keyboard.press(k); await page.waitForTimeout(80); return (await asked()).join("|"); };
+  const same = (name, got, want) => check(name, got === want, got);
+  const tryIt = () => page.getByRole("button", { name: "画面に出してみる" }).click();
+
+  await key("KeyF").click();
+  await open("中身を変える");
+  await says("どのキーを叩いても");
+  same("エディターでは、割り当てていないキーでも、開いているものが画面に出る", await hit("KeyH"), "KeyH 出す sample:confetti|KeyH 離す sample:confetti");
+  await onScreen("sample:confetti");
+  await page.getByRole("slider", { name: "紙の大きさ", exact: true }).fill("0.9");
+  await page.waitForTimeout(900);
+  same("変えてコピーになったら、もとの素材は片付ける", (await asked()).join("|"), "消す sample:confetti");
+  await onScreen();
+  const id = (await hit("KeyJ")).split(" ").at(-1);
+  check("そのあとは、コピーのほうが出る", id.startsWith("my-"), id);
+
+  await open("ほかの箱とつなぐ");
+  await page.locator(".node", { hasText: "画面" }).last().locator(".head b").click();
+  await page.getByLabel("出し方", { exact: true }).selectOption("toggle");
+  await page.locator(".node").first().locator(".head b").click();
+  await page.evaluate(() => document.activeElement.blur());
+  const boxes = () => page.locator(".node").count(), all = await boxes();
+  await tryIt();
+  await page.waitForTimeout(600);
+  same("ボタンで出す", (await asked()).join("|"), `panel 出す ${id}|panel 離す ${id}`);
+  await onScreen(id);
+  for (const k of ["Enter", "Space", "Delete", "KeyA"]) same(`出たままの間は、${k} も「叩く」になる（ボタンは押されない）`, await hit(k), `${k} 出す ${id}|${k} 離す ${id}`);
+  check("見えないまま、箱が消えない", (await boxes()) === all, await boxes());
+  const field = page.getByLabel("エフェクトの名前");
+  await field.fill("");
+  await page.keyboard.type("abc");
+  same("名前を打っている間は、文字になる", (await field.inputValue()) + (await asked()).join("|"), "abc");
+  same("打っている間でも、Esc なら、すぐに消える", await hit("Escape"), `消す ${id}`);
+  await onScreen();
+  await page.locator(".node").first().locator(".head b").click();
+  await page.waitForTimeout(60);
+  same("消えたら、Delete は、箱を外すほうに戻る", (await hit("Delete")) + (await boxes()), String(all - 1));
+  await page.keyboard.press("Control+z");
+  await tryIt();
+  await onScreen(id);
+  await page.waitForTimeout(600);
+  await asked();
+  await open("パネル");
+  await page.waitForTimeout(100);
+  same("パネルに戻ると、出してみたものは片付く", (await asked()).join("|"), `消す ${id}`);
+  await onScreen();
+
+  await page.locator(".cards.mine .card").first().click();
+  await tryIt();
+  await page.waitForTimeout(600);
+  await asked();
+  await onScreen(id);
+  check("パネルでも、出たままの間は、どのキーでも消せると分かる", await says("どのキーを叩いても"), await text(".status"));
+  same("ほかのものを割り当ててあるキーでも、出したものを叩く", await hit("KeyQ"), `KeyQ 出す ${id}|KeyQ 離す ${id}`);
+  await onScreen();
+  check("消えたら、いつもの割り当てに戻る", await says("いまキーを叩くと、画面にエフェクトが出ます"), await text(".status"));
+  await onScreen(id);
+  check("キーで出したもの（出してみたのではないもの）では、割り当ては変わらない", await page.waitForTimeout(1700).then(() => onScreen()).then(() => onScreen(id)).then(() => says("いまキーを叩くと、画面にエフェクトが出ます")), await text(".status"));
+}
+
 async function filesPart() {
   await page.locator(".cards.samples .card").nth(1).click();
   await open("中身を変えて、自分のものにする");
@@ -1666,6 +1730,7 @@ draw();
 
 const GROUPS = {
   html: [htmlPart],
+  keys: [keysPart],
   panel: [panelPart],
   nodes: [mineOne, frames, nodes, rename, script],
   ask: [mineOne, ask, askMaterial, myBoxes, askNewBox],

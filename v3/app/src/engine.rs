@@ -23,7 +23,8 @@ pub enum Busy {
     Typing,
     /// 割り当てるキーが押されるのを待っている
     Picking,
-    /// 作る画面にいる。キーは、見本の絵（MONITOR）だけを動かす
+    /// 作る画面にいるか、出してみたものが、もう一度叩くまで消えずに残っている。
+    /// どのキーも、パネルが受け取って、そのエフェクトを出す（ADR 0039）
     Making,
 }
 #[derive(Serialize, Deserialize, Type, Clone, Copy, PartialEq, Debug)]

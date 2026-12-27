@@ -92,7 +92,23 @@ try {
   check("やり方を全部試した", !!got && got.ways > 45 && Object.keys(got.tried).length > 40, got);
   check("ページは、どこの住所でもない扱い（ほかの小窓・親・命令に、手が届かない）", got?.origin === "null" && got.stolen === null, got);
   check("待ち受けた口には、何も届かない", hits.length === 0, [hits, got?.tried]);
-  await show("持ち出し"); // もう一度叩くと消える
+  // ───── 出してみたものを、キーで消す（ADR 0039） ─────
+  await panel.keyboard.press("Enter");
+  check("出たままのものは、どのキーでも消える", await until(() => !frame("my-b1leak"), 3000), overlay.frames().map((f) => f.url()));
+  await show("持ち出し");
+  await until(() => frame("my-b1leak"));
+  await wait(700);
+  await panel.keyboard.press("Escape");
+  check("Esc でも消える", await until(() => !frame("my-b1leak"), 3000), overlay.frames().map((f) => f.url()));
+  await card("音").dblclick();
+  await panel.locator(".makebar").waitFor();
+  await panel.keyboard.down("KeyH");
+  check("エディターでは、割り当てていないキーで、透明な画面に出る", await until(() => frame("my-b5sound")), overlay.frames().map((f) => f.url()));
+  await wait(1000);
+  check("押している間は、出たまま", !!frame("my-b5sound"), overlay.frames().map((f) => f.url()));
+  await panel.keyboard.up("KeyH");
+  check("離すと消える", await until(() => !frame("my-b5sound"), 4000), overlay.frames().map((f) => f.url()));
+  await panel.getByRole("button", { name: "パネル", exact: true }).click();
   for (const name of ["移る", "移る2", "移る3"]) await show(name);
   await wait(2000);
   check("ページごと移っても、届かない", hits.length === 0, hits);

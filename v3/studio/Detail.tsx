@@ -8,6 +8,7 @@ import { ExportMenu } from "./ExportMenu";
 import { folderOf } from "./folders";
 import { ORDER } from "./keys";
 import { Layers } from "./Layers";
+import { HOW_TO_TRY } from "./Make";
 import { Name } from "./Name";
 
 type Props = {
@@ -51,7 +52,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
       <p>キーを選ぶと、そのキーで出るものを変えられます。エフェクトを選ぶと、上の MONITOR で動きます。</p>
     </div>
   );
-  const tryButton = (ids: string[]) => <button className="big" disabled={stopped} onClick={() => onTry(ids)}>画面に出してみる</button>;
+  const tryButton = (ids: string[]) => <button className="big" disabled={stopped} title={HOW_TO_TRY} onClick={() => onTry(ids)}>画面に出してみる</button>;
   if ("id" in chosen) {
     const keys = keysOf(board, chosen.id, ORDER), effect = effectOf(chosen.id);
     if (!effect) return null;
