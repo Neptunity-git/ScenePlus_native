@@ -56,85 +56,73 @@ float4 pileUp(
   // 近くに何も無く、これから積もる所でも、落ちてくる所でも、払っている所でもなければ、調べなくてよい
   if (top >= dot1 && lastNear(uv) + lastNear(from) + touchMove(uv, 0.3) < 0.001 && (time > 0.45 || uv.y < screenEdge.y - 9.0 * dot1)) return float4(0.0, 0.0, 0.0, 0.0);
   float4 stay = tex2D(lastFrame, from) * inside(from), base = tex2D(lastFrame, from - up);
-  float settled = 0.0, mass = 0.0, heavy = 0.0;
-  float2 speed = float2(0.0, 0.0);
+  float settled = 0.0, mass = 0.0, heavy = 0.0, touched = touchMove(uv, brush) * step(0.001, brush) * step(0.2, length(push)), hard = 1.0 + 0.7 * length(push);
+  float2 speed = float2(0.0, 0.0), ahead = push / max(length(push), 0.01);
+
+  if (isStill(stay) > 0.5) {
+    // 離れるか：支えが無い・ウィンドウが急に動いた・払われた・消えかけている。離れたら、次の回から飛ぶ
+    float2 move;
+    float4 pace;
+    float height = windowTopWas(from, move, pace), free = max(ending, step(0.3, touched)), lump = 0.5, shaken = 0.0;
+    free = max(free, step(0.6 * dot1, abs((floor(height / dot1) + 1.0) * dot1 - stay.g)));
+    for (int k = 1; k < 8; k += k) if (stay.g > (float(k) + 0.5) * dot1) free = max(free, 1.0 - isStill(tex2D(lastFrame, from - up * float(k))));
+    float shake = abs(pace.z) + max(-pace.w - 0.3, 0.0) * 1.5, grip = lerp(2.2, 0.2, loose) * (1.5 - saturate(stay.g / high)) * (1.0 + 3.0 * step(stay.g, 3.5 * dot1)); // ふちに張りついた所は、離れにくい
+    if (free > 0.5 || shake > grip * 0.35) {
+      lump = chunk(from / dot1);
+      shaken = step(grip * (0.35 + 1.3 * lump), shake);
+      free = max(free, shaken);
+    }
+    speed = pace.xy + float2(lump - 0.5, 0.25 + 0.5 * lump) * shaken * min(shake, 5.0);
+    speed.y -= ending * lump * 2.5;
+    if (touched > 0.3) {
+      // 払う。すぐ前に積もった雪があるうちは、まず上へ
+      float wall = isStill(tex2D(lastFrame, uv + ahead * 7.0 * dot1));
+      speed = lerp(speed, (push * (0.45 + 0.6 * lump) + float2((lump - 0.5) * hard, 0.0)) * (1.0 - wall) + float2(0.0, (0.6 + 0.8 * lump) * hard), saturate(touched * 3.0));
+    }
+    // 高いはしは、ぽろぽろとこぼれる
+    if (free < 0.5 && stay.g > 2.5 * dot1 && dice(cell + floor(time * 60.0)) < 0.05 + 0.10 * loose + 0.4 * step(time, 2.5)) {
+      float side = dice(cell + 7.0) > 0.5 ? 1.0 : -1.0;
+      float2 beside = from + float2(side * dot1, 0.0);
+      if (tex2D(lastFrame, beside).a + tex2D(lastFrame, beside - up).a < 0.3) {
+        free = 1.0;
+        speed = float2(side * 1.2, 0.3);
+      }
+    }
+    if (free > 0.5) return float4(min(stay.a, 1.5), clamp(speed.y, -8.9, 8.9), clamp(speed.x, -8.9, 8.9), min(stay.a, 1.5));
+    if (abs(tall - stay.g) < 0.6 * dot1) settled = stay.a;
+  }
 
   // ───── 飛んでくるもの：まわりの1点ずつについて、「次にここへ来るか」を調べる ─────
-  for (int i = -1; i < 32; i++) {
-    // -1 は、一緒に動いてきたものが、離れずに残れるかを見る回
-    float2 s = i < 0 ? from : uv + around(i) * dot1;
-    float4 m = i < 0 ? stay : tex2D(lastFrame, s) * inside(s);
-    if (m.a < 0.02) continue;
-    float2 v = float2(0.0, 0.0);
-    // 2回めは、見つけた速さから、本当の出どころを見直す
-    for (int again = 0; again < 2; again++) {
-      float touched = touchMove(s, brush) * step(0.001, brush), lump = chunk(s / dot1), grit = dice(floor(s / dot1 + 0.5) + floor(time * 60.0));
-      float free = 0.0;
-      if (m.r > 0.0) {
-        v = m.bg;
-        free = 1.0;
-      } else {
-        // 積もっているものが、離れるか：支えが無い・ウィンドウが急に動いた・払われた・消えかけている
-        float2 move;
-        float4 pace;
-        float height = windowTopWas(s, move, pace);
-        float lost = step(0.6 * dot1, abs((floor(height / dot1) + 1.0) * dot1 - m.g));
-        float shake = abs(pace.z) + max(-pace.w - 0.3, 0.0) * 1.5, grip = lerp(2.2, 0.2, loose) * (0.35 + 1.3 * lump) * (1.5 - saturate(m.g / high)) * (1.0 + 3.0 * step(m.g, 3.5 * dot1)); // ふちに張りついた所は、離れにくい
-        float shaken = step(grip, shake);
-        for (int k = 1; k < 8; k += k) if (m.g > (float(k) + 0.5) * dot1) lost = max(lost, 1.0 - isStill(tex2D(lastFrame, s - up * float(k))));
-        v = (shaken + lost > 0.5 ? pace.xy : float2(0.0, 0.0)) + float2(lump - 0.5, 0.25 + 0.5 * lump) * shaken * min(shake, 5.0);
-        free = max(max(lost, shaken), max(step(0.3, touched), ending));
-        v.y -= ending * lump * 2.5;
-        // 高いはしは、ぽろぽろとこぼれる
-        if (free < 0.5 && m.g > 2.5 * dot1 && grit < 0.05 + 0.10 * loose + 0.4 * step(time, 2.5)) {
-          float2 side = float2(lump > 0.5 ? dot1 : -dot1, 0.0);
-          if (tex2D(lastFrame, s + side).a + tex2D(lastFrame, s + side - up).a < 0.3) {
-            free = 1.0;
-            v = float2(side.x / dot1 * 1.2, 0.3);
-          }
-        }
-      }
-      if (touched > 0.1 && length(push) > 0.2) {
-        // すぐ前に積もった雪があるうちは、まず上へ。抜けたら、手の向きへ。もう飛ばされているものは、そのまま
-        float2 ahead = normalize(push);
-        float wall = isStill(tex2D(lastFrame, s + ahead * 7.0 * dot1)), hard = 1.0 + 0.7 * length(push);
-        float2 thrown = (push * (0.45 + 0.6 * lump) + float2((lump - 0.5) * hard, 0.0)) * (1.0 - wall) + float2(0.0, (0.6 + 0.8 * lump) * hard);
-        if (m.r < 0.001) v = lerp(v, thrown, saturate(touched * 3.0));
-        else if (wall > 0.5) v = float2(0.0, max(v.y, 2.0));
-        else if (dot(v, ahead) < 0.45 * length(push)) v += push * (0.45 + 0.6 * lump);
-      }
-      v = clamp(v, -8.9, 8.9);
-      if (i < 0) {
-        // 離れなければ、そのまま残る
-        if (free < 0.5 && abs(tall - m.g) < 0.6 * dot1) settled = m.a;
-        break;
-      }
-      if (free < 0.5) { m.a = 0.0; break; }
-      float2 real = uv - hop(v) * dot1;
-      if (length(real - s) < 0.5 * dot1) {
-        // 落ちる先が、積もっている所なら、そちらで受け止める
-        float deep = -hop(v).y;
-        if (ending < 0.5 && deep > 0.5 && isStill(tex2D(lastFrame, s - up)) + isStill(tex2D(lastFrame, s - up * deep)) + isStill(tex2D(lastFrame, s - up * floor(deep * 0.5 + 0.5))) > 0.5) m.a = 0.0;
-        break;
-      }
-      if (again == 1) {
-        // ちょうどではないが、すぐ近くへ来るもの。ときどき、うすい粉をひいて、あとを追う
-        m.a = step(length(real - s), 1.6 * dot1) * step(0.5, m.a) * step(grit, 0.25) * 0.4;
-        break;
-      }
+  if (settled <= 0.0) for (int i = 0; i < 32; i++) {
+    float2 s = uv + around(i) * dot1;
+    float4 m = tex2D(lastFrame, s);
+    if (m.r <= 0.0) continue;
+    float2 real = uv - hop(m.bg) * dot1;
+    if (length(real - s) > 0.5 * dot1) {
+      // 見つけた速さから、本当の出どころを見直す
       s = real;
-      m = tex2D(lastFrame, s) * inside(s);
-      if (m.a < 0.02) break;
+      m = tex2D(lastFrame, s);
+      if (m.r <= 0.0) continue;
+      float off = length(uv - hop(m.bg) * dot1 - s);
+      // ちょうどではないが、すぐ近くへ来るもの。ときどき、うすい粉をひいて、あとを追う
+      if (off > 0.5 * dot1) m.a = step(off, 1.6 * dot1) * step(0.5, m.a) * step(dice(floor(s / dot1 + 0.5) + floor(time * 60.0)), 0.25) * 0.4;
     }
-    if (i < 0) {
-      if (settled > 0.0) break; // もう積もっている所には、何も飛んでこない
-      continue;
+    if (m.a <= mass || inside(s) < 0.5) continue;
+    if (ending < 0.5) {
+      // とちゅうにウィンドウのふちがあれば、そこで止まる。落ちる先が積もっている所なら、そちらで受け止める
+      if (windowTop(s) < s.y - uv.y) continue;
+      float deep = -hop(m.bg).y;
+      if (deep > 0.5 && isStill(tex2D(lastFrame, s - up)) + isStill(tex2D(lastFrame, s - up * deep)) + isStill(tex2D(lastFrame, s - up * floor(deep * 0.5 + 0.5))) > 0.5) continue;
     }
-    // とちゅうにウィンドウのふちがあれば、そこで止まる。ここへは来ない（消えるときは、通りぬけて落ちる）
-    if (m.a <= mass || m.a < 0.02 || (ending < 0.5 && windowTop(s) < s.y - uv.y)) continue;
     mass = min(m.a, 1.5);
-    speed = v;
+    speed = m.bg;
     if (mass > 0.9) break;
+  }
+  if (mass > 0.0 && touched > 0.1) {
+    // 手のそばを飛んでいるもの。前が雪なら上へ、抜けていれば手の向きへ。もう飛ばされているものは、そのまま
+    if (isStill(tex2D(lastFrame, uv + ahead * 7.0 * dot1)) > 0.5) speed = float2(0.0, max(speed.y, 2.0));
+    else if (dot(speed, ahead) < 0.45 * length(push)) speed += push * (0.45 + 0.6 * chunk(uv / dot1));
+    speed = clamp(speed, -8.9, 8.9);
   }
 
   // ───── 積もる ─────
@@ -152,7 +140,7 @@ float4 pileUp(
     }
     settled = min(settled, max(limit * 1.5 - tall, 0.0) / dot1 + 1.0); // 1本だけ高く伸びないように、こぼれた分は捨てる
     // 上の点に渡した分を引く
-    if (settled > 1.0 && stay.a > 1.0) settled -= stay.a - 1.0;
+    if (settled > 1.0 && stay.a > 1.0 && isStill(stay) > 0.5) settled -= stay.a - 1.0;
     settled -= min(settled, step(limit * 2.2, tall) * dt * 0.4); // 高く積もりすぎた分は、ゆっくり減る
     if (settled > 0.02) return float4(0.0, tall, 0.0, settled);
   }
