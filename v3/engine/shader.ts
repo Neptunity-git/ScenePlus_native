@@ -1,6 +1,6 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
-import { boxOf, keeps, liveWires, nodeOf, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { boxOf, keeps, liveWires, nodeOf, PHOTO, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
 import { roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
 import { LEDGES, readsWindows } from "./windows";
 
@@ -154,6 +154,16 @@ float2 touch(float2 uv, float size) { return touchAll(uv, size).xy; }
 float touchMove(float2 uv, float size) { return touchAll(uv, size).x; }
 float touchRight(float2 uv, float size) { return touchAll(uv, size).z; }
 float touchMiddle(float2 uv, float size) { return touchAll(uv, size).w; }`;
+/** 使う人が選んだ画像を読むところ（ADR 0054）。絵の入口と同じ数え方で、画像の上下のはしが ±1。外は透明。
+ * 小さくして出してもちらつかないように、縮めた写し（ミップ）を選んで読む。「並べる」の境目では、横か縦の片方だけが大きく飛ぶので、小さいほうの変わり方で選ぶ。はしは、1点ぶんなめらかにする */
+const photoPart = (i: number, unity: boolean) => `${unity ? `sampler2D photo${i};\nfloat4 photo${i}_TexelSize;` : `uniform sampler2D photo${i};\nuniform float wide${i};`}
+${unity ? `#define wide${i} (photo${i}_TexelSize.z / photo${i}_TexelSize.w)\n` : ""}float4 photo${i}_at(float2 p) {
+  float2 size = ${unity ? `photo${i}_TexelSize.zw` : `vec2(textureSize(photo${i}, 0))`}, q = float2(p.x / wide${i}, p.y) * 0.5 + 0.5, s = q * size;
+  float fine = max(min(length(ddx(s)), length(ddy(s))), 0.0001);
+  float2 edge = min(q, 1.0 - q) * size / fine;
+  float4 c = ${unity ? `tex2Dlod(photo${i}, float4(saturate(q), 0.0, max(log2(fine), 0.0)))` : `textureLod(photo${i}, q, max(log2(fine), 0.0))`};${unity ? "\n  c.rgb = SP_Color(c) * c.a; // Unity の画像は、色に不透明さが掛かっていない" : ""}
+  return c * saturate(min(edge.x, edge.y) + 0.5);
+}`;
 /** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
  * own は、いま描こうとしている、前のコマを覚える箱。それだけはコードを動かし、ほかの覚える箱は、描いておいた絵を読む */
 function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): string {
@@ -164,12 +174,13 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): st
   let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
-    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : w && `box${w.from}_${w.out}`;
+    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : a.role === "photo" ? `photo${i}_at` : w && `box${w.from}_${w.out}`;
     if (a.role === "uv") given.push("uv");
     else if (a.role === "out") given.push(`o_${a.name}`);
     else if (a.type === "image") {
       // 絵の入口は関数で受け取るので、sampler2D の引数は使わない数に置き換える（行の数は変えない）
       images.push(a.name);
+      if (a.role === "photo") lines.push(photoPart(i, unity), `#define ${PHOTO}Wide wide${i}`);
       lines.push(`#define pick_${a.name}(p) ${from ?? "emptyImage"}(p)`);
       given.push("0.0");
       code = code.replace(new RegExp(`\\btex2D\\s*\\(\\s*${a.name}\\s*,`, "g"), `pick_${a.name}(`).replace(new RegExp(`\\bsampler2D\\s+${a.name}\\b`), `float ${a.name}`);
@@ -188,6 +199,7 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): st
   for (const o of box.outputs) lines.push(`${GLSL[o.type]} box${i}_${o.name}(float2 uv) { ${locals} ${o.returned ? `return ${call};` : `${call}; return o_${o.name};`} }`);
   for (const f of box.functions) lines.push(`#undef ${f}`);
   for (const a of images) lines.push(`#undef pick_${a}`);
+  if (images.includes(PHOTO)) lines.push(`#undef ${PHOTO}Wide`);
   return lines.join("\n");
 }
 /** ウィンドウの場所を使う箱があるときだけ入れる（ADR 0052）。windowTop は、真下にある、いちばん近い上のふち（無ければ、画面の下かタスクバー）までの距離。

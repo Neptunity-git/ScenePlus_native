@@ -13,7 +13,7 @@ import { DEMO } from "./windows";
 
 type Tell = (m: FromLab, move: Transferable[]) => void;
 /** 見本1つ。warming：止まっている絵の時刻まで、動かしている途中 */
-type Show = { key: string; net: Net; program: Program | null; node: Node; warming: Generator<void> | null; shot?: number };
+type Show = { key: string; net: Net; program: Program | null; node: Node; warming: Generator<void> | null; /** 使う人の画像を読み終わった */ ready: boolean; shot?: number };
 type Press = { key: string; at: number; until: number };
 const W = 352, H = 416, WIDE = [320, 180] as const;
 /** 1コマに描く、箱の絵の数 */
@@ -78,7 +78,7 @@ class Lab {
       this.hover?.net.close();
       const show = m.tile && this.look(m.tile);
       if (show && !show.program) show.net.close();
-      this.hover = show?.program ? { ...show, from: 0 } : null;
+      this.hover = show?.program ? Object.assign(show, { from: 0 }) : null;
     }
   }
   private get held() {
@@ -172,10 +172,13 @@ class Lab {
     const net = new Net(this.gl, graph, true), n = nodeOf(graph, node)!;
     net.open([node]);
     const made = this.gl.compile(faceShader(graph, n));
-    return { key, net, program: Array.isArray(made) ? null : made, node: n, warming: warm(net, shot), shot };
+    const show: Show = { key, net, program: Array.isArray(made) ? null : made, node: n, warming: warm(net, shot), ready: false, shot };
+    void net.ready().then(() => { show.ready = true; });
+    return show;
   }
   /** 見本を、決めた時間だけ動かす。止まっている絵の時刻まで済んだか */
   private warmed(s: Show): boolean {
+    if (!s.ready) return false;
     for (const until = performance.now() + WARM_MS; s.warming && performance.now() < until; ) {
       if (s.warming.next().done) s.warming = null;
       else if (s.net.touchable) this.gl.settle(); // 頼んだだけでは時間が分からないので、描き終えるのを待つ

@@ -116,7 +116,7 @@ export function useFileDrop(onFile: (f: File) => void): boolean {
 export function OpenFile({ onFile }: { onFile: (f: File) => void }) {
   const input = useRef<HTMLInputElement>(null);
   return <>
-    <button className="small" data-tip={"もらったファイルを入れる\nScenePlus+ で書き出した HTML は、箱に戻ります。ふつうの HTML（ゲームや AI の作ったページなど）は、まるごと1つのエフェクトになります。画面に放り込んでも入ります"} onClick={() => input.current!.click()}>もらったファイルを入れる</button>
-    <input ref={input} type="file" accept=".html,.htm" hidden aria-label="もらったファイル" onChange={(e) => { const [f] = e.target.files ?? []; e.target.value = ""; if (f) onFile(f); }} />
+    <button className="small" data-tip={"もらったファイルを入れる\nScenePlus+ で書き出した HTML は、箱に戻ります。ふつうの HTML（ゲームや AI の作ったページなど）は、まるごと1つのエフェクトになります。画像は、画像を出すエフェクトになります。画面に放り込んでも入ります"} onClick={() => input.current!.click()}>もらったファイルを入れる</button>
+    <input ref={input} type="file" accept=".html,.htm,image/*" hidden aria-label="もらったファイル" onChange={(e) => { const [f] = e.target.files ?? []; e.target.value = ""; if (f) onFile(f); }} />
   </>;
 }

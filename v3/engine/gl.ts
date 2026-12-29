@@ -4,16 +4,21 @@ import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Troubl
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
 /** uniform に入れるもの：数・色や場所・数の並び・4つ組の並び（four）・絵 */
 export type Given = number | number[] | Float32Array | { four: Float32Array } | WebGLTexture | undefined;
+/** 使う人の画像。wide は横÷縦。読み終わる（ready）までは、透明な1点 */
+export type Photo = { tex: WebGLTexture; wide: number; ready: Promise<void>; used: number };
 /** 描き込める絵 */
 export type Sheet = { tex: WebGLTexture; frame: WebGLFramebuffer; width: number; height: number };
 
 /** 覚えておくシェーダーの数。超えたら、使っていないものから片付ける */
 const KEEP = 120;
+/** 覚えておく画像の数。超えたら、しばらく（ミリ秒）使っていないものから片付ける */
+const KEEP_PHOTOS = 12, UNUSED = 3000;
 
 export class Gl {
   private gl: WebGL2RenderingContext;
   private vertex: WebGLShader;
   private known = new Map<string, Program | Trouble[]>();
+  private photos = new Map<string, Photo>();
   private small: { frame: WebGLFramebuffer; data: Float32Array } | null = null;
 
   constructor(readonly canvas: OffscreenCanvas) {
@@ -133,6 +138,36 @@ export class Gl {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, data.length / 4, 1, 0, gl.RGBA, gl.FLOAT, data);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     return row;
+  }
+  /** 使う人の画像（data: の文字）。初めて見たものは読み始め、終わるまでは透明にしておく */
+  photo(url: string): Photo {
+    const { gl } = this, now = performance.now(), old = this.photos.get(url);
+    if (old) {
+      old.used = now;
+      return old;
+    }
+    for (const [key, p] of this.photos) {
+      if (this.photos.size < KEEP_PHOTOS) break;
+      if (now - p.used < UNUSED) continue;
+      gl.deleteTexture(p.tex);
+      this.photos.delete(key);
+    }
+    const made: Photo = { tex: this.texture(), wide: 1, ready: Promise.resolve(), used: now };
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    // ImageBitmap には、上下の向きと不透明さの設定（pixelStorei）が効かないので、読むときに済ませる
+    const read = async () => {
+      const [, type, data] = /^data:([^;,]+);base64,(.*)$/.exec(url)!, b = await createImageBitmap(new Blob([Uint8Array.from(atob(data!), (c) => c.charCodeAt(0))], { type }), { imageOrientation: "flipY", premultiplyAlpha: "premultiply" });
+      if (this.photos.get(url) !== made) return b.close();
+      gl.bindTexture(gl.TEXTURE_2D, made.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      made.wide = b.width / b.height;
+      b.close();
+    };
+    this.photos.set(url, made);
+    made.ready = read().catch(() => {}); // 壊れた画像は、透明のまま
+    return made;
   }
   drop(t: WebGLTexture) {
     this.gl.deleteTexture(t);

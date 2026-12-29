@@ -45,10 +45,12 @@ test("見本と、箱40種のどれも、書き出して開くと、同じ箱に
     }
   }
 });
+/** 書き出したコードはモジュールなので、いちばん外でも await が使える（画像を読むのを待つ） */
+const Module = (async () => {}).constructor as FunctionConstructor;
 test("書き出した HTML のコードは、JavaScript として読める", async () => {
   for (const e of ALL) {
     const code = /<script type="module">([\s\S]*?)<\/script>/.exec(await html(e))![1]!;
-    expect(() => new Function(`"use strict";${code}`), e.name).not.toThrow();
+    expect(() => new Module(`"use strict";${code}`), e.name).not.toThrow();
     expect(code, e.name).not.toMatch(/\bCALL\b|`VERTEX`|undefined/);
   }
 });
@@ -177,7 +179,7 @@ test("箱40種のどれも、箱だけを書き出して開くと、値ごと同
     const b = box({ name: p.name, base: p.id, kind: p.kind, code: p.code, values }), text = await boxHtml(b);
     for (const t of [text, text.replaceAll("\n", "\r\n")]) expect(await openBox(t), p.name).toEqual({ what: "box", box: { name: p.name, base: p.id, kind: p.kind, code: p.code, values }, touched: false, keys: [] });
     expect(liveWires(showOf(p)).length, p.name).toBe(showOf(p).wires.length);
-    expect(() => new Function(`"use strict";${/<script type="module">([\s\S]*?)<\/script>/.exec(text)![1]!}`), p.name).not.toThrow();
+    expect(() => new Module(`"use strict";${/<script type="module">([\s\S]*?)<\/script>/.exec(text)![1]!}`), p.name).not.toThrow();
   }
 });
 test("見本は、箱の値のまま動く。メモ帳で変えた値だけが入る。見本のために動かしている値は、混ざらない", async () => {

@@ -1,5 +1,7 @@
 // 鍵（API キー）らしい文字を見つけて、抜く（ADR 0014 判断4）。見分けは完全ではない：有名なサービスの鍵の形と、名前で探す。
 
+import { isPhoto } from "./graph";
+
 /** 抜いたあとに置く目印。後ろに、鍵の名前が付く */
 export const KEY_MARK = "ここに自分の鍵を入れる:";
 /** text：鍵 / name：鍵の名前 / service：どのサービスのものか。分からなければ "" */
@@ -35,7 +37,7 @@ export function findSecrets(text: string): Secret[] {
 }
 
 /** データの中の文字を、どこにあっても同じように変える */
-const eachText = <T>(v: T, f: (s: string) => string): T => JSON.parse(JSON.stringify(v), (_, x: unknown) => (typeof x === "string" ? f(x) : x)) as T;
+const eachText = <T>(v: T, f: (s: string) => string): T => JSON.parse(JSON.stringify(v), (_, x: unknown) => (typeof x === "string" && !isPhoto(x) ? f(x) : x)) as T; // 画像の長い文字の中に、たまたま鍵の形があっても、壊さない
 export function allText(v: unknown): string {
   const list: string[] = [];
   eachText(v, (s) => { list.push(s); return s; });

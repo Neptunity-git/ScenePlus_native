@@ -2,7 +2,8 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { boxOf, keeps } from "../engine/graph";
+import { boxOf, keeps, takesPhoto } from "../engine/graph";
+import { SAMPLE_PHOTO } from "../engine/photo";
 import { starter } from "../engine/parts";
 import { toUnity } from "../engine/unity";
 import { castWide } from "../engine/shader";
@@ -123,6 +124,6 @@ test("Unity で確かめるためのファイルを置く（UNITY_OUT がある�
     const r = toUnity(e), own = { ...e, id: e.id + e.name }, file = join(dir, `fx${String(k).padStart(2, "0")}`);
     if (!("shader" in r)) return;
     writeFileSync(file + ".shader", r.shader);
-    writeFileSync(join(dir, packName(own)) + ".unitypackage", Buffer.from(await (await unityPack(own, r.shader)).arrayBuffer()));
+    writeFileSync(join(dir, packName(own)) + ".unitypackage", Buffer.from(await (await unityPack(own, r.shader, e.nodes.filter(takesPhoto).map((n) => ({ id: n.id, name: n.name, png: new Uint8Array(Buffer.from(SAMPLE_PHOTO.split(",")[1]!, "base64")) })))).arrayBuffer()));
   }));
 });

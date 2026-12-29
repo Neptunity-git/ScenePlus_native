@@ -80,7 +80,7 @@ const 最初から = () => {
 };
 const 描く = (今, 濃さ) => {
   const { width, height } = canvas, { time, endTime, keyCount, keyHeld } = 今;
-  const 渡す = { time, endTime, keyCount, keyHeld, keyTime: Math.min(今.keyTime, 99), mouse: [今.mouse.x / 今.w, 1 - 今.mouse.y / 今.h], keyPlace: [今.keyPlace.x / 今.w, 1 - 今.keyPlace.y / 今.h], mouseWheel: 今.mouseWheel, screenEdge: [今.w / 720, 今.h / 720], opacity: 濃さ, ...ウィンドウのふち(今.w / 720, 今.h / 720) };
+  const 渡す = { time, endTime, keyCount, keyHeld, keyTime: Math.min(今.keyTime, 99), mouse: [今.mouse.x / 今.w, 1 - 今.mouse.y / 今.h], keyPlace: [今.keyPlace.x / 今.w, 1 - 今.keyPlace.y / 今.h], mouseWheel: 今.mouseWheel, screenEdge: [今.w / 720, 今.h / 720], opacity: 濃さ, ...画像, ...ウィンドウのふち(今.w / 720, 今.h / 720) };
   for (const 箱 of 箱の一覧) if (箱.絵) 渡す[`tex${箱.番号}`] = 箱.texture;
   for (const 箱 of 箱の一覧) {
     if (箱.覚える) { 進める(箱, 今, 渡す); continue; }   // 前のコマを覚える箱があるときだけ、「進める」が下に書いてある

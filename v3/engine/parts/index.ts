@@ -27,6 +27,7 @@ import move from "./move.hlsl?raw";
 import nextColor from "./nextColor.hlsl?raw";
 import outline from "./outline.hlsl?raw";
 import paint from "./paint.hlsl?raw";
+import photo from "./photo.hlsl?raw";
 import pile from "./pile.hlsl?raw";
 import pointer from "./pointer.hlsl?raw";
 import push from "./push.hlsl?raw";
@@ -63,6 +64,7 @@ export const PARTS: Part[] = [
   of("make", "rays", "集中線", rays, "漫画 スピード 放射"),
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
+  of("make", "photo", "画像", photo, "写真 ロゴ イラスト ファイル 自分の PNG JPEG"),
   of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
   { ...of("make", "pile", "積もる", pile, "雪 花びら 落ち葉 ウィンドウ 窓 つもる 崩れる 払う 覚える"), shot: 1.4 },
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
