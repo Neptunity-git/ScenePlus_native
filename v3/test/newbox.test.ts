@@ -1,14 +1,14 @@
 // 新しい箱1つを、生成AI に頼む文と、答えの読み取り（ADR 0038）
 import { expect, test } from "vitest";
 import { boxOf, mainType, type PortType } from "../engine/graph";
-import color from "../studio/box/color.md?raw";
-import image from "../studio/box/image.md?raw";
-import number from "../studio/box/number.md?raw";
-import { addFree } from "../studio/edit";
-import { newOne } from "../studio/effects";
-import { TOOLS } from "../studio/material";
-import { askFixBox, askNewBox, partOfNew, readNewBox } from "../studio/newbox";
-import { stateOf } from "../studio/shelf";
+import color from "../studio/ask/box/color.md?raw";
+import image from "../studio/ask/box/image.md?raw";
+import number from "../studio/ask/box/number.md?raw";
+import { addFree } from "../studio/editor/edit";
+import { newOne } from "../studio/common/effects";
+import { TOOLS } from "../studio/ask/material";
+import { askFixBox, askNewBox, partOfNew, readNewBox } from "../studio/ask/newbox";
+import { stateOf } from "../studio/editor/shelf";
 
 const SAMPLES: [PortType, string][] = [["image", image], ["number", number], ["color", color]];
 const exampleOf = (text: string) => [...text.replace(/\r/g, "").matchAll(/```\n([\s\S]*?)```/g)].map((m) => m[1]!);
@@ -19,11 +19,11 @@ test("頼む文は短く、頼んだ種類の書き方と、お願いだけが�
   for (const [type, own] of SAMPLES) {
     const s = askNewBox("ほしい箱", type);
     expect(s).not.toContain("{{");
-    expect(s).toMatch(/## お願い\nほしい箱\n$/);
-    expect(s.length, type).toBeLessThan(type === "image" ? 6500 : 3500);
+    expect(s).toMatch(/## お願い\n次の箱の、HLSL のコードを書いてください：ほしい箱\n\n## 答えの形\n/);
+    expect(s.length, type).toBeLessThan(type === "image" ? 7500 : 3500);
     for (const [other, text] of SAMPLES) expect(s.includes(text.split(/\r?\n/)[0]!), `${type} ${other}`).toBe(text === own);
   }
-  expect(askNewBox("", "color")).toMatch(/## お願い\n作りたい箱は、次に伝えます。\n$/);
+  expect(askNewBox("", "color")).toMatch(/## お願い\n作りたい箱は、次に伝えます。\n\n## 答えの形\n/);
   expect(TOOLS.filter((t) => askNewBox("", "image").includes(`- ${t.say}`)).map((t) => t.name), "場面まるごとの道具は、教えない").not.toContain("city");
   expect(askNewBox("", "image")).toContain("- float noise(float2 p)");
 });

@@ -12,6 +12,8 @@ export type Heard = {
   key: (code: string, down: boolean) => void;
   problem: (p: Problem) => void;
   full: (full: boolean) => void;
+  /** 本物の画面に、いま出ているもの */
+  onScreen: (effects: string[]) => void;
 };
 export interface Backend {
   boxes: BoxesPage;
@@ -49,7 +51,10 @@ export interface Backend {
   setStopped(stopped: boolean): void;
   setBusy(busy: Busy): void;
   act(act: PanelAct): void;
-  tryOut(effects: string[], down: boolean): void;
+  /** 本物の画面に出す・離す。code は、叩いたキーの名前（ボタンなら panel） */
+  tryOut(effects: string[], down: boolean, code: string): void;
+  /** 出してみたものを、すぐに消す */
+  takeDown(effects: string[]): void;
   /** 戻り値を呼ぶと、聞くのをやめる */
   listen(heard: Heard): () => void;
 }
@@ -94,13 +99,15 @@ const app: Backend = {
   setStopped: (s) => void commands.setStopped(s),
   setBusy: (b) => void commands.setBusy(b),
   act: (a) => void commands.panelAct(a),
-  tryOut: (effects, down) => void commands.tryOut(effects, down),
+  tryOut: (effects, down, code) => void commands.tryOut(effects, down, code),
+  takeDown: (effects) => void commands.takeDown(effects),
   listen(heard) {
     const stops = [
       events.engineState.listen(({ payload }) => heard.state(payload)),
       events.keyHit.listen(({ payload }) => heard.key(payload.code, payload.down)),
       events.problem.listen(({ payload }) => heard.problem(payload)),
       events.fullScreenChanged.listen(({ payload }) => heard.full(payload.full)),
+      events.onScreen.listen(({ payload }) => heard.onScreen(payload.effects)),
     ];
     // 聞き始める前に変わっていることがあるので、聞き始めてから、いまの状態を取り直す
     void stops[0]!.then(() => commands.engineState()).then(heard.state);

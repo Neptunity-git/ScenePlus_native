@@ -37,14 +37,14 @@ test("真ん中の 1280×720 は、どの画面でも入る", () => {
 const turn = (code: string, show = {}) => new Turn(howOf(single("", `function draw(${code}) {}`), show));
 test("数秒で消える。叩き直すと、数え直す", () => {
   const t = turn("ctx");
-  expect(t.press(0)).toBe(true);
+  expect(t.press(0)).toBe("start");
   expect(t.tick(2999)).toMatchObject({ opacity: 1, endTime: 0 });
-  expect(t.press(2999)).toBe(false);
+  expect(t.press(2999)).toBe("again");
   expect(t.tick(5000)).toMatchObject({ opacity: 1, keyTime: 2.001, time: 5 });
   t.tick(5999);
   expect(t.tick(6199)!.opacity).toBeCloseTo(0.5);
   expect(t.tick(6400)).toBeNull();
-  expect(t.press(7000), "消えてから叩くと、最初から").toBe(true);
+  expect(t.press(7000), "消えてから叩くと、最初から").toBe("start");
 });
 test("押している間・もう一度叩くまで", () => {
   const hold = turn("ctx, endTime", { mode: "hold", out: 1.3 });
@@ -57,8 +57,12 @@ test("押している間・もう一度叩くまで", () => {
   toggle.press(0);
   toggle.release(10);
   expect(toggle.tick(60000)!.opacity).toBe(1);
-  toggle.press(60000);
-  expect(toggle.tick(60401)).toBeNull();
+  expect(toggle.press(60000)).toBe("end");
+  expect(toggle.tick(60200), "消すために叩いても、出だしの動きを、もう一度始めない").toMatchObject({ keyTime: 60.2 });
+  expect(toggle.press(60300), "終わりかけに叩くと、また出る").toBe("again");
+  expect(toggle.tick(70000)).toMatchObject({ opacity: 1, keyTime: 9.7 });
+  toggle.press(70000);
+  expect(toggle.tick(70401)).toBeNull();
 });
 test("自分で終わる・急いで消す", () => {
   expect(howOf(single("", "function draw(ctx, close) {}")).mode).toBe("self");
@@ -67,7 +71,7 @@ test("自分で終わる・急いで消す", () => {
   t.hurry(1000);
   expect(t.tick(1100)!.opacity).toBeCloseTo(0.5);
   t.press(1100);
-  expect(t.tick(1100)!.opacity, "叩けば戻る").toBe(1);
+  expect(t.tick(5000), "急いで消している途中でも、叩けば戻る").toMatchObject({ opacity: 1, endTime: 0 });
   t.stop();
-  expect(t.tick(1200)).toBeNull();
+  expect(t.tick(5100)).toBeNull();
 });

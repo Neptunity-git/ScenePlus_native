@@ -14,7 +14,7 @@ const W = 352, H = 416, WIDE = [320, 180] as const;
 /** 1コマに描く、箱の絵の数 */
 const PER_FRAME = 3;
 
-/** 箱の絵の大きさ（点の数）。画面での大きさの2倍（studio/layout.ts の faceHeight と合わせる） */
+/** 箱の絵の大きさ（点の数）。画面での大きさの2倍（studio/editor/layout.ts の faceHeight と合わせる） */
 const faceSize = (n: Node): readonly [number, number] =>
   mainType(n) === "image" ? WIDE : [W, mainType(n) === "color" ? 68 : Math.min(52 * boxOf(n).outputs.length, H)];
 
@@ -48,7 +48,9 @@ class Lab {
       this.mouse = m.mouse;
       if (this.recheck) this.troubles.run.clear();
       this.recheck = false;
-      if (this.turn?.press(now)) this.restart(now);
+      const how = this.turn?.press(now);
+      if (how === "end") return;
+      if (how === "start") this.restart(now);
       this.presses = [{ key: m.key, at: now, until: Infinity }, ...this.presses].slice(0, 8);
       this.count++;
     } else if (m.t === "release") {

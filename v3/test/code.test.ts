@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import { liveWires, nodeOf, type Graph } from "../engine/graph";
 import { PARTS, partOf, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
-import { readCode, readText, toCode, toWord } from "../studio/code";
-import { addPart, connect, setCode, setNode } from "../studio/edit";
+import { readCode, readText, toCode, toWord } from "../studio/code/code";
+import { addPart, connect, setCode, setNode } from "../studio/editor/edit";
 
 const part = (name: string) => PARTS.find((p) => p.name === name)!;
 const wires = (g: Graph) => liveWires(g).map((w) => `${nodeOf(g, w.from)!.name}.${w.out}>${nodeOf(g, w.to)!.name}.${w.slot}`).sort();

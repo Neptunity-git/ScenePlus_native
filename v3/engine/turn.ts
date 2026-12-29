@@ -15,15 +15,18 @@ export class Turn {
   private hurryAt: number | null = null;
   constructor(private how: How) {}
 
-  /** 叩いた。消えていて、いま始まったなら true */
-  press(now: number): boolean {
+  /** 叩いた。start：消えていて、いま始まった / again：続けて叩いた / end：消すために叩いた。
+   * end は、叩いたうちに数えない。数えると keyTime が 0 に戻り、薄くなる間に、出だしの動きがもう一度見えてしまう */
+  press(now: number): "start" | "again" | "end" {
+    if (this.how.mode === "toggle" && this.startAt !== null && this.endAt === null && this.hurryAt === null) {
+      this.endAt = now;
+      return "end";
+    }
     const first = this.startAt === null;
-    if (first) [this.startAt, this.endAt] = [now, null];
-    else if (this.how.mode === "toggle" && this.endAt === null) this.endAt = now;
-    else this.endAt = null; // 終わりかけでも、叩けば続く
-    this.hurryAt = null;
+    if (first) this.startAt = now;
+    this.endAt = this.hurryAt = null; // 終わりかけでも、叩けば続く
     this.lastAt = now;
-    return first;
+    return first ? "start" : "again";
   }
   /** 離した */
   release(now: number) {

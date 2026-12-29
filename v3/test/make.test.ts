@@ -3,9 +3,9 @@ import { onlyValuesDiffer } from "../engine/effect";
 import { boxOf, valueOf } from "../engine/graph";
 import { SAMPLES } from "../engine/samples";
 import { JS } from "./cases";
-import { setValue } from "../studio/edit";
-import { copyOf, freeName, newId, snap, stepOf } from "../studio/effects";
-import { begin, change, redo, undo } from "../studio/history";
+import { setValue } from "../studio/editor/edit";
+import { copyOf, freeName, newId, snap, stepOf } from "../studio/common/effects";
+import { begin, change, redo, undo } from "../studio/editor/history";
 
 test("コピーは、もとのものを変えない", () => {
   const sample = JS.find((s) => s.name === "ためて放つ")!, mine = copyOf(sample, ["わたしのためて放つ"]);

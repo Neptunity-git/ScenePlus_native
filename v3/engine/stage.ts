@@ -161,15 +161,19 @@ export class Stage {
   isOn(id: string) {
     return this.on.has(id);
   }
+  /** いま出ているもの */
+  shown(): string[] {
+    return [...this.on.keys()];
+  }
   mouse(mouse: At) {
     this.at = mouse;
     if (!this.on.size) return;
     this.send({ t: "mouse", mouse });
     this.pages.mouse(mouse);
   }
-  /** 出ているものを、全部すぐに消す */
-  clear() {
-    for (const id of [...this.on.keys()]) { if (this.isPage(id)) this.pages.stop(id); else this.send({ t: "stop", id }); }
+  /** 出ているものを、すぐに消す。選ばなければ、全部 */
+  clear(only?: string[]) {
+    for (const id of this.shown().filter((id) => !only || only.includes(id))) { if (this.isPage(id)) this.pages.stop(id); else this.send({ t: "stop", id }); }
   }
   /** HTML のエフェクトを、開き直す（道具を取り込んだあと） */
   reopen(id: string) {

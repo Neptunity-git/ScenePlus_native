@@ -16,6 +16,7 @@ const TOOLS = "https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unp
 export async function openBrowser(): Promise<Backend> {
   const [code, bridge] = await Promise.all(["./boxes.js", "./bridge.js"].map(async (f) => (await fetch(f)).text()));
   let heard: Heard | null = null, stopped = false, busy = "no", last = "";
+  const tried: string[] = [];
   let settings: Settings = { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false };
   const state = (): EngineState => {
     const why = stopped ? "stopped" : busy === "typing" ? "typing" : busy === "picking" ? "picking" : busy === "making" ? "making" : "ready";
@@ -65,7 +66,9 @@ export async function openBrowser(): Promise<Backend> {
     setStopped: (s) => { stopped = s; tell(); },
     setBusy: (b) => { busy = b; tell(); },
     act: (a) => { if (a === "toggleFullScreen") heard?.full((settings = { ...settings, fullScreen: !settings.fullScreen }).fullScreen); },
-    tryOut: () => {},
-    listen: (h) => { heard = h; return () => { heard = null; }; },
+    // 本物の画面は無い。自動の確認で数えられるように、頼まれたことを、ページに覚えておくだけ
+    tryOut: (effects, down, code) => void tried.push(`${code} ${down ? "出す" : "離す"} ${effects.join()}`),
+    takeDown: (effects) => void tried.push(`消す ${effects.join()}`),
+    listen: (h) => { heard = h; Object.assign(window, { tried_: tried, onScreen_: h.onScreen }); return () => { heard = null; }; },
   };
 }

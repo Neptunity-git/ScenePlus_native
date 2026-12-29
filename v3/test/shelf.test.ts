@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 import { boxOf, nodeOf } from "../engine/graph";
 import { demoOf, partOf, starter } from "../engine/parts";
 import type { MyBox } from "../studio/backend";
-import { askText, GUIDE, readDraft } from "../studio/draft";
-import { addPart, setCode, setValue } from "../studio/edit";
-import { catOf, copyBox, forAi, inOrder, stateOf, toPart } from "../studio/shelf";
+import { askText, GUIDE, readDraft } from "../studio/ask/draft";
+import { addPart, setCode, setValue } from "../studio/editor/edit";
+import { catOf, copyBox, forAi, inOrder, stateOf, toPart } from "../studio/editor/shelf";
 
 const JUMP = `// 飛び出して、ゆれながら止まる数
 float jump(

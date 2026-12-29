@@ -1,0 +1,44 @@
+name: v2 build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "main"
+    # v2 のインストーラー。v2 が変わったときだけ作る
+    paths:
+      - "v2/**"
+      - ".github/workflows/v2-build.yml"
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: v2
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Package install
+        run: bun install
+
+      - name: Build Code
+        run: bun run build
+
+      - name: Build Application
+        run: bunx electron-builder --win --publish never
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifact
+          path: ./v2/dist/*.exe

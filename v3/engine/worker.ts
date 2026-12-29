@@ -220,8 +220,7 @@ async function film(effect: Effect) {
     }
     if (again !== null && t >= again) {
       again = null;
-      count++;
-      turn.press(now);
+      if (turn.press(now) !== "end") count++;
     }
     const at = turn.tick(now), kept = s % (steps / fps) === 0;
     // 前のコマに頼らない絵は、残すコマだけを描く
@@ -277,8 +276,10 @@ function hear(m: ToWorker) {
     case "press": {
       if (!turn || !picture) return tell({ t: "off", stat });
       mouse = m.mouse;
+      const how = turn.press(performance.now());
+      if (how === "end") return;
       held = true;
-      if (turn.press(performance.now())) {
+      if (how === "start") {
         picture.restart();
         rewatch();
         [stat, waiting, drawnAt, count] = [noStat(), [], 0, 0];

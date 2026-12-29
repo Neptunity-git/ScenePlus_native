@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 import { boxOf } from "../engine/graph";
 import { PARTS, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
-import { KINDS, readCode, toCode } from "../studio/code";
-import { match, suggestInside, suggestWiring, type Found } from "../studio/suggest";
-import { stroke } from "../studio/typing";
+import { KINDS, readCode, toCode } from "../studio/code/code";
+import { match, suggestInside, suggestWiring, type Found } from "../studio/code/suggest";
+import { stroke } from "../studio/code/typing";
 
 /** s の ⟂ がカーソル */
 const wiring = (s: string, asked = false, g = starter()) => suggestWiring(s.replace("⟂", ""), s.indexOf("⟂"), g, toCode(g).names, asked);

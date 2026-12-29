@@ -1,9 +1,9 @@
-# ScenePlus+ v3（作っている途中。テスト版 3.0.0-beta.1）
+# ScenePlus+ v3（作っている途中。テスト版 3.0.0-beta.2）
 
 使う人向けの説明書は [GUIDE.md](GUIDE.md)。ここは、作る人向け。
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは、1段め（骨組み・初めから入っている素材12個（[ADR 0034](../docs/decisions/0034-material-first.md)））と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。箱が1つだけのものは、MONITOR・つまみ・コードだけの簡単な画面で開く（[ADR 0034](../docs/decisions/0034-material-first.md) 判断7）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱に入れて使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。道具箱の箱も、1つだけを同じように渡せる（[ADR 0031](../docs/decisions/0031-share-one-box.md)）。ふつうの HTML のページも、まるごとエフェクトにできる（[ADR 0036](../docs/decisions/0036-whole-html-details.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・初めから入っている素材12個（[ADR 0034](../docs/decisions/0034-material-first.md)））と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。箱が1つだけのものも、同じ画面で開く（[ADR 0044](../docs/decisions/0044-one-editor-and-drag-to-toolbox.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱へ引っぱって入れると使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。道具箱の箱も、1つだけを同じように渡せる（[ADR 0031](../docs/decisions/0031-share-one-box.md)）。ふつうの HTML のページも、まるごとエフェクトにできる（[ADR 0036](../docs/decisions/0036-whole-html-details.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -22,10 +22,24 @@ npm run start            画面をまとめて、本体を作り、起動する�
 | フォルダ | 中身 |
 |---|---|
 | `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`、鍵を抜くのは `secrets.ts` |
-| `studio/` | コントロールパネル（React）。本体を呼ぶのは `backend.ts` からだけ。ふつうのブラウザで開くと `browser.ts` が代わりをする。ノードの画面は `Nodes.tsx`、その場で変えられる名前は `Name.tsx`、エフェクトの一覧は `Library.tsx` と `FolderTabs.tsx`（フォルダの名前の並び）と `folders.ts`（フォルダとさがし方）、人に渡すファイルは `pack.ts`（箱のデータを入れる・読む）と `Files.tsx`（画面）、動かせる枠は `Workspace.tsx`（描く）と `dock.ts`（計算）、つなぎ方のコードは `Script.tsx` と `code.ts`（文字の読み書き）、箱のコードは `BoxCode.tsx`、補完は `suggest.ts`（何を出すか）と `words.ts`（言葉と説明）、生成AI に頼む画面は `AskAi.tsx` と `draft.ts`（頼む文と、答えの読み取り）と `guide.md`（AI に読ませる説明書）、素材1つだけを頼むときは `material.ts` と `material/`（短い頼む文と、AI に呼ばせる道具の関数）、新しい箱1つを頼むときは `AskBox.tsx`（画面）と `newbox.ts` と `box/`（短い頼む文。[ADR 0038](../docs/decisions/0038-ask-ai-for-a-new-box.md)）、頼む画面の同じところは `AskParts.tsx`、HTML をまるごと頼むときは `html.ts` と `html/ask.md`、その作る画面と道具を取り込む流れは `HtmlPane.tsx`、どちらでも使う文字の扱いは `answer.ts`、箱の変え方は `edit.ts`、道具箱は `Toolbox.tsx` と `Tile.tsx`（箱1つ分の絵と名前）と `kinds.ts`（種類）と `shelf.ts`（自分の箱）、線を放すと出る、つながる箱の小窓は `Join.tsx`、置き場所の計算は `layout.ts` |
+| `studio/` | コントロールパネル（React）。中は、下の表 |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
 | `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
 | `release/` | 人に配るもの：一緒に入れる文（`readme.txt`）・公開の文（`notes.md`）・部品の使用条件を集める `notices.mjs`・まとめて作る `pack.mjs` |
+
+### `studio/` の中
+
+直下は、画面の組み立て（`App.tsx`）・見た目（`style.css`）・本体への入り口だけ。本体を呼ぶのは `backend.ts` からだけで、ふつうのブラウザで開くと `browser.ts` が代わりをする。
+新しいファイルは、下のどれかに置く。`.tsx` は描く部品、`.ts` は画面に触らない計算（テストはこちらに書く）。
+
+| フォルダ | 中身 | 主なファイル |
+|---|---|---|
+| `panel/` | パネル：キーボードと、エフェクトの一覧 | `Keyboard.tsx`・`board.ts`（割り当ての変え方）・`SetBar.tsx`・`Library.tsx`・`FolderTabs.tsx` と `folders.ts`（フォルダとさがし方）・`Detail.tsx`（右下の欄）・`SettingsDialog.tsx` |
+| `editor/` | エディター：ノードの画面・道具箱・枠 | `Nodes.tsx` と `layout.ts`（置き場所の計算）・`Make.tsx`（上の帯と右の欄）・`edit.ts`（箱と線の変え方）・`history.ts`・`Workspace.tsx` と `dock.ts`（動かせる枠）・`Toolbox.tsx`・`Tile.tsx`・`kinds.ts`・`shelf.ts`（自分の箱）・`Join.tsx`（線を放すと出る小窓）・`HtmlPane.tsx`（HTML をまるごとの画面） |
+| `code/` | コードを書く欄 | `Script.tsx` と `code.ts`（つなぎ方のコード）・`BoxCode.tsx`（箱のコード）・`CodeArea.tsx`・`suggest.ts`（補完）・`words.ts`（言葉と説明） |
+| `ask/` | 生成AI に頼む文と、答えの読み取り | ノードごと：`AskAi.tsx`・`draft.ts`・`guide.md`（質感・反応・形の箱に分けて作らせる。[ADR 0047](../docs/decisions/0047-split-works-into-skin-reaction-shape.md)。答えの書き間違いの読み替えと、形を立体に見せる道具は [ADR 0048](../docs/decisions/0048-shape-tools-and-forgiving-reader.md)）。素材1つ：`material.ts`・`material/`（頼む文と、AI に呼ばせる道具の関数）。箱1つ：`AskBox.tsx`・`newbox.ts`・`box/`（[ADR 0038](../docs/decisions/0038-ask-ai-for-a-new-box.md)）。HTML：`html.ts`・`html/ask.md`。どれでも使う：`AskParts.tsx`・`answer.ts` |
+| `export/` | 書き出しと、もらったファイル | `pack.ts`（箱のデータを入れる・読む）・`Files.tsx`・`ExportMenu.tsx`・`FilmOut.tsx`（連番画像）・`UnityOut.tsx`・`SkyOut.tsx`（ワールドの背景） |
+| `common/` | あちこちで使うもの | `effects.ts`（作ったエフェクト）・`Monitor.tsx`・`trying.ts`（画面に出してみる）・`Header.tsx`・`Name.tsx`・`Tips.tsx`・`Toast.tsx` |
 
 `app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
 
@@ -35,8 +49,8 @@ npm run start            画面をまとめて、本体を作り、起動する�
 npm run types            型
 npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り（作品と、素材1つと、新しい箱1つ）・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色・HTML の書き出しと読み戻し（エフェクトと、箱1つ）・鍵を抜くところ・連番画像の段取り
 npm run web              画面をまとめて dist/ に置く（下の5つの前に要る）
-npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。6つに分けて同時に動かす。
-                         1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html）
+npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。7つに分けて同時に動かす。
+                         1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html・keys）
 npm run test:page        書き出した HTML が、アプリの中と同じ絵になるかを、点ごとに比べる（約1分。test/out/page/ に HTML が残る）。
                          片方だけなら npm run test:page -- pictures（絵を比べる）／ clock（本物の時計で動かす）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断
@@ -47,7 +61,8 @@ npm run test:app:html    本体で、HTML のエフェクトを確かめる（�
 
 - 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く。失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
 - CI でだけ失敗するのは、たいてい、GitHub の PC に GPU が無くて遅いため。手元でまねる方法は `test/edge.mjs` の初めに書いてある
-- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` → `render.mjs`、重さは `look.mjs`、HTML は `html.mjs`、新しい箱1つは `box.mjs`
+- 生成AI に渡す文は、必ず `asCode`（`studio/ask/answer.ts`）を通す。絵の言葉で終わる文は、コードの代わりに画像が返ってくることがある（[ADR 0046](../docs/decisions/0046-ask-for-code-not-pictures.md)）
+- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`、箱を組み合わせた作品は `nodes.mjs`（前の頼む文の答えと並べて見られる）。つまみが本当に効くかは、`node test/compare/knobs.mjs 素材.hlsl` で測る
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す
 

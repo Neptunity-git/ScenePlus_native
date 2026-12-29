@@ -111,6 +111,16 @@ struct EffectRemoved {
 /// エンジンを止めた。出ているものを、全部すぐに消す
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
 struct ClearAll {}
+/// パネルから出してみたものを、すぐに消す
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct TakeDown {
+    effects: Vec<String>,
+}
+/// 透明な画面に、いま出ているもの。変わるたびに知らせる
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct OnScreen {
+    effects: Vec<String>,
+}
 /// エフェクトが途中で止まった
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
 struct Problem {
@@ -330,12 +340,17 @@ fn panel_act(app: AppHandle, saved: State<Saved>, act: PanelAct) {
         }
     }
 }
-/// パネルから、画面に出してみる
+/// パネルから、画面に出してみる。code は、叩いたキーの名前（ボタンなら panel）
 #[tauri::command]
-fn try_out(app: AppHandle, effects: Vec<String>, down: bool) {
+fn try_out(app: AppHandle, effects: Vec<String>, down: bool, code: String) {
     if !engine::look(|e| e.stopped) {
-        play(&app, "panel", down, effects, now_ms());
+        play(&app, &code, down, effects, now_ms());
     }
+}
+/// 出してみたものを、すぐに消す
+#[tauri::command]
+fn take_down(app: AppHandle, effects: Vec<String>) {
+    let _ = TakeDown { effects }.emit(&app);
 }
 
 #[derive(Serialize, Type)]
@@ -353,10 +368,11 @@ fn start_overlay(saved: State<Saved>) -> OverlayStart {
     OverlayStart { effects, mine, perf: saved.perf.is_some() }
 }
 static MOVING: AtomicBool = AtomicBool::new(false);
-/// 何か出ている間だけ、マウスの場所を知らせる
+/// 透明な画面に、いま出ているもの。何か出ている間だけ、マウスの場所を知らせる
 #[tauri::command]
-fn set_active(active: bool) {
-    MOVING.store(active, Relaxed);
+fn set_on_screen(app: AppHandle, effects: Vec<String>) {
+    MOVING.store(!effects.is_empty(), Relaxed);
+    let _ = OnScreen { effects }.emit(&app);
 }
 fn start_mouse(app: AppHandle) {
     std::thread::spawn(move || {
@@ -416,12 +432,13 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_busy,
             panel_act,
             try_out,
+            take_down,
             start_overlay,
-            set_active,
+            set_on_screen,
             report_problem,
             perf_note
         ])
-        .events(collect_events![KeyHit, MouseMoved, Prepare, EffectSaved, EffectRemoved, ClearAll, Problem, FullScreenChanged, EngineState])
+        .events(collect_events![KeyHit, MouseMoved, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
 }
 
 // ───── はじめ ─────

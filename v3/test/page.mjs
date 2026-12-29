@@ -12,7 +12,7 @@ if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pi
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
+const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
 const browser = await edge("--lang=en-US");
 
@@ -169,6 +169,17 @@ async function clock() {
   await page.keyboard.press("KeyA");
   await wait(800);
   check("「もう一度叩くまで」のものは、もう一度叩くと消える", on && (await gone()), await did());
+  // 消すために叩いた分まで数えると、薄くなる間に、出だしの動きがもう一度見える
+  const watch = "function draw(ctx, w, h, keyTime, keyCount, keyHeld) { (window.saw ??= []).push([keyTime, keyCount, keyHeld]); ctx.fillStyle = \"#ff0000\"; ctx.fillRect(0, 0, w, h); }";
+  await page.goto((await write("見張り", { id: "my-watch", name: "見張り", shot: 0.5, show: { mode: "toggle" }, wires: [{ from: 1, out: "out", to: 2, slot: "picture" }],
+    nodes: [{ id: 1, name: "見張り", base: "", kind: "js", code: watch, values: {}, to: {}, x: 0, y: 0 }, { id: 2, name: "", base: "", kind: "screen", code: "", values: {}, to: {}, x: 200, y: 0 }] })).url);
+  await page.keyboard.press("KeyA");
+  await until(seen);
+  await wait(500);
+  await page.keyboard.press("KeyA");
+  await gone();
+  const saw = await page.evaluate(() => window.saw);
+  check("消すために叩いても、出だしの動きは、もう一度始まらない", saw.length > 3 && saw.every(([t, n], i) => n === 1 && (!i || t >= saw[i - 1][0])), saw.slice(-12));
   check("エラーが無い", errors.length === 0, errors);
 
   // 箱1つだけを渡すページ（ADR 0031）。絵そのものは、上の比べ方で確かめてある

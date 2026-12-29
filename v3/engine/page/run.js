@@ -6,15 +6,17 @@ const 押している = new Set(), 指す所 = [0.5, 0.5];  // 指す所は、�
 const 叩く = (名前) => {
   const 今 = performance.now();
   document.querySelector("#hint")?.remove();
-  押している.add(名前);
   if (始まり === null) {                            // 消えていたので、最初から
     始まり = 今;
     終わり = null;
     回数 = 前の秒 = 0;
     閉じた = false;
     最初から();
-  } else if (出し方.mode === "toggle" && 終わり === null) 終わり = 今;
-  else 終わり = null;                               // 終わりかけでも、叩けば続く
+  } else if (出し方.mode === "toggle" && 終わり === null) {
+    終わり = 今;                                    // 消すために叩いた分は、数えない（出だしの動きが、もう一度始まってしまう）
+    return;
+  } else 終わり = null;                             // 終わりかけでも、叩けば続く
+  押している.add(名前);
   叩いた = 今;
   回数++;
 };

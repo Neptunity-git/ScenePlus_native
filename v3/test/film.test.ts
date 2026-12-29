@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import type { How } from "../engine/effect";
 import { gridOf, lengthOf, LONGEST, planOf, SHEET, Thinner } from "../engine/film";
-import { guideText } from "../studio/filmGuide";
+import { guideText } from "../studio/export/filmGuide";
 
 const how = (part: Partial<How>): How => ({ mode: "once", seconds: 3, outSeconds: 1, usesEnd: false, usesClose: false, ...part });
 

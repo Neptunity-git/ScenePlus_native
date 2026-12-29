@@ -90,7 +90,7 @@ class Frame {
     if (frozen) this.host.end?.(this.effect, this.why);
   }
 }
-type Page = { effect: Effect; turn: Turn; frame: Frame | null; on: boolean; warm: boolean; /** 開いただけで固まったので、もう先には開かない */ bad: boolean };
+type Page = { /** ページに知らせた、押しているキー */ down: Set<string>; effect: Effect; turn: Turn; frame: Frame | null; on: boolean; warm: boolean; /** 開いただけで固まったので、もう先には開かない */ bad: boolean };
 
 /** 1回だけ開いて、叩いて見たもの */
 export type Visit = { png: ArrayBuffer | null; notes: PageNote[]; opened: boolean };
@@ -139,7 +139,7 @@ export class Pages {
   /** 用意する。warm なら、叩かれるのを待つページは、先に開いておく */
   load(effect: Effect, warm: boolean) {
     this.unload(effect.id);
-    const p: Page = { effect, turn: new Turn(howOf(effect, effect.show)), frame: null, on: false, warm: false, bad: false };
+    const p: Page = { down: new Set(), effect, turn: new Turn(howOf(effect, effect.show)), frame: null, on: false, warm: false, bad: false };
     this.pages.set(effect.id, p);
     this.keepWarm(effect.id, warm);
   }
@@ -160,8 +160,9 @@ export class Pages {
   press(id: string, code: string, mouse: At, z: number) {
     const p = this.pages.get(id);
     if (!p) return this.to.onOff(id);
-    const now = performance.now();
-    if (p.turn.press(now)) {
+    const how = p.turn.press(performance.now());
+    if (how === "end") return; // ページには知らせない。知らせると、出だしの動きがもう一度始まる
+    if (how === "start") {
       p.on = true;
       if (!p.frame) this.open(p);
       this.put(p.frame!, true);
@@ -169,13 +170,14 @@ export class Pages {
       if (!this.drawing) this.drawing = requestAnimationFrame(this.tick);
     }
     p.frame!.el.style.zIndex = String(z);
+    p.down.add(code);
     p.frame!.send({ t: "down", code, mouse });
   }
   /** last：押しているキーが、もう無い */
   release(id: string, code: string, mouse: At, last: boolean) {
     const p = this.pages.get(id);
     if (!p?.on) return;
-    p.frame!.send({ t: "up", code, mouse });
+    if (p.down.delete(code)) p.frame!.send({ t: "up", code, mouse });
     if (last) p.turn.release(performance.now());
   }
   mouse(mouse: At) {
@@ -196,6 +198,7 @@ export class Pages {
   /** 消えた。次に叩いたとき、最初から始まるように、開き直しておく */
   private off(p: Page, frozen = false) {
     p.turn.stop();
+    p.down.clear();
     p.on = false;
     p.frame?.close(frozen);
     p.frame = null;

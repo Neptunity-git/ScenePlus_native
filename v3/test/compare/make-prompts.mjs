@@ -1,17 +1,11 @@
 // 頼む文の道具あり・なしを比べる（ADR 0035 判断4）。お題ごとに、道具あり（アプリの頼む文そのまま）と道具なしの頼む文を作る
 // 使い方：node test/compare/make-prompts.mjs → test/out/compare/prompts/ の文を AI に答えさせ、answers/ に「with-night.hlsl」のように置く → node test/compare/render.mjs
+import { runnerImport } from "vite";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/out/compare/";
-const dir = V3 + "studio/material/";
-const lf = (s) => s.replace(/\r/g, "");
-const read = (f) => lf(readFileSync(dir + f, "utf8"));
-const tools = read("tools.hlsl").split(/^\/\/@ /m).slice(1).map((s) => s.slice(0, s.indexOf("\n")));
-const craft = read("craft.md")
-  .replace("{{TOOLS}}", () => tools.filter((t) => !t.startsWith("（中で使う）")).map((t) => `- ${t}`).join("\n"))
-  .replace("{{EXAMPLE}}", () => read("example.hlsl").trim());
-const rules = read("rules.md");
-const WITH = rules + craft;
+const { askNewText, freshScenes } = (await runnerImport(V3 + "studio/ask/material.ts", { root: V3, configFile: V3 + "vite.config.ts", logLevel: "warn" })).module;
+const rules = readFileSync(V3 + "studio/ask/material/rules.md", "utf8").replace(/\r/g, "");
 
 // 道具なし：道具・手本を抜き、手順から道具の名前を外す。ほかの決まり（rules.md）は同じ
 const WITHOUT = rules + `
@@ -33,11 +27,15 @@ const WITHOUT = rules + `
 6. 最後に、明るすぎる色を写真のようになめらかに収める。画面のすみまで絵で埋める
 `;
 
-const topics = { night: "夜の街", sea: "海", rain: "雨の窓", esea: "電子の海", deep: "深海", memory: "記憶", sunset: "夕焼け", cloudsea: "雲海", storm: "嵐の海", moon: "月夜", summer: "夏の空" };
+const topics = {
+  night: "夜の街", sea: "海", rain: "雨の窓", esea: "電子の海", deep: "深海", memory: "記憶", sunset: "夕焼け", cloudsea: "雲海", storm: "嵐の海", moon: "月夜", summer: "夏の空",
+  bonfire: "焚き火", blast: "爆発", magic: "青い魔法の炎", candle: "ろうそくの明かり", volcano: "火山の噴火", snowmt: "雪山", desert: "砂漠", mars: "火星", lake: "山にかこまれた湖", sakura: "桜吹雪", momiji: "紅葉", snow: "しんしんと降る雪", heart: "ハートが舞う",
+  punk: "サイバーパンク", cyber: "サイバー感のあるめちゃくちゃかっこいいやつ", holo: "ホログラムの浮かぶ未来都市", fireworks: "夜空の花火", dragon: "夜の街を飛ぶ光の龍", harbor: "港の夜景", magictown: "街の上に浮かぶ巨大な魔法陣",
+};
 mkdirSync(OUT + "prompts", { recursive: true });
 mkdirSync(OUT + "answers", { recursive: true });
 for (const [k, wish] of Object.entries(topics)) {
-  writeFileSync(`${OUT}prompts/with-${k}.txt`, `${WITH}\n## お願い\n${wish}\n`);
+  writeFileSync(`${OUT}prompts/with-${k}.txt`, askNewText(wish));
   writeFileSync(`${OUT}prompts/without-${k}.txt`, `${WITHOUT}\n## お願い\n${wish}\n`);
 }
-console.log("ok", WITH.length, WITHOUT.length);
+for (const wish of [...Object.values(topics), ""]) console.log(askNewText(wish).length, wish || "（お願いが空）", freshScenes(wish).map((s) => s.name).join("・"));

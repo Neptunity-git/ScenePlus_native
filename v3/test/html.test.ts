@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { howOf, onlyValuesDiffer, type Effect } from "../engine/effect";
 import { waitsForKey } from "../engine/pages";
-import { askChangeHtml, askNewHtml, isCut, looksHtml, readHtml, shortUrl, titleOf, toolsIn } from "../studio/html";
+import { askChangeHtml, askNewHtml, isCut, looksHtml, readHtml, shortUrl, titleOf, toolsIn } from "../studio/ask/html";
 
 const PAGE = '<!DOCTYPE html>\n<html><head><title>花火</title></head><body><script>addEventListener("keydown", go)</script></body></html>\n';
 const page = (text: string, show = {}): Effect => ({ id: "my-1", name: "花火", nodes: [], wires: [], html: { text, clear: false }, show });
@@ -32,7 +32,7 @@ test("名前を読む", () => {
   expect(looksHtml("<svg viewBox='0 0 1 1'></svg>")).toBe(true);
 });
 test("頼む文に、出し方と、いまの HTML と、まちがいが入る", () => {
-  expect(askNewHtml("赤い花火")).toMatch(/3秒たつと[\s\S]*## お願い\n赤い花火\n$/);
+  expect(askNewHtml("赤い花火")).toMatch(/3秒たつと[\s\S]*## お願い\n次のものの、HTML のコードを書いてください：赤い花火\n\n## 答えの形\n/);
   const hold = askChangeHtml("青く", page(PAGE, { mode: "hold" }), ["3行目：go is not defined"]);
   expect(hold).toContain("押している間だけ出て");
   expect(hold).toContain("```html\n" + PAGE.trim() + "\n```");

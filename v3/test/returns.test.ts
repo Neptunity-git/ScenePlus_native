@@ -4,11 +4,11 @@ import { boxOf, mainType, single, soloOf, type Graph, type Node } from "../engin
 import { JsBox, type Clock } from "../engine/net";
 import { partOf } from "../engine/parts";
 import { faceShader, PAST_POINTS, screenShader } from "../engine/shader";
-import { addPart, connect } from "../studio/edit";
-import { readDraft, GUIDE } from "../studio/draft";
-import { catOf } from "../studio/shelf";
+import { addPart, connect } from "../studio/editor/edit";
+import { readDraft, GUIDE } from "../studio/ask/draft";
+import { catOf } from "../studio/editor/shelf";
 import { JS } from "./cases";
-import { suggestInside } from "../studio/suggest";
+import { suggestInside } from "../studio/code/suggest";
 
 const js = (code: string) => ({ kind: "js" as const, code });
 const outs = (code: string) => boxOf(js(code)).outputs.map((o) => `${o.name} ${o.type} ${o.label}：${o.tip}`);

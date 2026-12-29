@@ -5,11 +5,13 @@ import { PARTS } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { mendCode, MENDS } from "../engine/shader";
 import { toUnity } from "../engine/unity";
-import { setValue } from "../studio/edit";
-import example from "../studio/material/example.hlsl?raw";
-import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, TOOLS, withTools } from "../studio/material";
+import { setValue } from "../studio/editor/edit";
+import example from "../studio/ask/material/example.hlsl?raw";
+import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, SHAPING, TOOLS, withoutTools, withTools } from "../studio/ask/material";
 
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
+/** 一から頼む文の、長さの上限。長いと、貼るのも読まれるのも遅くなる（ADR 0035・0045・0046） */
+const LONGEST = 8800;
 const LAVA = `// 溶岩：ひえた岩のすき間が、赤く光る
 float4 lava(
   float2 uv,
@@ -28,15 +30,50 @@ test("初めから入っている素材は、どれも土台にできる。絵�
 });
 test("頼む文は短く、道具・手本・お願いが入る", () => {
   const fresh = askNewText("ほしいもの"), based = askNewText("氷にして", waterBox);
+  const scenic = new Set(SCENES.flatMap((s) => s.tools));
   for (const s of [fresh, based, askChangeText("青く", waterBox)]) {
     expect(s).not.toContain("{{");
-    for (const t of TOOLS) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
+    for (const t of TOOLS) if (!scenic.has(t)) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）") && !SHAPING.includes(t.name));
   }
-  expect(fresh.length).toBeLessThan(8000);
-  expect(fresh).toMatch(/## お願い\nほしいもの\n$/);
+  expect(fresh.length).toBeLessThan(LONGEST);
+  expect(fresh).toMatch(/## お願い\n次の素材の、HLSL のコードを書いてください：ほしいもの\n\n## 答えの形\n/);
   expect(based).toContain("## 土台の素材\n```\n// 水底の光：" + waterBox.code.trimEnd().slice(3));
-  expect(based).toMatch(/作り変えてください：氷にして\n$/);
+  expect(based).toMatch(/作り変えてください：氷にして\n\n## 答えの形\n/);
   expect(based, "手本は、土台があれば要らない").not.toContain("mossyStone");
+});
+test("場面を描く道具は、お願いに合う組だけを渡す（ADR 0040）", () => {
+  const usual = ["夜の街", "空と雲", "水面", "ぬれたガラスとぼけた明かり"];
+  const wishes: Record<string, string[]> = {
+    夜の街: ["夜の街"], 海: ["空と雲", "水面"], 雨の窓: ["ぬれたガラスとぼけた明かり"], 夕焼け: ["空と雲"], 雲海: ["空と雲"], 焚き火: ["炎と煙"], 爆発: ["炎と煙"], 桜吹雪: ["空と雲", "大地", "舞うもの"], しんしんと降る雪: ["空と雲", "大地", "舞うもの"],
+    砂漠: ["空と雲", "大地"], 深海: ["大地", "海の中"], 海の中のクジラ: ["大地", "海の中"], 山にかこまれた湖: ["空と雲", "水面", "大地"], 火山の噴火: ["空と雲", "大地", "炎と煙"], 港の夜景: ["夜の街", "空と雲", "水面"],
+    // 街と、光るものの両方があるときは、街の中に置ける道具に入れ替える
+    夜空の花火: ["光る夜の街", "街に浮かぶ光"], サイバーパンク: ["光る夜の街", "街の看板と空の車"], 光る街: ["光る夜の街", "街の看板と空の車"], ネオン街に降る雨: ["光る夜の街", "街の看板と空の車", "ぬれたガラスとぼけた明かり"], 満天の夜空: ["空と雲"], 夜空に浮かぶ月: ["空と雲"], サイバー感のあるかっこいいやつ: ["光る夜の街", "街の看板と空の車"], ホログラムの浮かぶ未来都市: ["光る夜の街", "街の看板と空の車", "街に浮かぶ光"], 夜の街を飛ぶ光の龍: ["光る夜の街", "街に浮かぶ光", "炎と煙"], 未来への手紙: usual, 青い魔法の炎: ["炎と煙"],
+    // どれに合うか分からないお題と、まだ書いていないとき
+    記憶: usual, 大切な言葉: usual, 電波: usual, "": usual,
+  };
+  for (const [want, names] of Object.entries(wishes)) {
+    const s = askNewText(want);
+    expect(scenesTold(want), want).toEqual(names);
+    for (const g of SCENES) expect([s.includes(g.rule), ...g.tools.map((t) => s.includes(t.say))], `${want}：${g.name}`).toEqual(Array(g.tools.length + 1).fill(names.includes(g.name)));
+    expect(s.length, want).toBeLessThan(LONGEST);
+  }
+  // 街の番号は、お題ごとに決めて渡す。街が無いお題では、書かない
+  const town = (want: string) => askNewText(want).match(/今回の街の番号は (\d+)\.0。/)?.[1];
+  expect([town("夜の街") === town("夜の街"), town("夜の街") === town("ネオンの街"), town("夕焼け")]).toEqual([true, false, undefined]);
+  // 変えてもらうときは、いまのコードが呼んでいる道具の組も入れる
+  const fire = { ...waterBox, code: withTools("// 火：炎\nfloat4 f(float2 uv) {\n  return float4(burn(float3(0.0, 0.0, 0.0), fire(uv, 0.5, 1.0, 0.7, time), float3(1.0, 0.8, 0.4), float3(1.0, 0.3, 0.0)), 1.0);\n}") };
+  expect([scenesTold("もっと大きく", fire), scenesTold("うしろを海に", fire), scenesTold("もっと大きく", waterBox)]).toEqual([["炎と煙"], ["空と雲", "水面", "炎と煙"], []]);
+  expect(askChangeText("もっと大きく", waterBox)).not.toContain("場面を描く道具");
+  expect(scenesTold("もっと太く", { ...waterBox, code: "// 光線：横の線\nfloat beam(float2 p) {\n  return neon(p.y, 0.02);\n}\nfloat4 f(float2 uv) {\n  return float4(beam(uv), 0.0, 0.0, 1.0);\n}" }), "素材が自分で作った、道具と同じ名前の関数").toEqual([]);
+  const neon = { ...waterBox, code: withTools("// 街：夜\nfloat4 f(float2 uv) {\n  float3 c = float3(0.1, 0.1, 0.1);\n  return float4(cityLit(uv, cityAt(uv, 2.0, time), c, c, c, 2.0, time), 1.0);\n}") };
+  expect(["もっと高く", "ネオンの看板を足して", "花火を上げて"].map((s) => scenesTold(s, neon)), "いまのコードが街なら、「街」と書かなくても、街に足す道具を渡す").toEqual([["光る夜の街"], ["光る夜の街", "街の看板と空の車"], ["光る夜の街", "街に浮かぶ光"]]);
+});
+test("組の書き方（scenes.md）：道具の名前は合っていて、言葉と説明がある", () => {
+  for (const s of SCENES) {
+    expect(s.tools.every(Boolean), s.name).toBe(true);
+    expect([s.words.length > 0, s.rule.length > 20, /^(?:言葉|除く|ともに|道具|迷ったら): /.test(s.rule)], s.name).toEqual([true, true, false]);
+    expect([...s.needs, ...s.instead].every((n) => SCENES.some((x) => x.name === n)), s.name).toBe(true);
+  }
 });
 test("答えから、名前とコードを取り出し、呼んだ道具だけを足す", () => {
   const m = readMaterial("できました。\n```hlsl\n" + LAVA + "\n```\nどうぞ")!, { functions, problem, fn } = boxOf({ kind: "hlsl", code: m.code });
@@ -75,7 +112,7 @@ test("よくある書き方の違いを、そろえる", () => {
   expect(m.code).toContain("float3(0.5, 0.5, 0.5)");
 });
 test("手本は、道具を足せば、そのまま素材になる", () => {
-  expect(readMaterial(example)).toMatchObject({ name: "苔むした石畳", knobs: 6, problem: null });
+  expect(readMaterial(example)).toMatchObject({ name: "苔むした石畳", knobs: 11, problem: null });
 });
 test("つまみで変えた値を、コードの初めの値に写してから頼む", () => {
   for (const e of SAMPLES) {
@@ -93,6 +130,13 @@ test("変えてもらう文には、足した道具の中身を入れず、ま�
   expect(s).toContain("```\n" + LAVA + "\n```");
   expect(s).toContain("- 「float3 c = cells(uv * fine);」の行：だめ（bad）");
   expect(s).toContain("うまく動かないところを直してください");
+});
+test("前の city（1つの長い関数）は、頼む文から抜き、答えには、いまのものを足す", () => {
+  const main = "// 街：夜\nfloat4 town(float2 uv) {\n  float3 c = float3(0.1, 0.1, 0.1);\n  return float4(city(uv, c, c, c, 2.0, time), 1.0);\n}";
+  const old = main.replace("float4 town", "float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {\n  float3 o = skyEye(0.5 + 0.8 * tall, t * 0.15), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall);\n  if (r.y > 0.0) { return night; }\n  return warm;\n}\nfloat4 town");
+  expect(withoutTools(withTools(old))).toBe(main);
+  expect(readMaterial(main, withTools(old))!.code).toBe(withTools(main));
+  expect(withoutTools(main.replace("float4 town", "float3 city(float2 p, float3 night, float3 warm, float3 cool, float tall, float t) {\n  return night;\n}\nfloat4 town")), "自分で書いた、別の街は残す").toContain("return night;");
 });
 test("書き方の違いを直しても、つまみの色と範囲は変わらない", () => {
   const code = LAVA.replace("float a = spread(uv);", "float a = 1;\n  for (int i = 0; i < 3; i++) { a *= i * 0.5; }").replace("#ff5a08", "#336699").replace("1.0..6.0 = 2.4", "1..6 = 4");

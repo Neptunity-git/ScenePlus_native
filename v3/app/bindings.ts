@@ -51,11 +51,13 @@ export const commands = {
 	setStopped: (stopped: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_stopped", { stopped }, options),
 	setBusy: (busy: Busy, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_busy", { busy }, options),
 	panelAct: (act: PanelAct, options?: InvokeOptions) => __TAURI_INVOKE<void>("panel_act", { act }, options),
-	/** パネルから、画面に出してみる */
-	tryOut: (effects: string[], down: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("try_out", { effects, down }, options),
+	/** パネルから、画面に出してみる。code は、叩いたキーの名前（ボタンなら panel） */
+	tryOut: (effects: string[], down: boolean, code: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("try_out", { effects, down, code }, options),
+	/** 出してみたものを、すぐに消す */
+	takeDown: (effects: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("take_down", { effects }, options),
 	startOverlay: (options?: InvokeOptions) => __TAURI_INVOKE<OverlayStart>("start_overlay", undefined, options),
-	/** 何か出ている間だけ、マウスの場所を知らせる */
-	setActive: (active: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("set_active", { active }, options),
+	/** 透明な画面に、いま出ているもの。何か出ている間だけ、マウスの場所を知らせる */
+	setOnScreen: (effects: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("set_on_screen", { effects }, options),
 	reportProblem: (problem: Problem, options?: InvokeOptions) => __TAURI_INVOKE<void>("report_problem", { problem }, options),
 	/** 速さの記録（--perf のときだけ残る） */
 	perfNote: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_note", { line }, options),
@@ -70,8 +72,10 @@ export const events = {
 	fullScreenChanged: makeEvent<FullScreenChanged, FullScreenChanged>("full-screen-changed"),
 	keyHit: makeEvent<KeyHit, KeyHit>("key-hit"),
 	mouseMoved: makeEvent<MouseMoved, MouseMoved>("mouse-moved"),
+	onScreen: makeEvent<OnScreen, OnScreen>("on-screen"),
 	prepare: makeEvent<Prepare, Prepare>("prepare"),
 	problem: makeEvent<Problem, Problem>("problem"),
+	takeDown: makeEvent<TakeDown, TakeDown>("take-down"),
 };
 
 /** Built-in Tauri events */
@@ -124,7 +128,10 @@ export type Busy = "no" |
 "typing" | 
 /**  割り当てるキーが押されるのを待っている */
 "picking" | 
-/**  作る画面にいる。キーは、見本の絵（MONITOR）だけを動かす */
+/**
+ *  作る画面にいるか、出してみたものが、もう一度叩くまで消えずに残っている。
+ *  どのキーも、パネルが受け取って、そのエフェクトを出す（ADR 0039）
+ */
 "making";
 
 /**  エンジンを止めた。出ているものを、全部すぐに消す */
@@ -274,6 +281,11 @@ export type Node = {
 	memo?: string | null,
 };
 
+/**  透明な画面に、いま出ているもの。変わるたびに知らせる */
+export type OnScreen = {
+	effects: string[],
+};
+
 export type OpenHow = "browser" | "folder";
 
 export type OverlayStart = {
@@ -331,6 +343,11 @@ export type Show = {
 	mode?: Mode | null,
 	seconds?: number | null,
 	out?: number | null,
+};
+
+/**  パネルから出してみたものを、すぐに消す */
+export type TakeDown = {
+	effects: string[],
 };
 
 export type Taken = {

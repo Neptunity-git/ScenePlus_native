@@ -21,7 +21,7 @@ const inComment = (s: string) => inHtml(oneLine(s)).replace(/--+/g, "―");
 
 /** 終わり始めてから close() を待つ、いちばん長い秒（turn.ts と同じ） */
 export const WAIT_CLOSE = 10;
-/** 書き換えてよい表。値は、箱の値に戻せる（studio/pack.ts） */
+/** 書き換えてよい表。値は、箱の値に戻せる（studio/export/pack.ts） */
 export const VALUES = "値", HOW = "出し方";
 const table = (name: string, rows: string[]) => `const ${name} = {\n${rows.join("\n")}\n};`;
 /** 表の1行。値の中の < は、どこにあっても HTML の印と間違えられないようにする */
