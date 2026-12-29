@@ -1,5 +1,5 @@
 // エフェクトの一覧：自分のもの（フォルダに分けられる。ADR 0027）と、初めから入っている素材（ADR 0034）。
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Effect } from "../../engine/effect";
 import { CLEARS, COVERS, PILES, TOUCHES } from "../../engine/samples";
 import type { Folders, Mine } from "../backend";
@@ -31,6 +31,14 @@ type Props = {
 export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFile, onAdd, onRename, onDrop, onMove, onPlace }: Props) {
   /** 名前を変えているフォルダ */
   const [naming, setNaming] = useState<string | null>(null);
+  // 上に貼り付けた帯の高さは、窓の幅やフォルダの有無で変わる。選んだエフェクトまで動かすとき、帯の下に隠れないようにする
+  const top = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const bar = top.current!, list = bar.parentElement!;
+    const size = new ResizeObserver(() => { list.style.scrollPaddingTop = `${bar.offsetHeight}px`; });
+    size.observe(bar);
+    return () => size.disconnect();
+  }, []);
   const q = view.query.trim(), now = folders.list.find((f) => f.id === view.folder);
   const go = (folder: string | null) => onView({ folder, query: "" });
   // さがしている間は、フォルダをまたいで、素材からも、見つかったものを全部並べる
@@ -40,8 +48,8 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
   };
   const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit), touches = TOUCHES.flatMap(hit), piles = PILES.flatMap(hit);
   return <>
-    <section className="own-effects">
-      <div className="listhead"><h2>わたしの素材と作品</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に作ってもらう</button><OpenFile onFile={onFile} /></div>
+    <div className="listtop" ref={top}>
+      <div className="listhead"><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に作ってもらう</button><OpenFile onFile={onFile} /></div>
       {(own.length > 0 || folders.list.length > 0) && <div className="folders">
         <input type="text" placeholder="エフェクトをさがす" aria-label="エフェクトをさがす" value={view.query} onChange={(e) => onView({ ...view, query: e.target.value })} />
         <FolderTabs own={own} folders={folders} open={q ? undefined : now?.id ?? null} naming={naming} onNaming={setNaming} onGo={go}
@@ -51,9 +59,10 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
           <button className="small magenta" title="中のエフェクトは消えません" onClick={() => onDrop(now.id)}>フォルダを消す</button>
         </span>}
       </div>}
-      {mine.length > 0 && <div className="cards mine">{mine}</div>}
-      {now && !q && !mine.length && <p className="none">まだ空です。「全部」にあるエフェクトをつかんで、「{now.name}」の上に置くと入ります。このフォルダを開いたまま新しく作ったものも、ここに入ります。</p>}
-    </section>
+    </div>
+    {(own.length > 0 || folders.list.length > 0) && (!q || mine.length > 0) && <h2>わたしの素材と作品</h2>}
+    {mine.length > 0 && <div className="cards mine">{mine}</div>}
+    {now && !q && !mine.length && <p className="none">まだ空です。「全部」にあるエフェクトをつかんで、「{now.name}」の上に置くと入ります。このフォルダを開いたまま新しく作ったものも、ここに入ります。</p>}
     {covers.length > 0 && <><h2>素材：画面をおおう</h2><div className="cards samples">{covers}</div></>}
     {clears.length > 0 && <><h2>素材：うしろが透ける</h2><div className="cards samples">{clears}</div></>}
     {touches.length > 0 && <><h2>素材：マウスでなぞって遊ぶ</h2><div className="cards samples">{touches}</div></>}

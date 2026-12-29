@@ -320,9 +320,21 @@ async function folders() {
   }
   await tab("全部").click();
   await page.setViewportSize({ width: 1180, height: 640 });
-  await page.locator(".list").evaluate((l) => l.scrollTo(0, 150));
-  check("下へ動かしても、フォルダの名前は見えたまま", await page.evaluate(() => { const l = document.querySelector(".list").getBoundingClientRect(), f = document.querySelector(".folders").getBoundingClientRect(); return f.top >= l.top - 1 && f.bottom <= l.bottom; }));
-  await shot("75-sticky");
+  // 素材の並びまで下げても、作るボタンとフォルダの帯は、上に残る
+  const stuck = () => page.evaluate(() => {
+    const l = document.querySelector(".list").getBoundingClientRect();
+    return [...document.querySelectorAll(".listhead button, .folders")].every((x) => { const r = x.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom && x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+  });
+  for (const [w, h, name] of [[860, 600, "75-sticky-small"], [1180, 640, "75-sticky"], [1440, 900, "75-sticky-large"]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const at of ["少し", "いちばん下まで"]) {
+      await page.locator(".list").evaluate((l, end) => l.scrollTo(0, end ? l.scrollHeight : 150), at !== "少し");
+      await page.waitForTimeout(80);
+      if (at !== "少し") check(`${w}×${h} で、貼り付けた帯は、一覧の半分より低い`, await page.evaluate(() => document.querySelector(".listtop").offsetHeight < document.querySelector(".list").clientHeight / 2));
+      check(`${w}×${h} で、${at}下げても、作るボタンとフォルダの名前が押せる`, await stuck());
+    }
+    await shot(name);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
   await tab("配信用").click();
   await open("フォルダを消す");
