@@ -3,8 +3,9 @@ import { howOf, type Effect } from "./effect";
 import { cellOf, FILM, gridOf, LONGEST, planOf, SHEET, Thinner } from "./film";
 import { Gl, type Program } from "./gl";
 import { boxOf, liveWires, nodeOf, screenOf, single, soloOf, type Node } from "./graph";
+import { MIDDLE } from "./keyplace";
 import { hearLab } from "./lab";
-import type { FromWorker, ShotSize, Stat, ToWorker } from "./messages";
+import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
 import { screenShader, skyShader, tryShader, type Trouble } from "./shader";
 import { guide, Mouse, type Hand } from "./touch";
@@ -149,7 +150,7 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, held = false, count = 0, running = false;
+let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false;
 const hand = new Mouse();
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
@@ -183,7 +184,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, ...hand.at(now) }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, ...hand.at(now) }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -222,7 +223,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
   for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
-    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, ...handOf(p, t) };
+    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, keyPlace: MIDDLE, endTime: 0, ...handOf(p, t) };
     if (t + 1 / 60 > at) p.paint(clock, 1);
     else if (!p.free) p.skip(clock);
     if (p.free || i % SIGN) continue;
@@ -266,7 +267,7 @@ async function film(effect: Effect) {
     const at = turn.tick(now), kept = s % (steps / fps) === 0;
     // 描くのは、残すコマだけ。前のコマに頼る絵は、間のコマも進めておく
     if (at) {
-      const clock: Clock = { ...at, keyCount: count, keyHeld: held ? 1 : 0, ...handOf(p, t) };
+      const clock: Clock = { ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: MIDDLE, ...handOf(p, t) };
       if (kept) p.paint(clock, at.opacity);
       else if (!p.free) p.skip(clock);
     }
@@ -323,7 +324,7 @@ function hear(m: ToWorker) {
       hand.move(m.mouse);
       const how = turn.press(performance.now());
       if (how === "end") return;
-      held = true;
+      [held, place] = [true, m.place];
       if (how === "start") {
         picture.restart();
         rewatch();

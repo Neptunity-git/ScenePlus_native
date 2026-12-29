@@ -3,7 +3,8 @@
 import { howOf, onlyValuesDiffer, type Effect } from "./effect";
 import { Gl, type Program } from "./gl";
 import { boxOf, liveWires, lookOf, mainType, nodeOf, type Node } from "./graph";
-import type { FromLab, Tile, ToLab } from "./messages";
+import { MIDDLE, placeOf } from "./keyplace";
+import type { At, FromLab, Tile, ToLab } from "./messages";
 import { Net, type Clock } from "./net";
 import { faceShader, screenShader, type Trouble } from "./shader";
 import { guide, Mouse, TURNS } from "./touch";
@@ -31,6 +32,7 @@ class Lab {
   private faces = new Map<number, { program: Program | null; dirty: boolean }>();
   private presses: Press[] = [];
   private count = 0;
+  private place: At = MIDDLE;
   private hand = new Mouse();
   private startAt = performance.now();
   private next = 0;
@@ -66,6 +68,7 @@ class Lab {
       }
       this.presses = [{ key: m.key, at: now, until: Infinity }, ...this.presses].slice(0, 8);
       this.count++;
+      this.place = placeOf(m.key, m.mouse);
     } else if (m.t === "release") {
       for (const p of this.presses) if (p.key === m.key && p.until === Infinity) p.until = now;
       if (!this.held) this.turn?.release(now);
@@ -139,7 +142,7 @@ class Lab {
   };
   private run(now: number) {
     const net = this.net!, last = this.presses[0], at = this.turn!.tick(now);
-    const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, endTime: at?.endTime ?? 0, ...this.hand.at(now) };
+    const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, keyPlace: this.place, endTime: at?.endTime ?? 0, ...this.hand.at(now) };
     for (const t of [...net.step(clock, ...WIDE), ...net.wrongs]) if (!this.troubles.run.has(t.box)) this.troubles.run.set(t.box, t);
     if (net.closed) net.restart(); // 作っている間は、終わっても最初からくり返す
     const { open, run, build } = this.troubles, all = [...open.values(), ...run.values(), ...[...build.values()].flat()], sign = JSON.stringify(all);
@@ -189,16 +192,18 @@ class Lab {
 }
 /** 見本用の時計で、キーを叩く間隔（秒）と、止まっている絵にする時刻 */
 const BEAT = 1.1, STILL = 3.45;
+/** 見本用の時計が、順番に叩くキー。止まっている絵（4つめ）でも、場所が変わると分かるように、端のほうのキーにする */
+const HITS = ["KeyG", "KeyP", "KeyZ", "KeyW", "Slash"];
 /** 見本用：決まった間隔でキーを叩き、マウスとホイールを回し、4.4秒ごとに終わりかけたことにする */
 function demoClock(time: number): Clock {
   const count = Math.floor(time / BEAT), keyTime = time - count * BEAT;
-  return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, endTime: Math.max((time % 4.4) - 3.3, 0), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)], touch: 1, wheel: TURNS * Math.sin(time * 1.6) };
+  return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, keyPlace: placeOf(HITS[count % HITS.length]!, MIDDLE), endTime: Math.max((time % 4.4) - 3.3, 0), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)], touch: 1, wheel: TURNS * Math.sin(time * 1.6) };
 }
 /** 道具箱の絵の時計。past は、マウスを乗せてからの秒。素材は、4.4秒で消えるのと同じ間隔で、叩き直す。触った所を覚える箱がついていれば、お手本の指でなぞる */
 function tileClock(net: Net, shot: number | undefined, past: number): Clock {
   if (shot === undefined) return demoClock(STILL + past);
   const time = (shot + past) % 4.4;
-  return { time, keyTime: time, keyCount: 1 + Math.floor((shot + past) / 4.4), keyHeld: 0, endTime: 0, ...(net.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 }) };
+  return { time, keyTime: time, keyCount: 1 + Math.floor((shot + past) / 4.4), keyHeld: 0, keyPlace: MIDDLE, endTime: 0, ...(net.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 }) };
 }
 /** 見本用：覚えておく箱を、初めから、止まっている絵の時刻まで動かして、いまの絵や値とグラフを作る */
 function* warm(net: Net, shot?: number): Generator<void> {

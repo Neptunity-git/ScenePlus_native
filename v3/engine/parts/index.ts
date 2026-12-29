@@ -18,6 +18,7 @@ import gradation from "./gradation.hlsl?raw";
 import gray from "./gray.hlsl?raw";
 import kaleido from "./kaleido.hlsl?raw";
 import key from "./key.hlsl?raw";
+import keySpot from "./keySpot.hlsl?raw";
 import letters from "./letters.js?raw";
 import mask from "./mask.hlsl?raw";
 import mixColor from "./mixColor.hlsl?raw";
@@ -40,6 +41,7 @@ import spring from "./spring.js?raw";
 import stripes from "./stripes.hlsl?raw";
 import swirl from "./swirl.hlsl?raw";
 import tile from "./tile.hlsl?raw";
+import toKey from "./toKey.hlsl?raw";
 import trace from "./trace.hlsl?raw";
 import trail from "./trail.hlsl?raw";
 import wave from "./wave.hlsl?raw";
@@ -62,6 +64,7 @@ export const PARTS: Part[] = [
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
+  of("change", "toKey", "キーの所に出す", toKey, "場所 位置 キーボード 左 右 移動"),
   of("change", "distort", "ゆがみ", distort, "波"),
   of("change", "kaleido", "万華鏡", kaleido),
   of("change", "paint", "色をぬる", paint),
@@ -77,6 +80,7 @@ export const PARTS: Part[] = [
   of("mix", "mask", "切りぬく", mask, "マスク"),
   of("mix", "push", "絵でゆがめる", push, "レンズ"),
   of("number", "key", "キー", key, "ランダム キーボード ボタン"),
+  of("number", "keySpot", "キーの場所", keySpot, "キーボード 位置 左 右 どのキー"),
   of("number", "ending", "終わり", ending, "消える"),
   of("number", "wave", "ゆらぎ", wave, "時間 アニメ 点滅 波"),
   of("number", "pointer", "マウス", pointer, "カーソル"),

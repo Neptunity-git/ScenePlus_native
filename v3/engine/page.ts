@@ -1,7 +1,8 @@
 // エフェクトを、ブラウザで開ける HTML ファイル1つに書き出す（ADR 0011 判断3）。文字を組み立てるだけで、動かさない。
 // 人が読んで続きを作れることを大事にする：変えて遊べる値と、自分で書いたコードを上に、動かすための決まり文句（page/ の中）を下に置く。
 import { catchesOf, howOf, MODES, touchable, type Effect, type Mode } from "./effect";
-import { boxOf, keeps, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
+import { boxOf, keeps, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, stripComments, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
+import { PLACES } from "./keyplace";
 import { KEY_MARK, missingKeys } from "./secrets";
 import { COPY, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
 import memoryJs from "./page/memory.js?raw";
@@ -53,6 +54,12 @@ function howRows(e: Effect): string[] {
 /** シェーダーの文を、読みやすくする。エラーの場所を箱の行に合わせる印を、箱の名前に替える */
 const readable = (e: Effect, shader: string) => inShader(shader.replace(/^#line 1 (\d+)$/gm, (_, id: string) => (id === "0" ? "" : `\n// ───── 箱：${oneLine(nodeOf(e, Number(id))!.name)} ─────`)));
 
+/** 叩いたキーの場所の表。使う箱があるときだけ、中身を入れる */
+function placeTable(used: Node[]) {
+  if (!used.some((n) => /\bkeyPlace\b/.test(stripComments(n.code)))) return "const キーの場所 = {};  // 叩いたキーの場所（keyPlace）を使う箱があるときだけ、ここに表が入る";
+  const all = Object.entries(PLACES).map(([k, at]) => `${k}: [${at.join(", ")}]`), rows = Array.from({ length: Math.ceil(all.length / 6) }, (_, i) => `  ${all.slice(i * 6, i * 6 + 6).join(", ")},`);
+  return `// ───── キーが、キーボードのどこにあるか。横と縦。左上が 0, 0、右下が 1, 1 ─────\nconst キーの場所 = {\n${rows.join("\n")}\n};`;
+}
 const maker = (name: string, code: string) => `const ${name} = () => {   // 出るたびに呼ぶ。覚えていたものを忘れて、最初から始まる\n${code}\nreturn draw;\n};`;
 /** JavaScript の箱を動かす1行。線で届くものは、シェーダーから読み戻した数（届いた）か、ほかの JavaScript の箱が返した数（出た） */
 function callOf(e: Effect, n: Node, solo: boolean) {
@@ -119,7 +126,7 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
     }
   }
   parts.push(`const 触れる = ${touch};  // 触った所を覚える箱があるか。あるなら、出ている間は、なぞったり押したりして遊べる
-const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, RUN);
+const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, placeTable(used), RUN);
   const body = inScript(parts.join("\n\n")), needsKey = missingKeys(body + shaders.join()).length > 0;
   return { html: `<!DOCTYPE html>
 ${card ? aboutBox(card.name) : ABOUT}

@@ -38,6 +38,7 @@ uniform float keyTime;
 uniform float keyCount;
 uniform float keyHeld;
 uniform float endTime;
+uniform vec2 keyPlace;
 uniform vec2 mouse;
 uniform float mouseWheel;
 uniform vec2 screenEdge;

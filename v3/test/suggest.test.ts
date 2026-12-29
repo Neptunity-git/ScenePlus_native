@@ -74,7 +74,7 @@ test("箱の中身：HLSL", () => {
   expect(inside("hlsl", code("c = si⟂"))!.list[0]).toMatchObject({ label: "size", detail: "大きさ", tip: "説明" });
   expect(labels(inside("hlsl", code("uv.⟂")))).toEqual(["x", "y", "xy", "yx"]);
   expect(labels(inside("hlsl", code("c.rg⟂")))).toEqual(["rgb", "rgba"]);
-  expect(labels(inside("hlsl", code("key⟂")))).toEqual(["keyTime", "keyCount", "keyHeld"]);
+  expect(labels(inside("hlsl", code("key⟂")))).toEqual(["keyTime", "keyCount", "keyHeld", "keyPlace"]);
   expect(pick(code("for⟂"), inside("hlsl", code("for⟂")), "for")).toContain("{\n    ⟂\n  }");
   expect(inside("hlsl", code("float si⟂"))).toBe(null);
   expect(inside("hlsl", code("⟂"))).toBe(null);

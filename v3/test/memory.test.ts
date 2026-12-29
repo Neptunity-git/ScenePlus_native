@@ -35,7 +35,7 @@ test("コードが動くのは、覚える箱の1コマを作るときだけ。�
   expect(costOf(frost), "覚える箱の先の箱に、重さを足さない").toBeLessThan(10);
 });
 test("画面の速さが違っても、同じ回数だけ進む。速く動かした指は、線でつながる", () => {
-  const clock = (time: number, more: Partial<Clock> = {}): Clock => ({ time, keyTime: time, keyCount: 1, keyHeld: 0, endTime: 0, mouse: [0.5, 0.5], touch: 1, wheel: 0, ...more });
+  const clock = (time: number, more: Partial<Clock> = {}): Clock => ({ time, keyTime: time, keyCount: 1, keyHeld: 0, keyPlace: [0.5, 0.5], endTime: 0, mouse: [0.5, 0.5], touch: 1, wheel: 0, ...more });
   for (const fps of [30, 60, 75, 144]) {
     const pace = new Pace(), times: number[] = [];
     for (let i = 0; i <= 2 * fps; i++) times.push(...pace.laps(clock(i / fps), 1920, 1080).map((l) => l.clock.time));

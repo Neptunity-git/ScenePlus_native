@@ -581,6 +581,38 @@ async function numbers() {
   await open("このエフェクトを消す");
   await page.setViewportSize({ width: 1180, height: 780 });
 }
+/** 叩いたキーの所に出る（ADR 0051） */
+async function keySpots() {
+  const node = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) }), open = (name) => page.getByRole("button", { name, exact: true }).click();
+  const port = async (box, dir) => { const b = await node(box).locator(`.port.${dir}`, { hasText: "絵" }).locator(".shape").boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open("＋ 箱をつないで、新しく作る");
+  await page.waitForTimeout(500);
+  const [a, b, board] = [await port("波紋", "out"), await port("画面", "in"), await page.locator(".board").boundingBox()];
+  await kind("絵を変える");
+  await page.locator(".tile", { hasText: "キーの所に出す" }).dragTo(page.locator(".board"), { targetPosition: { x: (a[0] + b[0]) / 2 - board.x, y: (a[1] + b[1]) / 2 - board.y } });
+  await page.evaluate(() => document.activeElement.blur());
+  /** MONITOR の、描かれている所の真ん中（左上が 0,0、右下が 1,1） */
+  const middle = async () => {
+    const png = await page.locator(".monitor .view").screenshot();
+    return page.evaluate(async (b64) => {
+      const img = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob()), c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+      c.drawImage(img, 0, 0);
+      const d = c.getImageData(0, 0, img.width, img.height).data;
+      let [n, x, y] = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) if (Math.max(d[i], d[i + 1], d[i + 2]) > 120) { n++; x += (i / 4) % img.width; y += Math.floor(i / 4 / img.width); }
+      return n > 50 ? [x / n / img.width, y / n / img.height] : [-1, -1];
+    }, png.toString("base64"));
+  };
+  const seen = {}, at = async (k, ok) => eventually(async () => { await page.keyboard.press(k); await page.waitForTimeout(250); return ok(...(seen[k] = await middle())); }, null, 20);
+  check("左のキーを叩くと、MONITOR の左に出る", await at("KeyA", (x) => x > 0 && x < 0.35), seen);
+  await shot("27-key-left");
+  check("右のキーなら右、上の段なら上、下の段なら下", (await at("KeyL", (x) => x > 0.6)) && (await at("Digit6", (x, y) => y > 0 && y < 0.35)) && (await at("KeyB", (x, y) => y > 0.6)), seen);
+  await shot("28-key-low");
+  await open("パネル");
+  await open("このエフェクトを消す");
+  await page.setViewportSize({ width: 1180, height: 780 });
+}
 /** 箱をつなぐ画面 */
 async function nodes() {
   const node = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) }), tile = (name) => page.getByRole("button", { name, exact: true }).and(page.locator(".tile"));
@@ -608,7 +640,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の42種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 42, [bad, count]);
+  check("道具箱の44種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 44, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -1860,7 +1892,7 @@ draw();
 
 const GROUPS = {
   html: [htmlPart],
-  keys: [keysPart, touching],
+  keys: [keysPart, touching, keySpots],
   panel: [panelPart],
   nodes: [mineOne, frames, nodes, rename, script],
   ask: [mineOne, ask, askMaterial, myBoxes, askNewBox],

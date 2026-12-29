@@ -3,11 +3,13 @@ import { logicalSize } from "./effect";
 import type { Given, Gl, Program } from "./gl";
 import { boxOf, keeps, liveWires, nodeOf, returnsOf, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
 import { Memory, Pace } from "./memory";
+import type { At } from "./messages";
 import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
 import type { Hand } from "./touch";
 
 /** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1。touch は、触った所を覚える箱だけが使う */
-export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; endTime: number } & Hand;
+/** keyPlace：最後に叩いたキーの場所（keyplace.ts） */
+export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number } & Hand;
 
 type Draw = (...args: unknown[]) => unknown;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -77,7 +79,7 @@ export class JsBox {
     ctx?.scale(scale, scale);
     const given: Record<string, unknown> = {
       ctx, w, h, time: clock.time, dt: Math.min(Math.max(clock.time - this.last, 0), 0.1), keyTime: clock.keyTime, keyCount: clock.keyCount, keyHeld: clock.keyHeld,
-      mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, endTime: clock.endTime, close: () => { this.closed = true; },
+      mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, keyPlace: { x: clock.keyPlace[0] * w, y: clock.keyPlace[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; },
     };
     this.last = clock.time;
     this.take(this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : wired[a.name] ?? valueOf(node, a)))));
@@ -241,7 +243,7 @@ export class Net {
   /** シェーダーの uniform の名前から、入れるものを引く */
   private giver(clock: Clock, width: number, height: number): (name: string) => Given {
     const { w, h } = logicalSize(width, height);
-    const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], mouseWheel: clock.wheel, screenEdge: [w / 720, h / 720] };
+    const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, screenEdge: [w / 720, h / 720] };
     return (name) => {
       const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);
       if (!own) return basic[name];

@@ -20,7 +20,7 @@ function play(n: Node, seconds: number, press: number[] = [], mouse: (t: number)
   box.restart();
   for (let i = 0; i <= seconds * fps; i++) {
     const time = i / fps, hits = press.filter((p) => p <= time + 1e-9);
-    box.paint({ time, keyTime: hits.length ? time - hits.at(-1)! : 99, keyCount: hits.length, keyHeld: 0, endTime: 0, mouse: mouse(time), touch: 0, wheel: 0 }, {}, HD);
+    box.paint({ time, keyTime: hits.length ? time - hits.at(-1)! : 99, keyCount: hits.length, keyHeld: 0, keyPlace: [0.5, 0.5], endTime: 0, mouse: mouse(time), touch: 0, wheel: 0 }, {}, HD);
     all.push({ ...box.values });
   }
   return { box, all, last: all.at(-1)! };
@@ -77,7 +77,7 @@ function draw(dt) {
   expect(box.values).toEqual({ n: 0, c: [0, 0, 1] });
   box.restart();
   for (let k = 0; k < 5; k++) {
-    box.paint({ time: k, keyTime: 0, keyCount: 1, keyHeld: 0, endTime: 0, mouse: [0, 0], touch: 0, wheel: 0 }, {}, HD);
+    box.paint({ time: k, keyTime: 0, keyCount: 1, keyHeld: 0, keyPlace: [0.5, 0.5], endTime: 0, mouse: [0, 0], touch: 0, wheel: 0 }, {}, HD);
     seen.push([box.values.n, box.values.c, box.wrong?.replace(/（.*/, "") ?? null]);
   }
   expect(seen).toEqual([
@@ -157,7 +157,7 @@ test("これまでの値は、3秒分だけ残し、左が古い並びにする"
   const box = new JsBox(node("function draw(time) {\n return {\n t: time / 10, // 時\n c: '#ff0000' // 色 = #00ff00\n };\n}"), null);
   box.past = [];
   box.restart();
-  for (let i = 0; i <= 600; i++) box.paint({ time: i / 60, keyTime: 0, keyCount: 1, keyHeld: 0, endTime: 0, mouse: [0, 0], touch: 0, wheel: 0 }, {}, HD);
+  for (let i = 0; i <= 600; i++) box.paint({ time: i / 60, keyTime: 0, keyCount: 1, keyHeld: 0, keyPlace: [0.5, 0.5], endTime: 0, mouse: [0, 0], touch: 0, wheel: 0 }, {}, HD);
   expect(box.past.length).toBeLessThan(185);
   const row = box.pastRow(10), x = (k: number, i: number) => row[(k * PAST_POINTS + i) * 4]!;
   expect(row.length).toBe(2 * PAST_POINTS * 4);

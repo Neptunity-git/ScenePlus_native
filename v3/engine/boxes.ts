@@ -161,7 +161,7 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
     b.on = true;
     b.canvas.style.zIndex = String(++front); // あとから叩かれたものほど手前。1つのキーに重ねたものは、重ねた順に届く
   }
-  b.worker.postMessage((m.t === "press" ? { t: "press", mouse: m.mouse, at: m.at } : { t: m.t }) satisfies ToWorker);
+  b.worker.postMessage((m.t === "press" ? { t: "press", mouse: m.mouse, place: m.place, at: m.at } : { t: m.t }) satisfies ToWorker);
 });
 
 // 固まったもの（無限ループなど）は、呼びかけに返事が無いので見分けられる。止めて作り直す。
