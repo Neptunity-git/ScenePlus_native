@@ -40,6 +40,7 @@ const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bkeyTime\b/, () => "最後に叩いてからの秒（keyTime）は、叩いてからの秒と同じ"],
   [/\bkeyHeld\b/, (hold) => (hold ? "押している間（keyHeld）は、ずっと押している" : "押している間（keyHeld）は、いつも 0（離している）")],
   [/\bmouse\b/, () => "マウスの位置（mouse）は、いつも真ん中"],
+  [/\bmouseWheel\b/, () => "回したホイール（mouseWheel）は、いつも 0（回していない）"],
 ];
 
 /** 平らな板の .shader と、背景の .shader の、どちらにも入れる計算 */
@@ -137,7 +138,7 @@ ${used.flatMap((n) => properties(e, n)).join("\n")}
 
       // ───── ScenePlus+ の画面と同じ名前の入力。frag の初めで値を入れる ─────
       float _SPLoop, _SPTime, _SPShow, _SPOut, _SPAspect;
-      static float time, keyTime, keyCount, keyHeld, endTime;
+      static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
       static float2 mouse, screenEdge;
 ${COMMON}
 ${partsText(e, last.from)}
@@ -178,6 +179,7 @@ ${FINISH}
         keyHeld = ${hold ? "1.0" : "0.0"};
         endTime = ${ends ? "over" : "0.0"};
         mouse = float2(0.5, 0.5);
+        mouseWheel = 0.0;
         screenEdge = float2(_SPAspect, 1.0);
         // ${ends ? "終わりの演出を見せ終えたら消す" : "消え始めたら、だんだん薄くする"}
         float fade = ${ends ? "_SPShow > 0.0 && over >= out_ ? 0.0 : 1.0" : "saturate(1.0 - over / max(out_, 0.001))"};
@@ -239,7 +241,7 @@ ${ride ? `    [Toggle] _SPRide ("前へ進む（乗り物の窓のような背�
       // ───── ScenePlus+ の画面と同じ名前の入力。frag の初めで値を入れる ─────
       float _SPTurn, _SPLevel, _SPSize, _SPLight, _SPSpeed, _SPEvery${ride ? ", _SPRide" : ""};
       float4 _SPBack;
-      static float time, keyTime, keyCount, keyHeld, endTime;
+      static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
       static float2 mouse, screenEdge;
 ${COMMON}
       // ───── 見回した向き（SP_At）と、画面の場所の、行き来 ─────
@@ -278,6 +280,7 @@ ${FINISH}
         keyHeld = ${hold ? "1.0" : "0.0"};
         endTime = 0.0;
         mouse = float2(0.5, 0.5);
+        mouseWheel = 0.0;
         screenEdge = float2(16.0 / 9.0, 1.0);
         float4 o = SP_Finish(box${last.from}_${last.out}(SP_Place(SP_At)));
         // ここまでは画面の色。Unity の色の設定に合わせる

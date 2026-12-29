@@ -1,6 +1,6 @@
 // エフェクトを、ブラウザで開ける HTML ファイル1つに書き出す（ADR 0011 判断3）。文字を組み立てるだけで、動かさない。
 // 人が読んで続きを作れることを大事にする：変えて遊べる値と、自分で書いたコードを上に、動かすための決まり文句（page/ の中）を下に置く。
-import { howOf, MODES, touchable, type Effect, type Mode } from "./effect";
+import { catchesOf, howOf, MODES, touchable, type Effect, type Mode } from "./effect";
 import { boxOf, keeps, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
 import { KEY_MARK, missingKeys } from "./secrets";
 import { COPY, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
@@ -118,7 +118,8 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
       parts.push(MEMORY);
     }
   }
-  parts.push(`const 触れる = ${touch};  // 触った所を覚える箱があるか。あるなら、出ている間は、なぞったり押したりして遊べる`, RUN);
+  parts.push(`const 触れる = ${touch};  // 触った所を覚える箱があるか。あるなら、出ている間は、なぞったり押したりして遊べる
+const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, RUN);
   const body = inScript(parts.join("\n\n")), needsKey = missingKeys(body + shaders.join()).length > 0;
   return { html: `<!DOCTYPE html>
 ${card ? aboutBox(card.name) : ABOUT}

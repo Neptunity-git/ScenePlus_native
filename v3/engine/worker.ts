@@ -4,10 +4,10 @@ import { cellOf, FILM, gridOf, LONGEST, planOf, SHEET, Thinner } from "./film";
 import { Gl, type Program } from "./gl";
 import { boxOf, liveWires, nodeOf, screenOf, single, soloOf, type Node } from "./graph";
 import { hearLab } from "./lab";
-import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
+import type { FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
 import { screenShader, skyShader, tryShader, type Trouble } from "./shader";
-import { guide, type Hand, type Touch } from "./touch";
+import { guide, Mouse, type Hand } from "./touch";
 import { Turn } from "./turn";
 
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
@@ -28,8 +28,8 @@ interface Picture {
   skip(clock: Clock): void;
   /** 頼んだ分を、GPU が描き終えるまで待つ */
   settle(): void;
-  /** 触り方が変わった */
-  feel(touch: Touch): void;
+  /** 指が離れた */
+  lift(): void;
   /** コードが close() を呼んだ */
   readonly closed: boolean;
   /** シェーダーで、画面の点を1つずつ計算する。重いときは、細かさを落とせる */
@@ -81,7 +81,7 @@ class Solo implements Picture {
     this.paint(clock, 1);
   }
   settle() {}
-  feel() {}
+  lift() {}
 }
 
 /** 箱をつないだもの。シェーダーで描く */
@@ -123,8 +123,8 @@ class Mixed implements Picture {
   settle() {
     this.gl.settle();
   }
-  feel(touch: Touch) {
-    this.net.feel(touch);
+  lift() {
+    this.net.lift();
   }
   skip(clock: Clock) {
     this.check(this.net.step(clock, this.canvas.width, this.canvas.height));
@@ -136,7 +136,7 @@ class Mixed implements Picture {
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, feel() {}, closed: false, heavy: false, free: true, touchable: false };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, closed: false, heavy: false, free: true, touchable: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -149,7 +149,8 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], touch: Touch = 0, held = false, count = 0, running = false;
+let size = { width: 1, height: 1 }, held = false, count = 0, running = false;
+const hand = new Mouse();
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
@@ -182,7 +183,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse, touch }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, ...hand.at(now) }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -211,7 +212,7 @@ function fixRandom() {
   };
 }
 /** 触る人がいない所での、マウスの場所 */
-const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 });
+const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 });
 /** 小さな絵を作っている途中で、進んでいることを知らせる間（コマ） */
 const SIGN = 20;
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
@@ -319,14 +320,15 @@ function hear(m: ToWorker) {
       return picture?.tune(m.effect);
     case "press": {
       if (!turn || !picture) return tell({ t: "off", stat });
-      mouse = m.mouse;
+      hand.move(m.mouse);
       const how = turn.press(performance.now());
       if (how === "end") return;
       held = true;
       if (how === "start") {
         picture.restart();
         rewatch();
-        [stat, waiting, drawnAt, count, touch] = [noStat(), [], 0, 0, 0]; // 出たときに置いてあっただけのマウスは、動かすまで、触ったことにしない
+        hand.restart(m.mouse, performance.now());
+        [stat, waiting, drawnAt, count] = [noStat(), [], 0, 0];
       }
       count++;
       waiting.push(m.at);
@@ -340,8 +342,8 @@ function hear(m: ToWorker) {
       held = false;
       return turn?.release(performance.now());
     case "mouse":
-      [mouse, touch] = [m.mouse, m.touch];
-      picture?.feel(touch);
+      hand.hear(m, performance.now());
+      if (!m.touch) picture?.lift();
       return;
     case "hurry":
       return turn?.hurry(performance.now());

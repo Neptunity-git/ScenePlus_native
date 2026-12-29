@@ -43,6 +43,7 @@ import tile from "./tile.hlsl?raw";
 import trace from "./trace.hlsl?raw";
 import trail from "./trail.hlsl?raw";
 import wave from "./wave.hlsl?raw";
+import wheel from "./wheel.hlsl?raw";
 
 export type Cat = "make" | "change" | "mix" | "number" | "color" | "own";
 /** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 / base・values：使う人が道具箱に入れた箱の、もとにした箱と、変えてある値 */
@@ -59,7 +60,7 @@ export const PARTS: Part[] = [
   of("make", "rays", "集中線", rays, "漫画 スピード 放射"),
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
-  of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 霜 コケ 溶ける 覚える"),
+  of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
   of("change", "distort", "ゆがみ", distort, "波"),
   of("change", "kaleido", "万華鏡", kaleido),
@@ -79,6 +80,7 @@ export const PARTS: Part[] = [
   of("number", "ending", "終わり", ending, "消える"),
   of("number", "wave", "ゆらぎ", wave, "時間 アニメ 点滅 波"),
   of("number", "pointer", "マウス", pointer, "カーソル"),
+  of("number", "wheel", "ホイール", wheel, "マウス 回す スクロール 目盛り"),
   of("number", "calc", "計算", calc, "足し算 かけ算 逆 反転"),
   of("number", "sequence", "順番に進む", sequence, "時間 タイマー 遅れ 待つ アニメ"),
   of("number", "counter", "叩くたび次へ", counter, "回数 数える 切り替え 段階"),
@@ -126,7 +128,7 @@ export function demoOf(p: Part, asIs = false): Graph {
   const move = tried?.move;
   if (move) drive(move[0], "soft", move[1], move[2]);
   // 受け取った数を変えるだけの箱は、動く数を渡さないと何も起きない
-  const a = type && type !== "image" && !/\b(time|mouse|key\w+|endTime)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);
+  const a = type && type !== "image" && !/\b(time|mouse\w*|key\w+|endTime)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);
   if (a) drive(a.name, type === "color" ? "saw" : "soft", a.min, a.max);
   return g;
 }

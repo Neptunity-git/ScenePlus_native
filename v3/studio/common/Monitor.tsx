@@ -1,6 +1,6 @@
 // 選んだエフェクトを、小さく動かして見せる。クリックで叩ける。描くのは、透明な画面と同じ engine。
-import { useEffect, useImperativeHandle, useRef, type CSSProperties, type PointerEvent, type Ref } from "react";
-import { howOf, touchable, type Effect } from "../../engine/effect";
+import { useEffect, useImperativeHandle, useRef, type CSSProperties, type Ref } from "react";
+import { catchesOf, howOf, touchable, type Catch, type Effect } from "../../engine/effect";
 import type { At, FromLab } from "../../engine/messages";
 import type { PageNote } from "../../engine/page-messages";
 import type { PageHost, Visit } from "../../engine/pages";
@@ -65,18 +65,33 @@ export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onR
     if (loop && !n && shown.length) rest.current = window.setTimeout(() => latestPlay.current(), REST);
   };
   // 触って遊べるものが出ている間は、押しても叩かない。押しながらなぞったことになる（ADR 0049 判断5）
-  const touching = useRef(false);
-  const move = (at: At, touch: Touch) => { stage.current!.mouse(at, touch); stage.current!.lab({ t: "mouse", mouse: at, touch }); };
-  const down = (at: At) => {
-    touching.current = effects.some((e) => shown.includes(e.id) && stage.current!.isOn(e.id) && touchable(e));
-    if (touching.current) move(at, 2);
-    else press("mouse", at);
+  const touching = useRef<Touch>(0);
+  const onNow = () => effects.filter((e) => shown.includes(e.id) && stage.current!.isOn(e.id));
+  const catches = (by: Catch) => onNow().some((e) => catchesOf(e).some((c) => c.by === by));
+  const move = (at: At, touch: Touch, wheel = 0) => { stage.current!.mouse(at, touch, wheel); stage.current!.lab({ t: "mouse", mouse: at, touch, wheel }); };
+  const down = (at: At, button: number) => {
+    if (!onNow().some(touchable)) return press("mouse", at);
+    const [touch, by] = ([[2, "left"], [4, "middle"], [3, "right"]] as const)[button] ?? [0];
+    if (!touch || (by !== "left" && !catches(by))) return;
+    touching.current = touch;
+    move(at, touch);
   };
   const up = (at: At) => {
     if (touching.current) move(at, 1);
     else release("mouse");
-    touching.current = false;
+    touching.current = 0;
   };
+  // エフェクトが使うものは、メニューを開いたり、まわりを送ったりしない。React の onWheel では、送るのを止められない
+  const latest = useRef({ catches, move });
+  latest.current = { catches, move };
+  useEffect(() => {
+    const view = box.current!, stop = new AbortController(), on = <K extends "wheel" | "contextmenu" | "mousedown">(name: K, by: (e: HTMLElementEventMap[K]) => Catch | null, then?: (e: HTMLElementEventMap[K]) => void) =>
+      view.addEventListener(name, (e) => { const used = by(e); if (used && latest.current.catches(used)) { e.preventDefault(); then?.(e); } }, { passive: false, signal: stop.signal });
+    on("wheel", () => "wheel", (e) => latest.current.move(at(e), touching.current || 1, -e.deltaY / 100));
+    on("contextmenu", () => "right");
+    on("mousedown", (e) => (e.button === 1 ? "middle" : null));
+    return () => stop.abort();
+  }, []);
   const latestPlay = useRef(play);
   latestPlay.current = play;
   useEffect(() => () => clearTimeout(rest.current), [loop]);
@@ -105,7 +120,7 @@ export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onR
     return () => clearTimeout(t);
   }, [nudge]);
 
-  const at = (e: PointerEvent): At => {
+  const at = (e: { clientX: number; clientY: number }): At => {
     const r = box.current!.getBoundingClientRect();
     return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   };
@@ -113,8 +128,8 @@ export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onR
     <figure className={place ? "monitor pane" : "monitor"} style={place}>
       {!place && <figcaption>MONITOR</figcaption>}
       <div ref={box} className={shown.length ? "view" : "view empty"}
-        onPointerDown={(e) => { if (shown.length) { e.currentTarget.setPointerCapture(e.pointerId); down(at(e)); } }}
-        onPointerMove={(e) => move(at(e), touching.current ? 2 : 1)}
+        onPointerDown={(e) => { if (shown.length) { e.currentTarget.setPointerCapture(e.pointerId); down(at(e), e.button); } }}
+        onPointerMove={(e) => move(at(e), touching.current || 1)}
         onPointerLeave={(e) => move(at(e), 0)}
         onPointerUp={(e) => up(at(e))} />
     </figure>

@@ -1,6 +1,6 @@
 // 右下の欄：選んだキー、または選んだエフェクトについて、できること。
 import { useContext } from "react";
-import { clickable } from "../../engine/effect";
+import { CATCHES, catchesOf } from "../../engine/effect";
 import type { Chosen } from "../App";
 import type { Board, Folders } from "../backend";
 import { effectsOn, keysOf, layersOn } from "./board";
@@ -57,6 +57,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
   if ("id" in chosen) {
     const keys = keysOf(board, chosen.id, ORDER), effect = effectOf(chosen.id);
     if (!effect) return null;
+    const caught = catchesOf(effect), plays = caught.flatMap((c) => (c.by !== "left" && c.label) || []);
     return (
       <div className="detail">
         <h1><Name key={effect.id} name={effect.name} onName={isMine(effect) ? (n) => onRename(effect.id, n) : undefined} /></h1>
@@ -64,7 +65,8 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onAskKey(chosen.id)}>キーに割り当てる</button>
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
-        {clickable(effect) && <p>出ている間の左クリックは、エフェクトが受け取ります（下のアプリには届きません）。スライドは、矢印キーでめくれます。</p>}
+        {plays.length > 0 && <p>遊び方：{plays.join("／")}</p>}
+        {caught.length > 0 && <p>出ている間の{caught.map((c) => CATCHES[c.by]).join("・")}は、エフェクトが受け取ります（下のアプリには届きません）。スライドは、矢印キーでめくれます。</p>}
         <ExportMenu className="big" onlyHtml={!!effect.html} onHtml={() => onExport(chosen.id)} onFrames={() => onFrames(chosen.id)} onUnity={() => onUnity(chosen.id)} onSky={() => onSky(chosen.id)} />
         {isMine(effect) && <>
           {folders.list.length > 0 && <label className="place">フォルダ

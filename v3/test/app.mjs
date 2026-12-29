@@ -52,14 +52,14 @@ try {
     await panel.getByRole("button", { name: "画面に出してみる" }).click();
     await wait(700);
   }
-  // 押すと反応するものが出ている間だけ、クリックを受け取ると本体に言う。確認の間は、フックを付けないので、本物のクリックは止まらない
-  const catches = () => fs.readdirSync(path.join(dir, "perf")).flatMap((f) => [...fs.readFileSync(path.join(dir, "perf", f), "utf8").matchAll(/"catch":(true|false)/g)].map((m) => m[1])).join();
+  // クリックやホイールを使うものが出ている間だけ、使うものを受け取ると本体に言う。確認の間は、フックを付けないので、本物のクリックは止まらない
+  const catches = () => fs.readdirSync(path.join(dir, "perf")).flatMap((f) => [...fs.readFileSync(path.join(dir, "perf", f), "utf8").matchAll(/"catch":(\{.*?\})/g)].map((m) => Object.entries(JSON.parse(m[1])).filter(([, on]) => on).map(([k]) => k).sort().join("+") || "none")).join();
   const until = async (want) => { for (let i = 0; i < 40 && catches() !== want; i++) await wait(100); return catches() === want; };
   await panel.locator(".cards.samples .card", { hasText: "霜のついた窓" }).click();
   await panel.getByRole("button", { name: "画面に出してみる" }).click();
-  check("マウスで触る素材が出ると、クリックを受け取る", await until("true"), catches());
+  check("マウスで触る素材が出ると、クリックとホイールを受け取る", await until("left+middle+right+wheel"), catches());
   await panel.getByRole("button", { name: "画面に出してみる" }).click();
-  check("消えると、クリックはアプリに戻る", await until("true,false"), catches());
+  check("消えると、どれもアプリに戻る", await until("left+middle+right+wheel,none"), catches());
   await panel.getByRole("button", { name: "＋ フォルダ", exact: true }).click();
   await panel.keyboard.type("配信用");
   await panel.keyboard.press("Enter");

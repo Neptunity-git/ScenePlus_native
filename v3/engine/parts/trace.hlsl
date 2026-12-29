@@ -13,6 +13,9 @@ float4 touchTrace(
   float size,    // 指の太さ 0.03..0.5 = 0.15：大きいほど、広く跡が付く。1 で画面の高さの半分
   float stroke,  // なぞる強さ 0..1 = 1：0 にすると、なぞるだけでは反応しない
   float push,    // 押す強さ 0..1 = 1：押しながらなぞったときの強さ。太く、長く残る。0 にすると、押しても反応しない
+  float undo,    // 右クリックで戻す 0..1 = 1：右ボタンを押しながらなぞると、触る前に戻る。0 にすると、右クリックは下のアプリに届く
+  float burst,   // ホイールクリックで広げる 0..1 = 1：ホイールを押すと、まわりまで一気に跡が付く。0 にすると、押したことは下のアプリに届く
+  float scroll,  // ホイールで太さが変わる 0..1 = 1：上へ回すと指が太く、下へ回すと細くなる。0 にすると、回したことは下のアプリに届く
   float back,    // もどるまでの秒 2..60 = 16：触った跡が、元に戻りきるまでの長さ
   float blur,    // にじみ 0..1 = 0.1：大きいほど、跡のふちが、まわりへ広がる
   float drip     // 垂れる 0..1 = 0：大きいほど、跡からしずくが、たくさん垂れる
@@ -31,8 +34,9 @@ float4 touchTrace(
   }
   warm += (min(was.a, 1.0) - warm) * 0.018;
 
-  // 触った強さ。押したほうが、太い
-  float press = touch(uv, size * 1.5).y * push, now = max(touch(uv, size).x * stroke, press);
+  // 触った強さ。押したほうが、太い。ホイールを上へ10目盛り回すと、指の太さが約4倍になる
+  float finger = size * exp(mouseWheel * 0.14 * scroll), press = touch(uv, finger * 1.5).y * push;
+  float now = max(max(touch(uv, finger).x * stroke, press), touchMiddle(uv, finger * 6.0) * burst);
   float hot = max(was.g * exp(-dt * 7.0), now);
 
   // 跡：少しずつ消える。触ると、0.2 秒くらいで 1 に追いつき、触り続けると 1 を超えてたまって、そのぶん長く残る
@@ -48,5 +52,8 @@ float4 touchTrace(
   float goes = step(r, drip * 0.8) * step(0.55, above) * step(dice(c * 3.1 + 17.0 * floor(y / 0.15) + r), 0.75);
   mark = max(mark, (min(above, 1.0) - 0.004) * (1.0 - smoothstep(0.7, 1.3, x)) * runs * goes);
 
-  return float4(max(was.r - dt / back / 2.5, min(mark, 1.0)), hot, warm, mark);
+  // 右ボタン：押している間、0.1 秒ごとに、残りが約1割になる
+  float keep = 1.0 - 0.3 * touchRight(uv, finger * 2.5) * undo;
+
+  return float4(max(was.r - dt / back / 2.5, min(mark, 1.0)), hot, warm, mark) * keep;
 }

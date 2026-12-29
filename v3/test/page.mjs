@@ -12,7 +12,7 @@ if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pi
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts");
+const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts"), { TOUCHES } = await load("engine/samples/index.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
 const browser = await edge("--lang=en-US");
 
@@ -190,6 +190,30 @@ async function clock() {
   const saw = await page.evaluate(() => window.saw);
   check("消すために叩いても、出だしの動きは、もう一度始まらない", saw.length > 3 && saw.every(([t, n], i) => n === 1 && (!i || t >= saw[i - 1][0])), saw.slice(-12));
   check("エラーが無い", errors.length === 0, errors);
+
+  // 右クリック・ホイールクリック・ホイール（ADR 0050）。使うものだけを受け取り、使わないものは、ブラウザに任せる
+  const frost = TOUCHES[0], mouse = async (values) => {
+    const e = { ...frost, nodes: frost.nodes.map((n) => (n.base === "box:trace" ? { ...n, values: { ...n.values, ...values } } : n)) };
+    const made = await write("触る", e);
+    fs.writeFileSync(made.file, made.html.replace("requestAnimationFrame(コマ);\n</script>", "window.look = () => ({ 触り方, 回した });\n$&")); // 中の値を、のぞけるようにする
+    await page.goto(made.url);
+    await page.evaluate(() => { window.got = []; for (const name of ["contextmenu", "wheel"]) addEventListener(name, (e) => window.got.push(name + (e.defaultPrevented ? "：使う" : "：任せる"))); });
+    await appears(() => page.keyboard.press("KeyA"));
+    const how = [];
+    for (const button of ["left", "right", "middle"]) {
+      await page.mouse.move(200, 200);
+      await page.mouse.down({ button });
+      how.push(await page.evaluate(() => window.look().触り方));
+      await page.mouse.up({ button });
+    }
+    for (let k = 0; k < 12; k++) await page.mouse.wheel(0, -100);
+    await until(() => page.evaluate(() => window.got.filter((g) => g.startsWith("wheel")).length === 12));
+    return [how.join(), await page.evaluate(() => window.look().回した), await page.evaluate(() => [...new Set(window.got)].sort().join())];
+  };
+  const [all, none] = [await mouse({}), await mouse({ undo: 0, burst: 0, scroll: 0 })];
+  check("書き出した HTML でも、右クリック・ホイールクリック・ホイールが届く。回しすぎても 10 まで", all.join("|") === "2,3,4|10|contextmenu：使う,wheel：使う", all);
+  check("強さを 0 にしたものは、ブラウザに任せる", none.join("|") === "2,1,1|0|contextmenu：任せる,wheel：任せる", none);
+  check("触るページで、エラーが無い", errors.length === 0, errors);
 
   // 箱1つだけを渡すページ（ADR 0031）。絵そのものは、上の比べ方で確かめてある
   for (const id of ["glow", "wave", "rainbow", "gauge", "letters"]) {

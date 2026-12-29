@@ -20,7 +20,7 @@ function lineOf(p: Part): string {
 /** 「たまってから始まる動き」の説明と手本を渡すお願い。長いので、要るときだけにする（ADR 0047） */
 const CHARGING = /(?<!か)たま[るっりれら]|ため[るて]|いっぱい|満タン|連打|ゲージ|チャージ|充電|数え|[\d０-９一二三四五六七八九十何]+\s*回/;
 /** 「触って遊ぶもの」の説明と手本を渡すお願い（ADR 0049） */
-const TOUCHING = /触|さわ[っらりるれ]|なぞ[っらりるれ]|こす[っらりるれ]|撫|なで|拭|指|マウス|カーソル|クリック|ドラッグ/;
+const TOUCHING = /触|さわ[っらりるれ]|なぞ[っらりるれ]|こす[っらりるれ]|撫|なで|拭|指|マウス|カーソル|クリック|ドラッグ|ホイール/;
 /** お願いに合うときだけ、説明書に入れるところ。{{名前}} から {{/名前}} まで */
 const ONLY: Record<string, RegExp> = { たまる: CHARGING, さわる: TOUCHING };
 /** mine：道具箱の自分の箱のうち、生成AI に教えるもの（shelf.ts の forAi）。about：お願いと、いまのエフェクト。空なら、全部を渡す */
@@ -157,7 +157,7 @@ function stuck(g: Graph, n: Node): string | null {
 /** 数や色の箱が、入口に線が来るのを待っているだけで、自分では動かない */
 function waiting(g: Graph, n: Node): boolean {
   const { inputs, problem } = boxOf(n);
-  return n.kind !== "screen" && !problem && mainType(n) !== "image" && inputs.some((a) => a.port) && !liveWires(g).some((w) => w.to === n.id) && !/\b(time|mouse|key\w+|endTime|dt|random)\b/.test(stripComments(n.code));
+  return n.kind !== "screen" && !problem && mainType(n) !== "image" && inputs.some((a) => a.port) && !liveWires(g).some((w) => w.to === n.id) && !/\b(time|mouse\w*|key\w+|endTime|dt|random)\b/.test(stripComments(n.code));
 }
 const quote = (list: Node[]) => list.map((n) => `「${n.name}」`).join("");
 
