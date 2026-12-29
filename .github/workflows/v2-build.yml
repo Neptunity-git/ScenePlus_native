@@ -1,17 +1,14 @@
-name: Build and upload
+name: v2 build
 
 on:
   workflow_dispatch:
   push:
     branches:
       - "main"
-    # これは v2 のインストーラー。v3 と文書だけの変更では作らない（docs/decisions/0016 判断1）
-    paths-ignore:
-      - "v3/**"
-      - "docs/**"
-      - "requests/**"
-      - "**.md"
-      - ".github/workflows/v3.yml"
+    # v2 のインストーラー。v2 が変わったときだけ作る
+    paths:
+      - "v2/**"
+      - ".github/workflows/v2-build.yml"
 
 jobs:
   build:
@@ -19,6 +16,10 @@ jobs:
 
     permissions:
       contents: read
+
+    defaults:
+      run:
+        working-directory: v2
 
     steps:
       - name: Checkout
@@ -40,4 +41,4 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: artifact
-          path: ./dist/*.exe
+          path: ./v2/dist/*.exe

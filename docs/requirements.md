@@ -2,7 +2,7 @@
 
 > このファイルは常に最新版のみを保持する（過去の変更履歴は残さない）。
 > 決定の経緯・理由は [decisions/](decisions/) の ADR を参照。
-> ここに書くのは、作っている途中の v3 の要件。テスト版に入るのは段3の途中まで（[ADR 0037](decisions/0037-beta-release.md)）。今配っている v2 の機能は [README](../README.md)、初版は [開発資料/「ScenePlus+」要件定義書.md](../開発資料/「ScenePlus+」要件定義書.md)。
+> ここに書くのは、作っている途中の v3 の要件。テスト版に入るのは段3の途中まで（[ADR 0037](decisions/0037-beta-release.md)）。今配っている v2 の機能は [v2/README](../v2/README.md)、初版は [「ScenePlus+」要件定義書.md](archive/「ScenePlus+」要件定義書.md)。
 > 「段」は作る順番（[ADR 0017](decisions/0017-v3-recording-closing-and-order.md) 判断3）。
 
 ## 機能要件
