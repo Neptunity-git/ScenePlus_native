@@ -212,8 +212,8 @@ function fixRandom() {
 }
 /** 触る人がいない所での、マウスの場所 */
 const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 });
-/** 小さな絵を作っている途中で、進んでいることを知らせる間（コマ） */
-const SIGN = 20;
+/** 小さな絵を作っている途中で、描き終えるのを待って、進んでいることを知らせる間（コマ）。長くすると、その間、出ているエフェクトが止まる */
+const SIGN = 4;
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
 async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   fixRandom();
