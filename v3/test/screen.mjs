@@ -244,8 +244,9 @@ async function folders() {
   check("フォルダが無いうちは、右の欄に、フォルダを選ぶ所が出ない", (await page.locator(".place").count()) === 0);
   await open("コピーを作る");
   check("コピーを作ると、番号の付いた名前で並び、そのまま選ばれる", (await cards()).split("|").includes("やったー 2") && (await text(".detail h1 .name")) === "やったー 2" && (await toast()).includes("「やったー 2」を作りました"), [await cards(), await toast()]);
-  await page.waitForTimeout(700);
-  check("コピーにも、小さな絵が付く", (await card("やったー 2").locator(".face").getAttribute("style"))?.includes("blob"));
+  let copyFace = "";
+  for (let i = 0; i < 50 && !copyFace.includes("blob"); i++) { await page.waitForTimeout(200); copyFace = (await card("やったー 2").locator(".face").getAttribute("style")) ?? ""; } // GPU の無い PC では、時間がかかる
+  check("コピーにも、小さな絵が付く", copyFace.includes("blob"), copyFace);
   await undo();
   check("コピーを、元に戻す", await until(() => !document.querySelector(".cards.mine").innerText.includes("やったー 2")) && (await cards()) === first && (await text(".detail h1 .name")) === "やったー", await cards());
   await open("コピーを作る");
