@@ -166,8 +166,6 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     say(text, () => keep(before));
   };
   const trying = useTrying(backend, mine.flush, effectOf), heardOnScreen = trying.hear;
-  /** 本物の画面に、何か出ているか */
-  const playing = useRef(false);
 
   // ───── 本体からの知らせ ─────
   useEffect(() => backend.listen({
@@ -179,7 +177,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     }),
     problem: (p) => say(`「${nameOfEffect.current(p.id)}」が止まりました：${p.line ? `${p.line}行目 ` : ""}${p.text}`),
     full: (fullScreen) => setSettings((s) => ({ ...s, fullScreen })),
-    onScreen: (ids) => { playing.current = ids.length > 0; heardOnScreen(ids); },
+    onScreen: heardOnScreen,
   }), [backend, say, heardOnScreen]);
 
   // ───── 作る画面（ADR 0018 判断1）。変えるたびに、自動で残る ─────
@@ -654,12 +652,9 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   });
 
   const makeThumbs = useCallback(async () => {
-    // 触るものの絵は、200コマほど計算する。GPU の無い PC では、叩いたエフェクトがカクつくので、最後に回し、画面に何か出ている間は待つ
-    const all = [...SAMPLES, ...start.effects], heavy = all.filter(touchable);
-    for (const e of [...all.filter((e) => !heavy.includes(e)), ...heavy]) {
-      while (heavy.includes(e) && playing.current) await new Promise((ok) => setTimeout(ok, 300));
-      await makeThumb(e);
-    }
+    // 触るものの絵は、200コマほど計算するので、最後に作る
+    const all = [...SAMPLES, ...start.effects];
+    for (const e of [...all.filter((e) => !touchable(e)), ...all.filter(touchable)]) await makeThumb(e);
   }, [makeThumb, start.effects]);
 
   const pickKey = (code: string) => {
