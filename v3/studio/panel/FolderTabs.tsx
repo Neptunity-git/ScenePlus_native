@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import type { Folders, Mine } from "../backend";
 import { NameInput } from "../common/Name";
+import { tr } from "../common/tr";
 
 /** 自分のエフェクトを引っぱっている印。見本は、フォルダに入れられない */
 export const MINE_DATA = "text/x-mine";
@@ -74,7 +75,7 @@ export function FolderTabs({ own, folders, open, naming, onNaming, onGo, onAdd, 
   );
   return (
     <div className="foldertabs">
-      <Tab name="全部" count={own.length} on={open === null} onGo={() => onGo(null)} onPut={(id) => onMove(id, null)} />
+      <Tab name={tr("全部")} count={own.length} on={open === null} onGo={() => onGo(null)} onPut={(id) => onMove(id, null)} />
       <div className="folderbox">
         <div className="folderstrip" ref={strip} onDrop={place}
           onDragOver={(e) => {
@@ -85,16 +86,16 @@ export function FolderTabs({ own, folders, open, naming, onNaming, onGo, onAdd, 
           onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Element | null)) setSlot(null); }}>
           <div className="folderrow" ref={inner}>
             {folders.list.map((f, i) => (naming === f.id
-              ? <NameInput key={f.id} label="フォルダの名前" name={f.name} onName={(n) => onRename(f.id, n)} onDone={() => onNaming(null)} />
+              ? <NameInput key={f.id} label={tr("フォルダの名前")} name={f.name} onName={(n) => onRename(f.id, n)} onDone={() => onNaming(null)} />
               : <Tab key={f.id} id={f.id} name={f.name} count={own.filter((e) => f.effects.includes(e.id)).length} on={open === f.id}
                   mark={slot === i ? "before" : slot === i + 1 && i === folders.list.length - 1 ? "after" : ""}
                   onGo={() => onGo(f.id)} onPut={(e) => onMove(e, f.id)} onName={() => onNaming(f.id)} onEnd={() => setSlot(null)} />))}
           </div>
         </div>
-        {more.left && arrow(-1, "‹", "左のフォルダを見る")}
-        {more.right && arrow(1, "›", "右のフォルダを見る")}
+        {more.left && arrow(-1, "‹", tr("左のフォルダを見る"))}
+        {more.right && arrow(1, "›", tr("右のフォルダを見る"))}
       </div>
-      <button className="small quiet" onClick={onAdd}>＋ フォルダ</button>
+      <button className="small quiet" onClick={onAdd}>{tr("＋ フォルダ")}</button>
     </div>
   );
 }
@@ -103,7 +104,7 @@ type TabProps = { id?: string; name: string; count: number; on: boolean; mark?: 
 function Tab({ id, name, count, on, mark = "", onGo, onPut, onName, onEnd }: TabProps) {
   const [over, setOver] = useState(false);
   return (
-    <button className={`small tab ${over ? "over" : ""} ${mark}`} aria-pressed={on} title={id ? `${name}（つかんで横に動かすと、並べ替えられます）` : name} onClick={onGo} onDoubleClick={onName}
+    <button className={`small tab ${over ? "over" : ""} ${mark}`} aria-pressed={on} title={id ? tr`${name}（つかんで横に動かすと、並べ替えられます）` : name} onClick={onGo} onDoubleClick={onName}
       draggable={!!id} onDragStart={(e) => { if (id) { e.dataTransfer.setData(FOLDER_DATA, id); e.dataTransfer.effectAllowed = "move"; } }} onDragEnd={onEnd}
       onDragOver={(e) => { if (e.dataTransfer.types.includes(MINE_DATA)) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { setOver(false); const effect = e.dataTransfer.getData(MINE_DATA); if (effect) { e.preventDefault(); onPut(effect); } }}>

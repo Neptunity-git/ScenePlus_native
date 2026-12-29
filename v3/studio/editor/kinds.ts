@@ -1,6 +1,8 @@
 // 道具箱の箱の種類。並べる順に書く。分け方は2つあり、設定で選ぶ（ADR 0056）。
 import { MATERIALS, PARTS, partOf, type Cat, type Part } from "../../engine/parts";
+import type { Graph } from "../../engine/graph";
 import type { ToolboxView } from "../backend";
+import { freeName } from "../common/effects";
 
 /** プロフェッショナルビューの種類と、そこに入れる箱。どの箱も、どれか1つに入れる */
 const PRO = {
@@ -17,6 +19,31 @@ const PRO = {
   "pro-code": ["カスタムコード", "コード", "own", "blank blankJs"],
 } as const;
 type Pro = keyof typeof PRO;
+/** プロフェッショナルビューでの、箱の名前。置いたときに、この名前が付く（あとから分け方を替えても、置いた箱の名前は変わらない） */
+const PRO_NAME: Record<string, string> = {
+  ripple: "リップル", dots: "パーティクル", shape: "シェイプ", clouds: "フラクタルノイズ", rays: "放射ライン", stripes: "ストライプ", letters: "テキスト", photo: "イメージ", trace: "ポインタートレイル", pile: "ウィンドウ堆積",
+  move: "トランスフォーム", toKey: "キー位置に配置", distort: "タービュランス", kaleido: "カレイドスコープ", paint: "カラーオーバーレイ", glow: "グロー", shatter: "シャッター", split: "RGBスプリット", outline: "ストロークとシャドウ", tile: "タイリング", swirl: "ツイスト", mosaic: "ピクセレート", gray: "モノクローム",
+  blend: "ブレンド", mask: "マスク", push: "ディスプレイスメント", key: "キートリガー", keySpot: "キーポジション", ending: "リリース", wave: "LFO", pointer: "ポインター", sound: "オーディオレベル", pick: "ピクセルサンプラー", calc: "演算", sequence: "シーケンス", counter: "ステップカウンター", range: "レンジ", gauge: "チャージ", spring: "スプリング", follow: "スムーズフォロー",
+  rainbow: "HSVカラー", mixColor: "カラーミックス", trail: "カラーランプ", nextColor: "カラーサイクル", blank: "カスタムHLSL", blankJs: "カスタムJavaScript",
+};
+const proParts = new Map<string, Part>();
+/** 道具箱に並べる形。プロフェッショナルビューなら、専門の名前にする。もとの名前でも、さがせる */
+export function named(p: Part, view: ToolboxView): Part {
+  const name = view === "pro" && p.base === undefined ? PRO_NAME[p.id.replace("box:", "")] : undefined;
+  if (!name) return p;
+  if (!proParts.has(p.id)) proParts.set(p.id, { ...p, name, also: `${p.name} ${p.also}` });
+  return proParts.get(p.id)!;
+}
+/** 新しく作ったものの、用意された箱の名前を、分け方に合わせる。使う人が付けた名前は変えない */
+export function namedAll<G extends Graph>(g: G, view: ToolboxView): G {
+  if (view !== "pro") return g;
+  const taken: string[] = [];
+  return { ...g, nodes: g.nodes.map((n) => {
+    const p = partOf(n.base), to = p && n.name.replace(/\d+$/, "") === p.name ? named(p, view).name : n.name, name = freeName(to, taken, "");
+    taken.push(name);
+    return { ...n, name };
+  }) };
+}
 /** mine：自分の箱 / stuff：初めから入っている素材 */
 export type Group = Cat | Pro | "mine" | "stuff";
 type Look = [name: string, short: string, color: string];
@@ -28,7 +55,7 @@ export const CATS = {
   mine: ["わたしの箱", "わたし", "own"], stuff: ["素材", "素材", "image"], ...BEGINNER,
   ...Object.fromEntries(Object.entries(PRO).map(([k, [name, short, color]]) => [k, [name, short, color]])),
 } as Record<Group, Look>;
-export const VIEWS: Record<ToolboxView, string> = { beginner: "初心者ビュー（絵を出す・絵を変える など）", pro: "プロフェッショナルビュー（ジェネレーター・ポストプロセッシング など）" };
+export const VIEWS: Record<ToolboxView, string> = { beginner: "初心者ビュー（箱をつなぐ・絵を変える など）", pro: "プロフェッショナルビュー（ノードグラフ・ポストプロセッシング など）" };
 const PROS = Object.keys(PRO) as Pro[];
 /** その分け方で並べる種類 */
 export const groupsOf = (view: ToolboxView): Group[] => ["mine", "stuff", ...(view === "pro" ? PROS : (Object.keys(BEGINNER) as Cat[]))];

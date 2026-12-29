@@ -183,6 +183,8 @@ dialog { width: min(520px, 90vw); padding: 22px; background: #070b10; color: var
 dialog fieldset { margin: 18px 0; padding: 4px 14px 10px; border: 1px solid var(--line); } dialog fieldset .check { display: flex; align-items: center; gap: 8px; margin: 8px 0; } dialog fieldset p { margin: 6px 0 0; opacity: 0.75; font-size: 12px; }
 /* 音を使ってよいかを、たずねるところ */
 .hears.off { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--yellow); } .hears.off p { margin: 0 0 8px; } .hears.off .about { margin: 8px 0 0; }
+.hears .loose { color: var(--yellow); } .mic { margin: 8px 0; } .mic select { width: 100%; } .mic p { margin: 6px 0 0; }
+.meter { display: block; height: 8px; margin: 8px 0; background: #ffffff1a; overflow: hidden; } .meter i { display: block; height: 100%; background: var(--yellow); transform: scaleX(0); transform-origin: left; }
 .aboutapp { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); } .aboutapp p { margin: 0; } .aboutapp p:first-child { flex: 1; } .aboutapp .about { flex-basis: 100%; }
 /* HTML をまるごとエフェクトにしたもの（HtmlPane.tsx） */
 .longcode { flex: 1; min-height: 0; width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: #000; color: #cfe9e6; font: 13px/20px Consolas, "Yu Gothic UI", monospace; resize: none; tab-size: 2; user-select: text; }

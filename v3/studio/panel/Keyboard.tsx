@@ -4,6 +4,7 @@ import type { Board } from "../backend";
 import { layersOn } from "./board";
 import { EffectOf } from "../common/effects";
 import { MAIN, NUMPAD } from "./keys";
+import { tr } from "../common/tr";
 
 type Props = {
   board: Board;
@@ -53,10 +54,10 @@ function Key({ code, board, labels, thumbs, lit, chosen, onPick, onOpen, onClear
       <b>{labels.get(code)}</b>
       {list.length > 1 && <i className="count">{list.length}</i>}
       {/* ボタンの中にボタンは置けないので、span にする。キーボードからは、選んで Delete で外せる */}
-      {first && onClear && <span className="off" aria-hidden title="このキーから外す（キーを選んで Delete でも外せます）" onClick={(e) => { e.stopPropagation(); onClear(code); }} onDoubleClick={(e) => e.stopPropagation()} />}
+      {first && onClear && <span className="off" aria-hidden title={tr("このキーから外す（キーを選んで Delete でも外せます）")} onClick={(e) => { e.stopPropagation(); onClear(code); }} onDoubleClick={(e) => e.stopPropagation()} />}
       <span className="names">
         <span>{first?.name}</span>
-        {second && <span>＋{list.length > 2 ? `ほか${list.length - 1}つ` : second.name}</span>}
+        {second && <span>＋{list.length > 2 ? tr`ほか${list.length - 1}つ` : second.name}</span>}
       </span>
     </button>
   );

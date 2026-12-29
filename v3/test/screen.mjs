@@ -2028,14 +2028,38 @@ async function soundPart() {
   check("マイクは、許すまで頼まない", await until(() => window.hears_ === ""), await hears());
   await page.getByRole("button", { name: "マイクの音を使ってよい" }).click();
   check("許すと、マイクだけを頼む", await until(() => window.hears_ === "mic"), await hears());
+  /** メーターの棒の長さ（0〜1） */
+  const meter = (where) => page.locator(`${where} .meter i`).last().evaluate((i) => new DOMMatrix(getComputedStyle(i).transform).a);
+  const mics = page.getByLabel("使うマイク");
+  check("許すと、使うマイクを選べる", (await eventually(async () => (await mics.locator("option").allInnerTexts()).join() === "いつものマイク（見本のマイク A）,見本のマイク A,見本のマイク B", null, 5)) && (await mics.inputValue()) === "", await mics.locator("option").allInnerTexts());
+  await page.evaluate(() => window.sound_(true, [0.7, 0.2, 0.6]));
+  check("届いているマイクの音が、棒で見える", await eventually(async () => Math.abs((await meter(".hears")) - 0.7) < 0.01, null, 5), await meter(".hears"));
+  check("グラフも、マイクの音になる", await eventually(async () => near(await levels(), [0.7, 0.2, 0.6]), null, 8), await levels());
+  await mics.selectOption("b");
+  check("選んだマイクが残る", (await mics.inputValue()) === "b");
+  await page.evaluate(() => window.trouble_(true, "選んだマイクが見つかりません"));
+  check("聞けないときは、わけが出る", (await text(".hears .trouble")).includes("見つかりません"), await text(".hears"));
+  await page.evaluate(() => window.sound_(true, [0.4, 0.4, 0.4]));
+  check("聞けるようになったら、わけは消える", await until(() => !document.querySelector(".hears .trouble")));
+  check("つながっている間は、つなぎ忘れの知らせは出ない", (await page.locator(".hears .loose").count()) === 0);
+  await page.getByRole("button", { name: "低い音 を外す" }).or(page.locator(".wires .hit").first()).first().dblclick();
+  await nodeNamed("音").locator(".head b").click();
+  check("つながっていない音の箱は、そう知らせる", await until(() => document.querySelector(".hears .loose")?.innerText.includes("まだ画面の絵につながっていません")), await text(".hears"));
+  check("つながっていなくても、作っている間は本物の音で動く", (await until(() => window.hears_ === "mic")) && (await eventually(async () => near(await levels(), [0.4, 0.4, 0.4]), null, 8)), [await hears(), await levels()]);
+  await shot("s2-mic");
+  await page.getByRole("button", { name: "戻す", exact: true }).click();
   await page.getByRole("button", { name: "パネル", exact: true }).click();
   await page.getByRole("button", { name: "設定" }).click();
   const box = (name) => page.getByRole("checkbox", { name, exact: true });
   check("許したことは、設定に出る", (await box("PC で鳴っている音").isChecked()) && (await box("マイクの音").isChecked()));
-  await box("マイクの音").uncheck();
+  check("設定を開いている間は、マイクを確かめられる", await until(() => window.hears_ === "pcmic"), await hears());
+  await page.evaluate(() => window.sound_(true, [0.8, 0, 0]));
+  check("設定でも、棒が動く", await eventually(async () => Math.abs((await meter("dialog")) - 0.8) < 0.01, null, 5), await meter("dialog"));
   await shot("s3-settings");
-  check("設定でやめると、聞くのをやめる", await until(() => window.hears_ === ""), await hears());
+  await box("マイクの音").uncheck();
+  check("設定でやめると、マイクを聞くのをやめ、選ぶ欄も消える", (await until(() => window.hears_ === "pc")) && (await mics.count()) === 0, await hears());
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  check("設定を閉じると、使っていない音は聞かない", await until(() => window.hears_ === ""), await hears());
 }
 /** 触った跡を、絵を数にする箱を通して、ふつうの箱の値につなぐ */
 async function touchNumber() {
@@ -2060,18 +2084,36 @@ async function touchNumber() {
 }
 /** 道具箱の、2つの分け方（ADR 0056） */
 async function twoViews() {
-  const choose = async (view) => { await page.getByRole("button", { name: "設定" }).click(); await page.getByLabel("道具箱の分け方").selectOption(view); await page.getByRole("button", { name: "閉じる", exact: true }).click(); };
+  const choose = async (view) => { await page.getByRole("button", { name: /設定$/ }).click(); await page.getByLabel(/道具箱の分け方|表示モード/).selectOption(view); await page.getByRole("button", { name: "閉じる", exact: true }).click(); };
   const kinds = async () => (await page.locator(".toolbox nav button").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label")))).join();
   await page.getByRole("button", { name: "エディター", exact: true }).click();
   check("初めは、初心者ビュー", (await kinds()) === "素材,絵を出す,絵を変える,絵をまぜる,数を出す・変える,色を作る,自分で書く", await kinds());
   await page.getByRole("button", { name: "パネル", exact: true }).click();
   await choose("pro");
-  await page.getByRole("button", { name: "エディター", exact: true }).click();
-  check("プロフェッショナルビューでは、専門の言葉で分かれる", (await kinds()) === "素材,ジェネレーター,シミュレーション,トランスフォーム,ディストーション,ポストプロセッシング,合成・マスク,入力,アニメーション,数値演算,カラー,カスタムコード", await kinds());
+  /** 画面に見えている文と、マウスを乗せると出る説明の、全部。使う人や素材の名前は除く */
+  const words = () => page.evaluate(() => [...document.querySelectorAll(".panel *")].flatMap((e) => (e.closest(".name, .names, textarea, .tab, select, .script, .boxcode .area") ? [] : [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).concat(["aria-label", "title", "data-tip", "placeholder"].map((a) => e.getAttribute(a) ?? "")))).filter((s) => /箱|叩|引っぱ|つまみ|作ってもら|割り当てる|出してみる|中身を/.test(s)));
+  await page.locator(".cards.samples .card").first().click();
+  check("パネルも、専門の言葉になる", (await page.getByRole("button", { name: "AI で生成", exact: true }).count()) === 1 && (await page.getByRole("button", { name: "キーバインドを設定", exact: true }).count()) === 1 && (await words()).length === 0, await words());
+  await shot("s5-pro-panel");
+  await key("KeyQ").click();
+  check("キーを選んだときの欄も、専門の言葉になる", (await text(".detail")).includes("レイヤーを追加") && (await words()).length === 0, await words());
+  await page.getByRole("button", { name: "AI で生成", exact: true }).click();
+  await shot("s5-pro-ai");
+  await page.getByRole("button", { name: "キャンセル", exact: true }).click();
+  await page.getByRole("button", { name: "＋ 新規ノードグラフ" }).click();
+  await page.locator(".node").first().waitFor();
+  check("新しく作ると、箱の名前も専門の名前になる", (await text(".node .head b")).includes("LFO") && (await text(".node .head b")).includes("リップル"), await text(".node .head b"));
+  await page.locator(".node .head b").first().click();
+  check("作る画面も、専門の言葉になる", (await words()).filter((s) => !s.includes("初心者ビューでの名前")).length === 0, await words());
+  check("プロフェッショナルビューでは、専門の言葉で分かれる", (await kinds()) === "プリセット,ジェネレーター,シミュレーション,トランスフォーム,ディストーション,ポストプロセッシング,合成・マスク,入力,アニメーション,数値演算,カラー,カスタムコード", await kinds());
   await kind("ポストプロセッシング");
-  check("種類を選ぶと、その箱が並ぶ", (await text(".toolbox h2")) === "ポストプロセッシング" && (await page.locator(".toolbox .tile", { hasText: "光らせる" }).count()) === 1, await text(".toolbox .tile b"));
+  check("種類を選ぶと、その箱が並ぶ", (await text(".toolbox h2")) === "ポストプロセッシング" && (await page.locator(".toolbox .tile", { hasText: "グロー" }).count()) === 1, await text(".toolbox .tile b"));
   check("どの種類も、絵が横にはみ出さない", await page.locator(".toolbox nav").evaluate((n) => n.scrollWidth <= n.clientWidth));
   await shot("s5-pro");
+  await page.getByLabel("ノードを検索").fill("光らせる");
+  check("もとの名前でも、さがせる", (await text(".toolbox .tile b")) === "グロー", await text(".toolbox .tile b"));
+  await page.locator(".toolbox .tile").first().click();
+  check("置いた箱にも、専門の名前が付く", (await text(".node .head b")).includes("グロー"), await text(".node .head b"));
   await page.reload();
   await page.getByRole("button", { name: "パネル", exact: true }).or(page.locator(".cards.samples")).first().waitFor();
 }

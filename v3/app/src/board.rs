@@ -109,10 +109,13 @@ pub struct Settings {
     /// マイクの音を、エフェクトに使ってよい
     #[serde(default)]
     pub hear_mic: bool,
+    /// 使うマイク。null なら、Windows でいつも使うことにしているもの
+    #[serde(default)]
+    pub mic: Option<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false, toolbox: ToolboxView::Beginner, hear_pc: false, hear_mic: false }
+        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false, toolbox: ToolboxView::Beginner, hear_pc: false, hear_mic: false, mic: None }
     }
 }
 

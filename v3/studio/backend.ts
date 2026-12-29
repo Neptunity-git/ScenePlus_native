@@ -1,11 +1,11 @@
 // パネルから本体への入り口。Tauri の機能は、ここからだけ呼ぶ（ADR 0016 判断1）。
 // ふつうのブラウザで開いたときは browser.ts が代わりをするので、自動の確認や、あとでブラウザ版（backlog D2）に使える。
-import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type FramePart, type Link, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings, type Taken } from "../app/bindings";
+import { commands, events, type Board, type Busy, type Effect, type EngineState, type Exported, type Folders, type FramePart, type Link, type Mic, type MyBox, type OpenHow, type PanelAct, type PanelStart, type Problem, type Screen, type Settings, type Taken } from "../app/bindings";
 import type { PageHost } from "../engine/pages";
 import type { Level } from "../engine/sound";
 import type { BoxesPage } from "../engine/stage";
 
-export type { Board, Busy, EngineState, Exported, Folder, Folders, FramePart, KeyLabel, KeySet, Link, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, Taken, ToggleKey, ToolboxView } from "../app/bindings";
+export type { Board, Busy, EngineState, Exported, Folder, Folders, FramePart, KeyLabel, KeySet, Link, Mic, MyBox, OpenHow, PanelAct, PanelStart, Problem, Screen, Settings, Taken, ToggleKey, ToolboxView } from "../app/bindings";
 /** 使う人が作ったエフェクト。しまう形 */
 export type Mine = Effect;
 export type Heard = {
@@ -18,7 +18,7 @@ export type Heard = {
   /** 鳴っている音が変わった。mic でなければ、PC で鳴っている音 */
   sound: (mic: boolean, levels: Level) => void;
   /** 許されているのに、音を聞けない */
-  soundTrouble: (text: string) => void;
+  soundTrouble: (mic: boolean, text: string) => void;
 };
 export interface Backend {
   boxes: BoxesPage;
@@ -57,6 +57,8 @@ export interface Backend {
   screens(): Promise<Screen[]>;
   /** MONITOR で見せているものが、音を使うか。使っている間は、1秒ごとに言う（ADR 0055） */
   hearSound(pc: boolean, mic: boolean): void;
+  /** つながっているマイクの名前 */
+  microphones(): Promise<Mic[]>;
   setStopped(stopped: boolean): void;
   setBusy(busy: Busy): void;
   act(act: PanelAct): void;
@@ -107,6 +109,7 @@ const app: Backend = {
   setSettings: async (s) => orThrow(await commands.setSettings(s)),
   screens: () => commands.screens(),
   hearSound: (pc, mic) => void commands.hearSound(pc, mic),
+  microphones: async () => orThrow(await commands.microphones()),
   setStopped: (s) => void commands.setStopped(s),
   setBusy: (b) => void commands.setBusy(b),
   act: (a) => void commands.panelAct(a),
@@ -120,7 +123,7 @@ const app: Backend = {
       events.fullScreenChanged.listen(({ payload }) => heard.full(payload.full)),
       events.onScreen.listen(({ payload }) => heard.onScreen(payload.effects)),
       events.soundHeard.listen(({ payload }) => heard.sound(payload.mic, payload.levels)),
-      events.soundTrouble.listen(({ payload }) => heard.soundTrouble(payload.text)),
+      events.soundTrouble.listen(({ payload }) => heard.soundTrouble(payload.mic, payload.text)),
     ];
     // 聞き始める前に変わっていることがあるので、聞き始めてから、いまの状態を取り直す
     void stops[0]!.then(() => commands.engineState()).then(heard.state);

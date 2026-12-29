@@ -1,5 +1,5 @@
 // PC で鳴っている音と、マイクの音を、箱に渡す形にする（ADR 0055）。受け取るのは、大きさなどの数だけ。計算だけで、描かない。
-import { boxOf, onScreen, stripComments, valueOf, type Graph } from "./graph";
+import { boxOf, onScreen, stripComments, valueOf, type Graph, type Node } from "./graph";
 
 /** 大きさ・低い音・高い音。どれも 0〜1 */
 export type Level = [loud: number, low: number, high: number];
@@ -16,16 +16,16 @@ export function demoSound(time: number): Sound {
 
 /** 箱のコードが、音を使っているか */
 export const readsSound = (code: string) => /\bsound(Pc|Mic)\b/.test(stripComments(code));
-/** 聞かせてほしい音。箱に「mic」という値があって、線がつながっていなければ、0 なら PC の音だけ、1 ならマイクだけ */
+/** 箱1つが聞かせてほしい音。箱に「mic」という値があって、線がつながっていなければ、0 なら PC の音だけ、1 ならマイクだけ */
 export type Hears = { pc: boolean; mic: boolean };
-export function hearsOf(g: Graph & { html?: unknown }): Hears {
-  const out: Hears = { pc: false, mic: false };
-  if (!g.html) for (const n of onScreen(g)) {
-    const code = stripComments(n.code), pick = boxOf(n).inputs.find((a) => a.name === "mic" && a.type === "number"), fixed = pick && !g.wires.some((w) => w.to === n.id && w.slot === "mic") ? Number(valueOf(n, pick)) : null;
-    if (/\bsoundPc\b/.test(code) && !(fixed !== null && fixed >= 1)) out.pc = true;
-    if (/\bsoundMic\b/.test(code) && !(fixed !== null && fixed <= 0)) out.mic = true;
-  }
-  return out;
+export function hearsOfBox(g: Graph, n: Node): Hears {
+  const code = stripComments(n.code), pick = boxOf(n).inputs.find((a) => a.name === "mic" && a.type === "number"), fixed = pick && !g.wires.some((w) => w.to === n.id && w.slot === "mic") ? Number(valueOf(n, pick)) : null;
+  return { pc: /\bsoundPc\b/.test(code) && !(fixed !== null && fixed >= 1), mic: /\bsoundMic\b/.test(code) && !(fixed !== null && fixed <= 0) };
+}
+/** エフェクトが聞かせてほしい音。all：画面につながっていない箱も数える（作る画面では、箱ごとの絵にも、本物の音を出すため） */
+export function hearsOf(g: Graph & { html?: unknown }, all = false): Hears {
+  const boxes = g.html ? [] : (all ? g.nodes : onScreen(g)).map((n) => hearsOfBox(g, n));
+  return { pc: boxes.some((h) => h.pc), mic: boxes.some((h) => h.mic) };
 }
 export const usesSound = (g: Graph & { html?: unknown }) => { const h = hearsOf(g); return h.pc || h.mic; };
 /** JavaScript の箱に渡す形 */

@@ -2,6 +2,7 @@
 import { useContext, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { EffectOf, isMine } from "../common/effects";
 import { Name } from "../common/Name";
+import { tr } from "../common/tr";
 
 type Props = {
   /** 手前のものから順 */
@@ -64,16 +65,16 @@ export function Layers({ ids, thumbs, onOrder, onMake, onRemove, onRename }: Pro
   return (
     <div className={drag ? "layers moving" : "layers"}>
       {ids.map((id, i) => {
-        const effect = effectOf(id), name = effect?.name ?? "見つからないエフェクト";
+        const effect = effectOf(id), name = effect?.name ?? tr("見つからないエフェクト");
         return (
           <div key={id} className={["on", many && "grab", drag?.from === i && "held"].filter(Boolean).join(" ")} style={{ transform: shift(i) }}
             onPointerDown={(e) => grab(e, i)} onPointerMove={pull} onPointerUp={letGo} onPointerCancel={() => setDrag(null)}>
-            {many && <button className="grip" aria-label={`${name}の順番を変える（上下の矢印キーでも動きます）`} onKeyDown={(e) => onKey(e, i)}>≡</button>}
+            {many && <button className="grip" aria-label={tr`${name}の順番を変える（上下の矢印キーでも動きます）`} onKeyDown={(e) => onKey(e, i)}>≡</button>}
             <span className="pic" style={{ backgroundImage: thumbs.has(id) ? `url(${thumbs.get(id)})` : undefined }} />
             <div className="what">
               <b><Name name={name} onName={effect && isMine(effect) ? (n) => onRename(id, n) : undefined} /></b>
-              {effect && <button className="small yellow" onClick={() => onMake(id)}>中身を変える</button>}
-              <button className="small magenta" onClick={() => onRemove(id)}>外す</button>
+              {effect && <button className="small yellow" onClick={() => onMake(id)}>{tr("中身を変える")}</button>}
+              <button className="small magenta" onClick={() => onRemove(id)}>{tr("外す")}</button>
             </div>
           </div>
         );

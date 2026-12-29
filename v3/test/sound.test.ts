@@ -22,7 +22,9 @@ test("音の箱は、マイクのつまみで、聞かせてほしい音が変�
   expect([hearsOf(beat()), hearsOf(beat({ mic: 1 })), hearsOf(beat({ mic: 0.5 }))]).toEqual([{ pc: true, mic: false }, { pc: false, mic: true }, { pc: true, mic: true }]);
   const wired = beat();
   expect(hearsOf({ ...wired, nodes: [...wired.nodes, part("wave", 4)], wires: [...wired.wires, { from: 4, out: "soft", to: 1, slot: "mic" }] }), "つまみに線がつながっていれば、両方").toEqual({ pc: true, mic: true });
-  expect(hearsOf({ ...wired, wires: wired.wires.slice(1) }), "画面につながっていない箱のためには、聞かない").toEqual({ pc: false, mic: false });
+  const loose = { ...wired, wires: wired.wires.slice(1) };
+  expect(hearsOf(loose), "画面につながっていない箱のためには、聞かない").toEqual({ pc: false, mic: false });
+  expect(hearsOf(loose, true), "作る画面では、つながる前でも、箱の絵に本物の音を出す").toEqual({ pc: true, mic: false });
 });
 test("音を使うのは、コードに書いてあるものだけ", () => {
   expect(PARTS.filter((p) => readsSound(p.code)).map((p) => p.name)).toEqual(["音"]);

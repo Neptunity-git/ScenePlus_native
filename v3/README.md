@@ -30,6 +30,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 ### `studio/` の中
 
 直下は、画面の組み立て（`App.tsx`）・見た目（`style.css`）・本体への入り口だけ。本体を呼ぶのは `backend.ts` からだけで、ふつうのブラウザで開くと `browser.ts` が代わりをする。
+画面に出す文は、初心者ビューの言葉で書いて `tr("…")` に入れる。名前などを差し込むときは ``tr`「${name}」を…` `` と書く（通し忘れは `npm test` が見つける）。
 新しいファイルは、下のどれかに置く。`.tsx` は描く部品、`.ts` は画面に触らない計算（テストはこちらに書く）。
 
 | フォルダ | 中身 | 主なファイル |
@@ -39,7 +40,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 | `code/` | コードを書く欄 | `Script.tsx` と `code.ts`（つなぎ方のコード）・`BoxCode.tsx`（箱のコード）・`CodeArea.tsx`・`suggest.ts`（補完）・`words.ts`（言葉と説明） |
 | `ask/` | 生成AI に頼む文と、答えの読み取り | ノードごと：`AskAi.tsx`・`draft.ts`・`guide.md`（質感・反応・形の箱に分けて作らせる。[ADR 0047](../docs/decisions/0047-split-works-into-skin-reaction-shape.md)。答えの書き間違いの読み替えと、形を立体に見せる道具は [ADR 0048](../docs/decisions/0048-shape-tools-and-forgiving-reader.md)）。素材1つ：`material.ts`・`material/`（頼む文と、AI に呼ばせる道具の関数）。箱1つ：`AskBox.tsx`・`newbox.ts`・`box/`（[ADR 0038](../docs/decisions/0038-ask-ai-for-a-new-box.md)）。HTML：`html.ts`・`html/ask.md`。箱1つと作品の両方で、要るときだけ入れる：`windows.md`（ウィンドウの場所の使い方。[ADR 0052](../docs/decisions/0052-pile-on-open-windows.md) 判断8）。どれでも使う：`AskParts.tsx`・`answer.ts` |
 | `export/` | 書き出しと、もらったファイル | `pack.ts`（箱のデータを入れる・読む）・`Files.tsx`・`ExportMenu.tsx`・`FilmOut.tsx`（連番画像）・`UnityOut.tsx`（Unity に入れる `.unitypackage`。中身は `engine/unity.ts`・`engine/unitypack.ts`・`engine/unity/ScenePlusTouch.cs`。[ADR 0053](../docs/decisions/0053-unity-touch-package.md)）・`SkyOut.tsx`（ワールドの背景） |
-| `common/` | あちこちで使うもの | `effects.ts`（作ったエフェクト）・`Monitor.tsx`・`trying.ts`（画面に出してみる）・`Header.tsx`・`Name.tsx`・`Tips.tsx`・`Toast.tsx`・`photo.ts`（選んだ画像を縮めて、箱の値にする）・`HearSound.tsx`（音を使ってよいかをたずねる欄）・`prefs.ts`（設定を、離れた部品から読む） |
+| `common/` | あちこちで使うもの | `effects.ts`（作ったエフェクト）・`Monitor.tsx`・`trying.ts`（画面に出してみる）・`Header.tsx`・`Name.tsx`・`Tips.tsx`・`Toast.tsx`・`photo.ts`（選んだ画像を縮めて、箱の値にする）・`HearSound.tsx`（音を使ってよいかをたずねる欄と、マイクを選ぶ欄）・`prefs.ts`（設定を、離れた部品から読む）・`tr.ts`（画面の言葉。[ADR 0056](../docs/decisions/0056-two-toolbox-views.md)） |
 
 `app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
 

@@ -3,6 +3,7 @@ import { boxOf, costOf, liveWires, MAX_COST, nodeOf, portsOf, typeOf, type Arg, 
 import type { Part } from "../../engine/parts";
 import { freeName } from "../common/effects";
 import { arrange, freeSpot, inSpot, makeRoom, outSpot, through, wireUnder, type Spot } from "./layout";
+import { tr } from "../common/tr";
 
 export const sameWire = (a: Wire, b: Wire) => a.from === b.from && a.out === b.out && a.to === b.to && a.slot === b.slot;
 export function setNode<G extends Graph>(g: G, id: number, part: Partial<Node>): G {
@@ -31,9 +32,9 @@ export const addFree = <G extends Graph>(g: G, p: Part, spot: Spot): { next: G; 
 export const reaches = (g: Graph, from: number, to: number): boolean => from === to || g.wires.some((w) => w.from === from && reaches(g, w.to, to));
 /** つなぐ。1つの入口に入る線は1本なので、前の線は外れる。つなげないときは、その理由を返す */
 export function connect<G extends Graph>(g: G, w: Wire): G | string {
-  if (reaches(g, w.to, w.from)) return "ぐるっと回るつなぎ方はできません";
+  if (reaches(g, w.to, w.from)) return tr("ぐるっと回るつなぎ方はできません");
   const next = { ...g, wires: [...g.wires.filter((x) => !(x.to === w.to && x.slot === w.slot)), w] };
-  if (costOf(next) > MAX_COST) return "「光らせる」のような重い箱が重なりすぎています。1つ減らしてください";
+  if (costOf(next) > MAX_COST) return tr("「光らせる」のような重い箱が重なりすぎています。1つ減らしてください");
   return next;
 }
 /** 「画面」のほかに箱が1つだけで、それが画面につながっているなら、その箱（ADR 0044）。
@@ -58,7 +59,7 @@ export function removeNode<G extends Graph>(g: G, id: number): G {
 /** 線 w の間に、箱 id を入れる */
 export function insertInto<G extends Graph>(g: G, id: number, w: Wire): G | string {
   const way = through(nodeOf(g, id)!, typeOf(g, w));
-  if (!way) return "形が違うので、間に入りません";
+  if (!way) return tr("形が違うので、間に入りません");
   const first = connect(cut(g, w), { from: w.from, out: w.out, to: id, slot: way.slot });
   const both = typeof first === "string" ? first : connect(first, { from: id, out: way.out, to: w.to, slot: w.slot });
   return typeof both === "string" ? both : { ...both, nodes: makeRoom(both, id, w.from, w.to) };
@@ -84,7 +85,7 @@ export const joinOf = (end: End, p: Part): string | undefined => (end.dir === "o
 /** 箱を足して、end につなぐ。つながる口が spot に来るように置く（重なるなら、下へずらす） */
 export function addJoined<G extends Graph>(g: G, end: End, p: Part, spot: Spot): { next: G; id: number } | string {
   const name = joinOf(end, p);
-  if (!name) return "形が違うので、つながりません";
+  if (!name) return tr("形が違うので、つながりません");
   const { next, id } = addPart(g, p, spot), n = nodeOf(next, id)!, at = (end.dir === "out" ? inSpot : outSpot)(n, name);
   const made = connect(setNode(next, id, freeSpot(next, { ...n, x: Math.round(2 * spot.x - at.x), y: Math.round(2 * spot.y - at.y) })), wireOf(end, id, name));
   return typeof made === "string" ? made : { next: made, id };

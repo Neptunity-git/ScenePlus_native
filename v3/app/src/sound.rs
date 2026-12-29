@@ -1,8 +1,12 @@
-// PC で鳴っている音と、マイクの音の、大きさを調べる（ADR 0055）。使う人が許していて、使うエフェクトが出ている間だけ聞く。
+// PC で鳴っている音と、選んだマイクの音の、大きさを調べる（ADR 0055）。使う人が許していて、使うエフェクトが出ている間だけ聞く。
 // 残すのは、大きさ・低い音・高い音の3つの数だけ。音そのものは、数にしたらすぐに捨てる。保存しないし、どこへも送らない。
+use serde::Serialize;
+use specta::Type;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use windows::core::{Error, Result, HRESULT};
+use windows::core::{Error, Result, HRESULT, HSTRING};
+use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
 use windows::Win32::System::SystemInformation::GetTickCount;
@@ -13,7 +17,7 @@ pub type Levels = [f64; 3];
 pub enum Heard {
     Levels { mic: bool, levels: Levels },
     /// 聞けない理由。同じ理由は、1度だけ知らせる
-    Trouble(String),
+    Trouble { mic: bool, text: String },
 }
 
 /// 使う人が許したか（PC の音・マイク）
@@ -22,6 +26,44 @@ static ALLOWED: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
 static ASKED: [[AtomicU32; 2]; 2] = [const { [const { AtomicU32::new(0) }; 2] }; 2];
 /// 使う間は、1秒ごとに言い直してくる。これだけ途切れたら（ミリ秒）、聞くのをやめる
 const SILENT: u32 = 3000;
+
+/// 選んだマイクの番号。None なら、Windows でいつも使うことにしているマイク
+static PICKED: Mutex<Option<String>> = Mutex::new(None);
+/// 選んだマイクが、つながっていない（Windows の「見つかりません」と同じ番号）
+const NOT_FOUND: HRESULT = HRESULT(0x80070490u32 as i32);
+
+pub fn choose(mic: Option<String>) {
+    *PICKED.lock().unwrap() = mic;
+}
+fn picked(mic: bool) -> Option<String> {
+    if mic { PICKED.lock().unwrap().clone() } else { None }
+}
+/// つながっているマイク
+#[derive(Serialize, Type, Clone, Debug)]
+pub struct Mic {
+    pub id: String,
+    pub name: String,
+    /// Windows でいつも使うことにしているもの
+    pub usual: bool,
+}
+/// つながっているマイクの一覧。名前を調べるだけで、音は聞かない
+pub fn mics() -> std::result::Result<Vec<Mic>, String> {
+    let look = || unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        let list: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
+        let usual = list.GetDefaultAudioEndpoint(eCapture, eConsole).and_then(|d| id_of(&d)).unwrap_or_default();
+        let all = list.EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE)?;
+        let mut out = vec![];
+        for i in 0..all.GetCount()? {
+            let device = all.Item(i)?;
+            let id = id_of(&device)?;
+            let name = device.OpenPropertyStore(STGM_READ).and_then(|s| s.GetValue(&PKEY_Device_FriendlyName)).map(|v| v.to_string()).unwrap_or_default();
+            out.push(Mic { usual: id == usual, name: if name.is_empty() { format!("マイク {}", i + 1) } else { name }, id });
+        }
+        Ok::<_, Error>(out)
+    };
+    look().map_err(|e| format!("マイクの一覧を読めません（{:08X}）", e.code().0))
+}
 
 pub fn allow(pc: bool, mic: bool) {
     ALLOWED[0].store(pc, Relaxed);
@@ -47,21 +89,36 @@ fn wanted(mic: bool) -> bool {
 struct Band {
     now: f32,
     top: f32,
+    /// いちばん静かなときの大きさ（マイクだけ）。部屋の雑音とみる
+    calm: f32,
+    /// 聞き始めてからの秒
+    age: f32,
 }
 impl Band {
-    /// floor より小さい音は、雑音とみて、大きく見せない
-    fn step(&mut self, power: f32, floor: f32, dt: f32) -> f64 {
+    /// floor より小さい音は、雑音とみて、大きく見せない。
+    /// room：マイク。声の大きさは、マイクによって10倍以上違う。静かな部屋なら、その分だけ、小さい声でも動くようにする
+    fn step(&mut self, power: f32, floor: f32, room: bool, dt: f32) -> f64 {
         // 鳴ったらすぐに上がり、止んだら、ゆっくり下がる
         let slow = if power > self.now { 0.008 } else { 0.14 };
         self.now += (power - self.now) * (1.0 - (-dt / slow).exp());
+        let (mut quiet, mut floor) = (0.0, floor);
+        if room {
+            // 静かになればすぐに下がり、うるさくなったときは、ゆっくり上がる（話し続けている声を、雑音とみない）
+            self.age += dt;
+            self.calm = if self.now < self.calm || self.age < 0.2 { self.now } else { self.calm + (self.now - self.calm) * (1.0 - (-dt / 20.0).exp()) };
+            quiet = (self.calm * 1.5).min(floor * 0.5);
+            floor = (self.calm * 5.0).clamp(floor * 0.1, floor);
+        }
         self.top = (self.top * (-dt / 12.0).exp()).max(self.now).max(floor);
-        let v = (self.now / self.top) as f64;
+        let v = ((self.now - quiet).max(0.0) / (self.top - quiet).max(1e-6)) as f64;
         v * v // 強い所と弱い所の差を、見て分かるようにする
     }
 }
 /// 音の波を受け取って、3つの数にする
 struct Ear {
     rate: f32,
+    /// マイク（部屋の雑音がある）
+    room: bool,
     /// 低い音だけを通す計算と、低い音を除く計算の、途中の値
     low: [f32; 2],
     dull: [f32; 2],
@@ -78,9 +135,9 @@ impl Ear {
     const NOISE: [f32; 3] = [0.02, 0.012, 0.004];
     /// 音ぜんたいの大きさの、これだけより小さければ、低い音・高い音は鳴っていないとみる
     const SHARE: [f32; 3] = [0.0, 0.12, 0.04];
-    fn new(rate: u32) -> Self {
-        let band = |top| Band { now: 0.0, top };
-        Self { rate: rate.max(8000) as f32, low: [0.0; 2], dull: [0.0; 2], sums: [0.0; 3], count: 0, bands: Self::NOISE.map(band), levels: [0.0; 3] }
+    fn new(rate: u32, room: bool) -> Self {
+        let band = |top: f32| Band { now: 0.0, top: if room { top * 0.1 } else { top }, calm: 0.0, age: 0.0 };
+        Self { rate: rate.max(8000) as f32, room, low: [0.0; 2], dull: [0.0; 2], sums: [0.0; 3], count: 0, bands: Self::NOISE.map(band), levels: [0.0; 3] }
     }
     fn hear(&mut self, x: f32) {
         let x = if x.is_finite() { x.clamp(-4.0, 4.0) } else { 0.0 };
@@ -100,7 +157,7 @@ impl Ear {
         if self.count as f32 >= block {
             for i in 0..3 {
                 let floor = Self::NOISE[i].max(self.bands[0].top * Self::SHARE[i]);
-                self.levels[i] = self.bands[i].step((self.sums[i] / self.count as f32).sqrt(), floor, self.count as f32 / self.rate);
+                self.levels[i] = self.bands[i].step((self.sums[i] / self.count as f32).sqrt(), floor, self.room, self.count as f32 / self.rate);
             }
             (self.sums, self.count) = ([0.0; 3], 0);
         }
@@ -152,11 +209,16 @@ unsafe fn id_of(device: &IMMDevice) -> Result<String> {
     CoTaskMemFree(Some(p.0 as _));
     Ok(id)
 }
-/// 使われている間、聞き続ける。使われなくなるか、いつものスピーカーやマイクが替わったら戻る
+/// 使われている間、聞き続ける。使われなくなるか、いつものスピーカーやマイクが替わるか、別のマイクを選んだら戻る
 unsafe fn listen(mic: bool, tell: &impl Fn(Heard)) -> Result<()> {
     let list: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
     let usual = || list.GetDefaultAudioEndpoint(if mic { eCapture } else { eRender }, eConsole);
-    let device = usual()?;
+    let pick = picked(mic);
+    let device = match &pick {
+        // 選んだマイクが無いときに、だまって別のマイクを聞くことはしない
+        Some(id) => list.GetDevice(&HSTRING::from(id.as_str())).ok().filter(|d| d.GetState().is_ok_and(|s| s == DEVICE_STATE_ACTIVE)).ok_or_else(|| Error::from(NOT_FOUND))?,
+        None => usual()?,
+    };
     let id = id_of(&device)?;
     let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
     let format = client.GetMixFormat()?;
@@ -167,8 +229,8 @@ unsafe fn listen(mic: bool, tell: &impl Fn(Heard)) -> Result<()> {
     made?;
     let capture: IAudioCaptureClient = client.GetService()?;
     client.Start()?;
-    let (mut ear, mut told, mut heard_at, mut looked_at) = (Ear::new(shape.rate), [-1.0; 3], Instant::now(), Instant::now());
-    while wanted(mic) {
+    let (mut ear, mut told, mut heard_at, mut looked_at) = (Ear::new(shape.rate, mic), [-1.0; 3], Instant::now(), Instant::now());
+    while wanted(mic) && picked(mic) == pick {
         std::thread::sleep(Duration::from_millis(8));
         while capture.GetNextPacketSize()? > 0 {
             let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0, 0);
@@ -194,7 +256,7 @@ unsafe fn listen(mic: bool, tell: &impl Fn(Heard)) -> Result<()> {
         }
         if looked_at.elapsed() > Duration::from_secs(1) {
             looked_at = Instant::now();
-            if id_of(&usual()?)? != id {
+            if pick.is_none() && id_of(&usual()?)? != id {
                 break;
             }
         }
@@ -207,7 +269,8 @@ fn why(mic: bool, e: &Error) -> String {
     let what = if mic { "マイク" } else { "PC で鳴っている音" };
     match e.code() {
         HRESULT(c) if c == 0x80070005u32 as i32 => format!("{what}を聞けません。Windows の設定の「プライバシーとセキュリティ」→「マイク」で、デスクトップ アプリに許してください"),
-        HRESULT(c) if c == 0x80070490u32 as i32 => format!("{}が見つかりません。つないであるか、Windows の設定の「サウンド」を見てください", if mic { "マイク" } else { "スピーカー（音の出口）" }),
+        NOT_FOUND if picked(mic).is_some() => "選んだマイクが見つかりません。つなぐか、設定で、別のマイクを選んでください".into(),
+        NOT_FOUND => format!("{}が見つかりません。つないであるか、Windows の設定の「サウンド」を見てください", if mic { "マイク" } else { "スピーカー（音の出口）" }),
         c if c == AUDCLNT_E_DEVICE_IN_USE => format!("{what}を聞けません。ほかのアプリが、ひとりじめしています"),
         c => format!("{what}を聞けません（{:08X}）", c.0),
     }
@@ -218,12 +281,17 @@ pub fn start(tell: impl Fn(Heard) + Clone + Send + 'static) {
         let tell = tell.clone();
         std::thread::spawn(move || {
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            let mut said = String::new();
+            let (mut said, mut pick) = (String::new(), None);
             loop {
                 std::thread::sleep(Duration::from_millis(40));
                 if !wanted(mic) {
                     said.clear();
                     continue;
+                }
+                let now = picked(mic);
+                if pick != now {
+                    pick = now;
+                    said.clear();
                 }
                 let got = unsafe { listen(mic, &tell) };
                 tell(Heard::Levels { mic, levels: [0.0; 3] });
@@ -231,7 +299,7 @@ pub fn start(tell: impl Fn(Heard) + Clone + Send + 'static) {
                 // 使っている間にスピーカーを抜いたときなどは、すぐにつなぎ直せる。だめなときだけ、わけを知らせる
                 let text = why(mic, &e);
                 if e.code() != AUDCLNT_E_DEVICE_INVALIDATED && said != text {
-                    tell(Heard::Trouble(text.clone()));
+                    tell(Heard::Trouble { mic, text: text.clone() });
                     said = text;
                 }
                 std::thread::sleep(Duration::from_millis(700));
@@ -253,30 +321,52 @@ mod tests {
     }
     #[test]
     fn low_and_high_sounds_are_told_apart() {
-        let [loud, low, high] = after(&mut Ear::new(RATE), 60.0, 0.3, 0.5);
+        let [loud, low, high] = after(&mut Ear::new(RATE, false), 60.0, 0.3, 0.5);
         assert!(loud > 0.9 && low > 0.9 && high < 0.1, "低い音 {loud} {low} {high}");
-        let [loud, low, high] = after(&mut Ear::new(RATE), 9000.0, 0.3, 0.5);
+        let [loud, low, high] = after(&mut Ear::new(RATE, false), 9000.0, 0.3, 0.5);
         assert!(loud > 0.9 && low < 0.1 && high > 0.9, "高い音 {loud} {low} {high}");
     }
     #[test]
     fn the_volume_knob_does_not_matter() {
         let hit = |size| {
-            let mut e = Ear::new(RATE);
+            let mut e = Ear::new(RATE, false);
             after(&mut e, 60.0, size, 0.3);
             after(&mut e, 60.0, size * 0.5, 0.6)[1]
         };
         let (big, small) = (hit(0.8), hit(0.1));
         assert!((big - small).abs() < 0.02 && (0.15..0.4).contains(&big), "半分の大きさの音は、音量によらず同じ数になる {big} {small}");
     }
+    /// 静かな声が出るマイクでも、大きい声のマイクと同じように動く。部屋の雑音だけなら、動かない
+    #[test]
+    fn a_quiet_microphone_works_too() {
+        for size in [0.006, 0.05, 0.4] {
+            let mut e = Ear::new(RATE, true);
+            let hum = |e: &mut Ear, seconds| after(e, 300.0, size * 0.04, seconds)[0];
+            assert!(hum(&mut e, 3.0) < 0.1, "雑音だけ {size} {:?}", e.levels);
+            let voice = after(&mut e, 300.0, size, 0.3)[0];
+            assert!(voice > 0.7, "声 {size} {voice}");
+            assert!(hum(&mut e, 1.5) < 0.1, "話し終えた {size} {:?}", e.levels);
+        }
+    }
+    #[test]
+    fn a_long_voice_is_not_taken_for_noise() {
+        let mut e = Ear::new(RATE, true);
+        after(&mut e, 300.0, 0.0005, 1.0);
+        for _ in 0..20 {
+            // 話している声は、強くなったり弱くなったりする
+            assert!(after(&mut e, 300.0, 0.05, 0.4)[0] > 0.6, "{:?}", e.levels);
+            after(&mut e, 300.0, 0.01, 0.15);
+        }
+    }
     #[test]
     fn silence_falls_back_to_zero() {
-        let mut e = Ear::new(RATE);
+        let mut e = Ear::new(RATE, false);
         after(&mut e, 60.0, 0.5, 0.3);
         e.rest(0.1);
         assert!(e.levels[0] > 0.02, "すぐには消えない {:?}", e.levels);
         (0..4).for_each(|_| e.rest(0.5));
         assert!(e.levels.iter().all(|v| *v < 0.001), "{:?}", e.levels);
-        let noise = after(&mut Ear::new(RATE), 300.0, 0.002, 1.0);
+        let noise = after(&mut Ear::new(RATE, false), 300.0, 0.002, 1.0);
         assert!(noise.iter().all(|v| *v < 0.05), "部屋の雑音では動かない {noise:?}");
     }
     #[test]
@@ -296,7 +386,7 @@ mod tests {
     #[test]
     fn reads_every_shape_of_wave() {
         let level = |bytes: Vec<u8>, bits, float| {
-            let (mut e, s) = (Ear::new(RATE), Shape { channels: 2, rate: RATE, bits, float });
+            let (mut e, s) = (Ear::new(RATE, false), Shape { channels: 2, rate: RATE, bits, float });
             unsafe { read(&mut e, bytes.as_ptr(), (bytes.len() / (bits as usize / 8) / 2) as u32, s) };
             e.levels[0]
         };
@@ -304,6 +394,14 @@ mod tests {
         let float = level(wave.iter().flat_map(|v| v.to_le_bytes()).collect(), 32, true);
         let short = level(wave.iter().flat_map(|v| ((v * 32767.0) as i16).to_le_bytes()).collect(), 16, false);
         assert!(float > 0.9 && (float - short).abs() < 0.01, "{float} {short}");
+    }
+    /// マイクの名前だけを並べる。音は聞かない。手元でだけ：cargo test the_real_list -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn the_real_list() {
+        let list = mics().unwrap();
+        println!("{list:#?}");
+        assert!(list.iter().all(|m| !m.name.is_empty()) && list.iter().filter(|m| m.usual).count() == 1);
     }
     /// 本物のスピーカーにつないで、3秒聞く。手元でだけ：cargo test the_real_speaker -- --ignored --nocapture
     #[test]

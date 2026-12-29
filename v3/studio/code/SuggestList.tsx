@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Found, Suggestion } from "./suggest";
+import { tr } from "../common/tr";
 
 /** 文字 at の場所。色を付けた文字（.ink）は打つ欄とぴったり重なっているので、そこで測る */
 function spotOf(ink: HTMLElement, text: string, at: number): DOMRect | null {
@@ -33,7 +34,7 @@ export function SuggestList({ text, found, pick, ink, onChoose }: Props) {
   });
   return createPortal(
     <div className="suggest" ref={box} onMouseDown={(e) => e.preventDefault() /* 打つ欄から、カーソルを動かさない */}>
-      <div id="suggest" role="listbox" aria-label="書けるもの">
+      <div id="suggest" role="listbox" aria-label={tr("書けるもの")}>
         {found.list.map((s, i) => (
           <div key={s.label + i} id={`suggest-${i}`} role="option" aria-selected={i === pick} onClick={() => onChoose(s)}>
             {s.type === "string" && /^"#[0-9a-f]{6}"$/i.test(s.label) && <i style={{ background: s.label.slice(1, -1) }} />}
@@ -41,7 +42,7 @@ export function SuggestList({ text, found, pick, ink, onChoose }: Props) {
           </div>
         ))}
       </div>
-      <p>{picked?.tip || (picked ? "" : "↓ か Tab で選ぶ")}<small>{picked ? "Enter か Tab で入れる・Esc で閉じる" : "Esc で閉じる"}</small></p>
+      <p>{picked?.tip || (picked ? "" : tr("↓ か Tab で選ぶ"))}<small>{picked ? tr("Enter か Tab で入れる・Esc で閉じる") : tr("Esc で閉じる")}</small></p>
     </div>,
     document.body,
   );

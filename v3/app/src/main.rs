@@ -120,6 +120,8 @@ struct SoundHeard {
 /// 許されているのに、音を聞けない
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
 struct SoundTrouble {
+    /// マイク。違えば、PC で鳴っている音
+    mic: bool,
     text: String,
 }
 /// 使うエフェクトが変わった。先に用意しておく
@@ -340,6 +342,7 @@ fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, Str
     let settings = Settings { version: Settings::VERSION, ..settings };
     store::save(&saved.dir.join("settings.json"), &settings)?;
     hook::set_toggle_key(settings.toggle_key);
+    sound::choose(settings.mic.clone());
     sound::allow(settings.hear_pc, settings.hear_mic);
     let before = std::mem::replace(&mut *saved.settings.lock().unwrap(), settings.clone());
     if before.screen != settings.screen {
@@ -434,6 +437,11 @@ fn watch_windows(on: bool) {
 fn hear_sound(window: tauri::WebviewWindow, pc: bool, mic: bool) {
     sound::want(window.label() == "panel", pc, mic);
 }
+/// つながっているマイクの名前。音は聞かない
+#[tauri::command]
+async fn microphones() -> Result<Vec<sound::Mic>, String> {
+    tauri::async_runtime::spawn_blocking(sound::mics).await.map_err(|e| e.to_string())?
+}
 fn start_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let (mut last, mut grab) = (None, windows_seen::Grab::default());
@@ -506,6 +514,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             catch_mouse,
             watch_windows,
             hear_sound,
+            microphones,
             report_problem,
             perf_note
         ])
@@ -584,6 +593,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     }
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
+    sound::choose(settings.mic.clone());
     sound::allow(settings.hear_pc, settings.hear_mic);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
     app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), frames: Mutex::new(None), perf });
@@ -599,7 +609,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     sound::start(move |heard| {
         let _ = match heard {
             sound::Heard::Levels { mic, levels } => SoundHeard { mic, levels }.emit(&to),
-            sound::Heard::Trouble(text) => SoundTrouble { text }.emit(&to),
+            sound::Heard::Trouble { mic, text } => SoundTrouble { mic, text }.emit(&to),
         };
     });
     focus::start(h.clone(), panel);

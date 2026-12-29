@@ -69,6 +69,8 @@ export const commands = {
 	 * 使う人が許していなければ、聞かない
 	 */
 	hearSound: (pc: boolean, mic: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("hear_sound", { pc, mic }, options),
+	/** つながっているマイクの名前。音は聞かない */
+	microphones: (options?: InvokeOptions) => typedError<Mic[], string>(__TAURI_INVOKE("microphones", undefined, options)),
 	reportProblem: (problem: Problem, options?: InvokeOptions) => __TAURI_INVOKE<void>("report_problem", { problem }, options),
 	/** 速さの記録（--perf のときだけ残る） */
 	perfNote: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_note", { line }, options),
@@ -263,6 +265,14 @@ export type Link =
 /**  感想・不具合を書く所 */
 "issues";
 
+/**  つながっているマイク */
+export type Mic = {
+	id: string,
+	name: string,
+	/**  Windows でいつも使うことにしているもの */
+	usual: boolean,
+};
+
 export type Mode = "once" | "hold" | "toggle" | "self";
 
 export type MouseMoved = {
@@ -367,6 +377,8 @@ export type Settings = {
 	hearPc?: boolean,
 	/**  マイクの音を、エフェクトに使ってよい */
 	hearMic?: boolean,
+	/**  使うマイク。null なら、Windows でいつも使うことにしているもの */
+	mic?: string | null,
 };
 
 /**  使う人が選んだ出し方（ADR 0012 判断1）。null のものは、コードを見て決める */
@@ -385,6 +397,8 @@ export type SoundHeard = {
 
 /**  許されているのに、音を聞けない */
 export type SoundTrouble = {
+	/**  マイク。違えば、PC で鳴っている音 */
+	mic: boolean,
 	text: string,
 };
 

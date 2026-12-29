@@ -14,6 +14,7 @@ import { useView } from "../common/prefs";
 import { CATS, groupOf } from "./kinds";
 import { allSeen, curve, faceHeight, fit, heightOf, inSpot, NODE_W, outSpot, pathOf, portY, wireCurve, wireUnder, type Spot, type View } from "./layout";
 import { BOX_DATA, dragging } from "./Tile";
+import { tr } from "../common/tr";
 
 export type Views = Map<string, View & { size: string }>;
 /** 選んでいるもの。auto：使う人ではなく、アプリが選んでおいた（Delete キーでは外さない） */
@@ -39,7 +40,7 @@ type Props = {
 type Pull = { end: End; spot: Spot; without: Wire | null };
 
 /** 「画面」の箱に出す、いまの出し方 */
-const shortHow = (e: Mine) => { const h = howOf(e, e.show); return { once: `${h.seconds}秒で消える`, hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" }[h.mode]; };
+const shortHow = (e: Mine) => { const h = howOf(e, e.show); return { once: tr`${h.seconds}秒で消える`, hold: tr("押している間"), toggle: tr("もう一度叩くまで"), self: tr("自分で終わる") }[h.mode]; };
 
 export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, onCarry, onShelve, onChange, onSay }: Props) {
   const board = useRef<HTMLDivElement>(null), lab = useContext(Lab), sort = useView();
@@ -111,7 +112,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
     const { next, into, why } = place(from, id, spot), name = nodeOf(from, id)!.name;
     onChange(next, mark);
     if (into) {
-      onSay(`「${name}」を、線の間に入れました`);
+      onSay(tr`「${name}」を、線の間に入れました`);
       if (!allSeen(next, view, ...size())) setView(fit(next, ...size()));
     } else if (why) onSay(why);
   };
@@ -130,7 +131,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
       // 道具箱に入れるのは写しなので、箱は元の場所に残る。ほかの所で放しても、見えない所へ行かないように、元の場所に戻す
       const on = over(ev);
       if (on === "shelf") onShelve(n);
-      else if (on === "board") drop(n.id, at(ev.clientX - e.clientX, ev.clientY - e.clientY).spot, effect, `箱${n.id}を動かす`);
+      else if (on === "board") drop(n.id, at(ev.clientX - e.clientX, ev.clientY - e.clientY).spot, effect, tr`箱${n.id}を動かす`);
     });
   };
   /** 口をつかんで線を引く。つながっている入口をつかんだら、その線の先をつかんで外す */
@@ -155,7 +156,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
       setPull(null);
       if (!moved) return onPick(old ? { wire: old } : { node: n.id });
       const t = target(ev), base = old ? cut(effect, old) : effect;
-      if (t === "wrong") onSay(`形が違うので、つながりません（${MARK[type]} は ${MARK[type]} へ）`);
+      if (t === "wrong") onSay(tr`形が違うので、つながりません（${MARK[type]} は ${MARK[type]} へ）`);
       else if (t) {
         const made = connect(base, t);
         if (typeof made === "string") onSay(made);
@@ -173,7 +174,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
     const n = nodeOf(made.next, made.id)!, port = (end.dir === "out" ? portsOf(n) : boxOf(n).outputs).find((a) => a.name === joinOf(end, p))!;
     onChange(made.next, `箱${made.id}をつないで足す`);
     onPick({ node: made.id });
-    onSay(`「${n.name}」の ${MARK[port.type as PortType]} ${port.label} につなぎました`);
+    onSay(tr`「${n.name}」の ${MARK[port.type as PortType]} ${port.label} につなぎました`);
   };
   const nameOfEnd = ({ dir, id, name }: End) => { const n = nodeOf(effect, id)!; return `${n.name}．${(dir === "out" ? boxOf(n).outputs : portsOf(n)).find((a) => a.name === name)?.label}`; };
   const onDown = (e: ReactPointerEvent) => {
@@ -203,14 +204,14 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
     if (!part) return;
     e.preventDefault();
     const { next, id } = addPart(effect, part, { x: p.x - NODE_W / 2, y: p.y - 40 });
-    drop(id, nodeOf(next, id)!, next, `箱${id}を足す`);
+    drop(id, nodeOf(next, id)!, next, tr`箱${id}を足す`);
     onPick({ node: id });
   };
 
   const wires = liveWires(g), isPicked = (w: Wire) => !!picked && "wire" in picked && sameWire(picked.wire, w);
   const drawn = pull ?? joining, line = drawn && (drawn.end.dir === "out" ? curve(outSpot(nodeOf(g, drawn.end.id)!, drawn.end.name), drawn.spot) : curve(drawn.spot, inSpot(nodeOf(g, drawn.end.id)!, drawn.end.name)));
   return <>
-    <div ref={board} className={pull ? "board pulling" : "board"} role="application" aria-label="ノード：箱を線でつなぐ" style={{ backgroundPosition: `${view.x}px ${view.y}px` }}
+    <div ref={board} className={pull ? "board pulling" : "board"} role="application" aria-label={tr("ノード：箱を線でつなぐ")} style={{ backgroundPosition: `${view.x}px ${view.y}px` }}
       onPointerDown={onDown} onDragOver={over} onDragLeave={(e) => { if (!board.current!.contains(e.relatedTarget as Element | null)) setComing(null); }} onDrop={onDrop}>
       <div className="world" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}>
         <svg className="wires">
@@ -220,7 +221,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
             return (
               <g key={`${w.to} ${w.slot}`} data-wire={i} className={`${typeOf(g, w)}${isPicked(w) ? " picked" : ""}${under && sameWire(under, w) ? " target" : ""}`}
                 onDoubleClick={() => { onPick(null); onChange(cut(effect, w), "線を外す"); }}>
-                <path className="line" d={d} /><path className="hit" d={d} data-tip={`${nodeOf(g, w.from)!.name} → ${nodeOf(g, w.to)!.name}\nクリックで選び、Delete キーで外せます（2回クリックでも外れます）`} />
+                <path className="line" d={d} /><path className="hit" d={d} data-tip={tr`${nodeOf(g, w.from)!.name} → ${nodeOf(g, w.to)!.name}\nクリックで選び、Delete キーで外せます（2回クリックでも外れます）`} />
               </g>
             );
           })}
@@ -233,10 +234,10 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
         {line && <svg className="wires front"><g className={drawn!.end.type}><path className="draft" d={pathOf(line)} /></g></svg>}
         {ghost && <div className={`node ghost ${mainType(coming!.part)}`} style={{ left: coming!.spot.x, top: coming!.spot.y, height: heightOf(nodeOf(ghost.next, ghost.id)!) }}><div className="head"><b>{coming!.part.name}</b></div></div>}
       </div>
-      {loneOf(effect) && !coming && <p className="next">「{CATS[groupOf(partOf("box:kaleido")!, sort)][1]}」の箱を、太い線の上に落としてみよう</p>}
+      {loneOf(effect) && !coming && <p className="next">{tr`「${CATS[groupOf(partOf("box:kaleido")!, sort)][1]}」の箱を、太い線の上に落としてみよう`}</p>}
       <div className="corner">
-        <button className="small" onClick={() => setView(fit(effect, ...size()))} title="箱を全部、画面の中に入れる">全体を見る</button>
-        <button className="small" onClick={() => { const next = tidy(effect); onChange(next, "並べ直す"); setView(fit(next, ...size())); }} title="つながりの順に、左から右へ並べる">並べ直す</button>
+        <button className="small" onClick={() => setView(fit(effect, ...size()))} title={tr("箱を全部、画面の中に入れる")}>{tr("全体を見る")}</button>
+        <button className="small" onClick={() => { const next = tidy(effect); onChange(next, "並べ直す"); setView(fit(next, ...size())); }} title={tr("つながりの順に、左から右へ並べる")}>{tr("並べ直す")}</button>
       </div>
     </div>
     {held?.out && createPortal(<div className="heldtab" style={{ left: held.out.x + 12, top: held.out.y + 12 }}>{nodeOf(effect, held.id)?.name}</div>, document.body)}
@@ -249,7 +250,7 @@ function NodeBox({ node: n, how, picked, held, bad, wired, fits, faces, onRemove
   const box = boxOf(n), can = fits?.split("\n"), first = firstCodeOf(n), slots = wired.split(" ");
   const port = (dir: "in" | "out", a: { name: string; label: string; tip: string; type: string }, i: number) => (
     <div key={`${dir} ${a.name}`} className={`port ${dir} ${a.type}${can?.includes(`${dir} ${a.name}`) ? " fits" : ""}`} data-dir={dir} data-name={a.name} data-type={a.type} style={{ top: portY(n, i) }}
-      data-tip={`${MARK[a.type as PortType]} ${a.label}\n${a.tip}\n${dir === "in" && slots.includes(a.name) ? "引っぱると、線が外れる" : `ここから引っぱって、同じ形の口につなぐ\n何もない所で放すと、つながる箱が並ぶ`}`}>
+      data-tip={`${MARK[a.type as PortType]} ${a.label}\n${a.tip}\n${dir === "in" && slots.includes(a.name) ? tr("引っぱると、線が外れる") : tr`ここから引っぱって、同じ形の口につなぐ\n何もない所で放すと、つながる箱が並ぶ`}`}>
       <i className={`shape ${a.type}${dir === "out" || slots.includes(a.name) ? " on" : ""}`} /><span>{a.label}</span>
     </div>
   );
@@ -258,8 +259,8 @@ function NodeBox({ node: n, how, picked, held, bad, wired, fits, faces, onRemove
       <div className="head" data-tip={`${n.name}\n${box.about}`}>
         <b>{n.name}</b>
         {how && <span className="how">{how}</span>}
-        {first && first.code !== n.code && <span className="badge">改造</span>}
-        {n.kind !== "screen" && <button aria-label={`${n.name} を外す`} title="外す" onClick={onRemove}>×</button>}
+        {first && first.code !== n.code && <span className="badge">{tr("改造")}</span>}
+        {n.kind !== "screen" && <button aria-label={tr`${n.name} を外す`} title={tr("外す")} onClick={onRemove}>×</button>}
       </div>
       <canvas ref={(c) => { if (c) faces.set(n.id, c); return () => { faces.delete(n.id); }; }} style={{ height: faceHeight(n) }} />
       {portsOf(n).map((a, i) => port("in", a, i))}
