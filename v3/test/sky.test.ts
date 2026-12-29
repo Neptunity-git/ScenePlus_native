@@ -6,7 +6,7 @@ import { SAMPLES } from "../engine/samples";
 import { screenShader, skyShader } from "../engine/shader";
 import { looksAround, roundOf, skyOf } from "../engine/sky";
 import { toUnity } from "../engine/unity";
-import { readMaterial, TOOLS } from "../studio/material";
+import { readMaterial, TOOLS } from "../studio/ask/material";
 import { ALL, JS } from "./cases";
 
 const make = (code: string) => ({ id: "x", name: "景色", ...single("景色", readMaterial(code)!.code, "", "hlsl") });

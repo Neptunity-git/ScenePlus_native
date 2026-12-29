@@ -4,10 +4,10 @@ import { boxOf, liveWires, nodeOf, single } from "../engine/graph";
 import { toHtml } from "../engine/page";
 import { PARTS, partOf, showOf, starter } from "../engine/parts";
 import { allText, findSecrets, KEY_MARK } from "../engine/secrets";
-import { setCode, setNode, setTo, setValue } from "../studio/edit";
+import { setCode, setNode, setTo, setValue } from "../studio/editor/edit";
 import type { MyBox } from "../studio/backend";
-import { pack, packBox, packHtml, sameAs, unpack, type GotBox, type GotEffect } from "../studio/pack";
-import { stateOf } from "../studio/shelf";
+import { pack, packBox, packHtml, sameAs, unpack, type GotBox, type GotEffect } from "../studio/export/pack";
+import { stateOf } from "../studio/editor/shelf";
 import { ALL, JS, named } from "./cases";
 
 async function html(e: Effect, not?: Set<string>) {

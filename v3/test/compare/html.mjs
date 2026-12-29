@@ -1,4 +1,4 @@
-// HTML をまるごと頼む文（studio/html/ask.md）を、AI の答えで確かめる
+// HTML をまるごと頼む文（studio/ask/html/ask.md）を、AI の答えで確かめる
 // 使い方：node test/compare/html.mjs prompts → test/out/html/<お題>.txt を AI に答えさせ、同じ所に <お題>.answer.txt として置く
 //       → npm run web && node test/compare/html.mjs → 叩いてから 0.1・0.5・1.2・2.4 秒の絵を並べた <お題>.png ができる（黒い所は、うしろが透ける所）
 import { chromium } from "playwright-core";
@@ -9,7 +9,7 @@ const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/o
 const topics = { cubes: "3Dの立方体がたくさん、画面の下から飛び出して、くるくる回りながら落ちていく", neon: "ネオンの看板みたいな文字で「WELCOME」と出て、ジジッとちらついてから光る。音も", dragon: "和風の墨絵の龍が、画面を横切って泳いでいく" };
 fs.mkdirSync(OUT, { recursive: true });
 if (process.argv[2] === "prompts") {
-  const ask = fs.readFileSync(V3 + "studio/html/ask.md", "utf8").replace(/\r/g, "").replace("{{END}}", /const END_ONCE = \(sec: number\) => `((?:[^`\\]|\\.)*)`/.exec(fs.readFileSync(V3 + "studio/html.ts", "utf8"))[1].replace("${sec}", "3").replaceAll("\\`", "`"));
+  const ask = fs.readFileSync(V3 + "studio/ask/html/ask.md", "utf8").replace(/\r/g, "").replace("{{END}}", /const END_ONCE = \(sec: number\) => `((?:[^`\\]|\\.)*)`/.exec(fs.readFileSync(V3 + "studio/ask/html.ts", "utf8"))[1].replace("${sec}", "3").replaceAll("\\`", "`"));
   for (const [k, wish] of Object.entries(topics)) fs.writeFileSync(`${OUT}${k}.txt`, `${ask}\n## お願い\n${wish}\n`);
   console.log("ok", ask.length);
   process.exit(0);

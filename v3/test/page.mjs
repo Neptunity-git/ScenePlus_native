@@ -12,7 +12,7 @@ if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pi
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
+const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
 const browser = await edge("--lang=en-US");
 

@@ -3,7 +3,7 @@ import type { Effect } from "../engine/effect";
 import { boxOf, single, type Graph, type Kind } from "../engine/graph";
 import { PARTS, partOf, showOf, starter, type Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
-import { addPart, connect, setCode } from "../studio/edit";
+import { addPart, connect, setCode } from "../studio/editor/edit";
 import charge from "./js/charge.js?raw";
 import crack from "./js/crack.js?raw";
 import fireworks from "./js/fireworks.js?raw";

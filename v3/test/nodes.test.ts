@@ -5,8 +5,8 @@ import { demoOf, firstCodeOf, MATERIALS, PARTS, partOf, starter } from "../engin
 import { SAMPLES } from "../engine/samples";
 import { JS } from "./cases";
 import { faceShader, mendInts, mendWide, screenShader, troublesOf } from "../engine/shader";
-import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, loneOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/edit";
-import { allSeen, fit, heightOf, inSpot, outSpot, wireCurve, wireUnder } from "../studio/layout";
+import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, loneOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/editor/edit";
+import { allSeen, fit, heightOf, inSpot, outSpot, wireCurve, wireUnder } from "../studio/editor/layout";
 
 const part = (name: string) => PARTS.find((p) => p.name === name)!;
 /** starter：1 ゆらぎ → 2 虹の色 → 3 波紋 → 4 画面 */

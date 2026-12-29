@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { Folders, Mine } from "../studio/backend";
-import { newOne, twinOf } from "../studio/effects";
-import { dropFolder, folderOf, found, moveTo, newFolder, placeFolder, putFolder, renameFolder } from "../studio/folders";
+import { newOne, twinOf } from "../studio/common/effects";
+import { dropFolder, folderOf, found, moveTo, newFolder, placeFolder, putFolder, renameFolder } from "../studio/panel/folders";
 
 const two: Folders = { version: 1, list: [{ id: "a", name: "配信用", effects: ["my-1", "my-2"] }, { id: "b", name: "練習", effects: [] }] };
 const inside = (f: Folders) => f.list.map((x) => `${x.name}:${x.effects.join(",")}`).join(" ");

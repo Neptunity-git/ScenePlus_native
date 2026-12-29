@@ -5,9 +5,9 @@ import { PARTS } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { mendCode, MENDS } from "../engine/shader";
 import { toUnity } from "../engine/unity";
-import { setValue } from "../studio/edit";
-import example from "../studio/material/example.hlsl?raw";
-import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, TOOLS, withoutTools, withTools } from "../studio/material";
+import { setValue } from "../studio/editor/edit";
+import example from "../studio/ask/material/example.hlsl?raw";
+import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, TOOLS, withoutTools, withTools } from "../studio/ask/material";
 
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
 const LAVA = `// 溶岩：ひえた岩のすき間が、赤く光る

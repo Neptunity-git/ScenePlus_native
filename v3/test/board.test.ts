@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { addSet, assign, clearKeys, dropSet, effectsOn, forget, goSet, keysOf, known, layersOn, rename, replace, setLayers, setNow, stack, swap } from "../studio/board";
+import { addSet, assign, clearKeys, dropSet, effectsOn, forget, goSet, keysOf, known, layersOn, rename, replace, setLayers, setNow, stack, swap } from "../studio/panel/board";
 import type { Board } from "../studio/backend";
 
 const first: Board = { version: 1, now: 0, sets: [{ name: "セット 1", keys: { KeyA: ["a"], KeyB: ["b", "c"] } }] };

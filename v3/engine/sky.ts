@@ -9,7 +9,7 @@ export const SKY_SINCE = 20;
 /** 稲妻や紙吹雪のように、叩いた瞬間だけ見えるもののための間隔（秒） */
 export const SKY_EVERY = 4;
 
-/** 平らな絵のときの中身 → 見回すときの中身。左は studio/material/tools.hlsl と同じ文。最後の1つは、前の city（2026-12-22 まで）を使った素材のため */
+/** 平らな絵のときの中身 → 見回すときの中身。左は studio/ask/material/tools.hlsl と同じ文。最後の1つは、前の city（2026-12-22 まで）を使った素材のため */
 const SWAPS: [string, string][] = [
   ["return normalize(float3(p.x, p.y - down, 1.7));", "return SP_Dir(p);"],
   ["return normalize(float3(p - float2(0.0, down), 1.7));", "return SP_Front(p, 1.0);"],

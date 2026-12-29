@@ -1,4 +1,4 @@
-// 新しい箱1つを頼む文（studio/box/）を、AI の答えで確かめる（ADR 0038）
+// 新しい箱1つを頼む文（studio/ask/box/）を、AI の答えで確かめる（ADR 0038）
 // 使い方：node test/compare/box.mjs prompts → test/out/box/<お題>.txt を AI に答えさせ、同じ所に <お題>.answer.txt として置く
 //       → npm run web && node test/compare/box.mjs [お題 …] → アプリの画面で貼って置き、つないで叩いた <お題>.png ができる
 //         絵：0.1・0.5・1.2・2.4 秒の MONITOR / 数・色：「波紋」の広がり・色につないだ MONITOR と、箱の上のグラフ
@@ -14,7 +14,7 @@ const topics = {
 fs.mkdirSync(OUT, { recursive: true });
 if (process.argv[2] === "prompts") {
   const server = await createServer({ root: V3, configFile: false, logLevel: "error", server: { middlewareMode: true }, appType: "custom" });
-  const { askNewBox } = await server.ssrLoadModule("/studio/newbox.ts");
+  const { askNewBox } = await server.ssrLoadModule("/studio/ask/newbox.ts");
   for (const [k, [type, wish]] of Object.entries(topics)) { const s = askNewBox(wish, type); fs.writeFileSync(`${OUT}${k}.txt`, s); console.log(k, s.length); }
   await server.close();
   process.exit(0);

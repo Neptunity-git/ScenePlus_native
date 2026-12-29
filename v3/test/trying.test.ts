@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { notForTap, recount } from "../studio/trying";
+import { notForTap, recount } from "../studio/common/trying";
 
 const key = (name: string, more = {}) => ({ key: name, ctrlKey: false, altKey: false, metaKey: false, ...more });
 test("叩くことに数えるキー", () => {

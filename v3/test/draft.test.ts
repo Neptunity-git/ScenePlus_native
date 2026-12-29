@@ -3,9 +3,9 @@ import { howOf } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, type Graph } from "../engine/graph";
 import { demoOf, PARTS, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
-import { readCode, toCode } from "../studio/code";
-import { askAgainText, askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/draft";
-import { setCode, setValue } from "../studio/edit";
+import { readCode, toCode } from "../studio/code/code";
+import { askAgainText, askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/ask/draft";
+import { setCode, setValue } from "../studio/editor/edit";
 
 const wires = (g: Graph) => liveWires(g).map((w) => `${nodeOf(g, w.from)!.name}.${w.out}>${nodeOf(g, w.to)!.name}.${w.slot}`).sort();
 const boxes = (g: Graph) => g.nodes.map(({ name, kind, code, values, to }) => ({ name, kind, code, values, to })).sort((a, b) => (a.name < b.name ? -1 : 1));

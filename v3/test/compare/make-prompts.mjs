@@ -4,8 +4,8 @@ import { runnerImport } from "vite";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/out/compare/";
-const { askNewText, freshScenes } = (await runnerImport(V3 + "studio/material.ts", { root: V3, configFile: V3 + "vite.config.ts", logLevel: "warn" })).module;
-const rules = readFileSync(V3 + "studio/material/rules.md", "utf8").replace(/\r/g, "");
+const { askNewText, freshScenes } = (await runnerImport(V3 + "studio/ask/material.ts", { root: V3, configFile: V3 + "vite.config.ts", logLevel: "warn" })).module;
+const rules = readFileSync(V3 + "studio/ask/material/rules.md", "utf8").replace(/\r/g, "");
 
 // 道具なし：道具・手本を抜き、手順から道具の名前を外す。ほかの決まり（rules.md）は同じ
 const WITHOUT = rules + `

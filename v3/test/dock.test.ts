@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { GAP, layout, move, openKind, PANES, panesIn, pushBar, readTree, share, simple, spotAt, standard, STRIP, take, type Pane, type Rect, type Side, type Tree } from "../studio/dock";
+import { GAP, layout, move, openKind, PANES, panesIn, pushBar, readTree, share, simple, spotAt, standard, STRIP, take, type Pane, type Rect, type Side, type Tree } from "../studio/editor/dock";
 
 const ALL: Rect = { x: 0, y: 108, w: 1440, h: 792 }, first = standard(ALL.w, ALL.h), panes = panesIn(first);
 const at = (t: Tree, pane: Pane, all = ALL) => layout(t, all).leaves.find((l) => l.tabs.includes(pane))!.rect;

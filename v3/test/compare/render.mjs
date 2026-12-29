@@ -40,7 +40,7 @@ uniform vec2 screenEdge;
 in vec2 screenUv;
 out vec4 outColor;
 `;
-const tools = lf(readFileSync(V3 + "studio/material/tools.hlsl", "utf8")).split(/^\/\/@ /m).slice(1).map((s) => {
+const tools = lf(readFileSync(V3 + "studio/ask/material/tools.hlsl", "utf8")).split(/^\/\/@ /m).slice(1).map((s) => {
   const code = s.slice(s.indexOf("\n") + 1).trimEnd();
   return { code, name: code.match(/^\w+ (\w+)\(/)[1] };
 });

@@ -1,14 +1,14 @@
 // 新しい箱1つを、生成AI に頼む文と、答えの読み取り（ADR 0038）
 import { expect, test } from "vitest";
 import { boxOf, mainType, type PortType } from "../engine/graph";
-import color from "../studio/box/color.md?raw";
-import image from "../studio/box/image.md?raw";
-import number from "../studio/box/number.md?raw";
-import { addFree } from "../studio/edit";
-import { newOne } from "../studio/effects";
-import { TOOLS } from "../studio/material";
-import { askFixBox, askNewBox, partOfNew, readNewBox } from "../studio/newbox";
-import { stateOf } from "../studio/shelf";
+import color from "../studio/ask/box/color.md?raw";
+import image from "../studio/ask/box/image.md?raw";
+import number from "../studio/ask/box/number.md?raw";
+import { addFree } from "../studio/editor/edit";
+import { newOne } from "../studio/common/effects";
+import { TOOLS } from "../studio/ask/material";
+import { askFixBox, askNewBox, partOfNew, readNewBox } from "../studio/ask/newbox";
+import { stateOf } from "../studio/editor/shelf";
 
 const SAMPLES: [PortType, string][] = [["image", image], ["number", number], ["color", color]];
 const exampleOf = (text: string) => [...text.replace(/\r/g, "").matchAll(/```\n([\s\S]*?)```/g)].map((m) => m[1]!);

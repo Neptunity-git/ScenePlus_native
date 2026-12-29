@@ -8,7 +8,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../.."), [out, ...rest] = process.argv.slice(2);
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { readMaterial } = await load("studio/material.ts"), { screenShader, skyShader, VERTEX } = await load("engine/shader.ts"), { skyOf } = await load("engine/sky.ts"), { boxOf, liveWires, single } = await load("engine/graph.ts");
+const { readMaterial } = await load("studio/ask/material.ts"), { screenShader, skyShader, VERTEX } = await load("engine/shader.ts"), { skyOf } = await load("engine/sky.ts"), { boxOf, liveWires, single } = await load("engine/graph.ts");
 const T = Number(rest.find((a) => a.startsWith("t="))?.slice(2) ?? 6), KEY = Number(rest.find((a) => a.startsWith("key="))?.slice(4) ?? 99), sky = rest.includes("sky"), cost = rest.includes("cost");
 const CITY = "// 街：重さの比べに使う\nfloat4 town(\n  float2 uv,\n  float tall // 見る高さ 0.0..4.0 = 2.0\n) {\n  return float4(film(city(uv, float3(0.02, 0.03, 0.1), float3(1.0, 0.7, 0.4), float3(0.6, 0.8, 1.0), tall, time * 0.5 + 12.0)), 1.0);\n}";
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
