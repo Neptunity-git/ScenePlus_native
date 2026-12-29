@@ -21,6 +21,7 @@ mod keys;
 mod pages;
 mod panel;
 mod shelf;
+mod sound;
 mod store;
 mod tap;
 mod tools;
@@ -107,6 +108,19 @@ struct WindowsMoved {
     /// 左・上・右・下。透明な画面の左上が 0,0、右下が 1,1。手前から順
     #[specta(type = Vec<(specta_typescript::Number, specta_typescript::Number, specta_typescript::Number, specta_typescript::Number)>)]
     rects: Vec<windows_seen::Part>,
+}
+/// 音の大きさ・低い音・高い音が変わった（ADR 0055）。使うエフェクトが出ている間だけ知らせる
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct SoundHeard {
+    /// マイクの音。違えば、PC で鳴っている音
+    mic: bool,
+    #[specta(type = (specta_typescript::Number, specta_typescript::Number, specta_typescript::Number))]
+    levels: sound::Levels,
+}
+/// 許されているのに、音を聞けない
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct SoundTrouble {
+    text: String,
 }
 /// 使うエフェクトが変わった。先に用意しておく
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
@@ -326,6 +340,7 @@ fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, Str
     let settings = Settings { version: Settings::VERSION, ..settings };
     store::save(&saved.dir.join("settings.json"), &settings)?;
     hook::set_toggle_key(settings.toggle_key);
+    sound::allow(settings.hear_pc, settings.hear_mic);
     let before = std::mem::replace(&mut *saved.settings.lock().unwrap(), settings.clone());
     if before.screen != settings.screen {
         fit::choose(settings.screen.clone());
@@ -413,6 +428,12 @@ fn catch_mouse(saved: State<Saved>, catches: click::Catches) {
 fn watch_windows(on: bool) {
     windows_seen::want(on);
 }
+/// 出ているエフェクト（パネルなら、MONITOR で見せているもの）が、音を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。
+/// 使う人が許していなければ、聞かない
+#[tauri::command]
+fn hear_sound(window: tauri::WebviewWindow, pc: bool, mic: bool) {
+    sound::want(window.label() == "panel", pc, mic);
+}
 fn start_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let (mut last, mut grab) = (None, windows_seen::Grab::default());
@@ -484,10 +505,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_on_screen,
             catch_mouse,
             watch_windows,
+            hear_sound,
             report_problem,
             perf_note
         ])
-        .events(collect_events![KeyHit, MouseMoved, WindowsMoved, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
+        .events(collect_events![KeyHit, MouseMoved, WindowsMoved, SoundHeard, SoundTrouble, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
 }
 
 // ───── はじめ ─────
@@ -562,6 +584,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     }
     hook::set_board(&board);
     hook::set_toggle_key(settings.toggle_key);
+    sound::allow(settings.hear_pc, settings.hear_mic);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
     app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), frames: Mutex::new(None), perf });
 
@@ -571,6 +594,13 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     let to = h.clone();
     windows_seen::start(move |rects| {
         let _ = WindowsMoved { rects }.emit(&to);
+    });
+    let to = h.clone();
+    sound::start(move |heard| {
+        let _ = match heard {
+            sound::Heard::Levels { mic, levels } => SoundHeard { mic, levels }.emit(&to),
+            sound::Heard::Trouble(text) => SoundTrouble { text }.emit(&to),
+        };
     });
     focus::start(h.clone(), panel);
     if is_demo {

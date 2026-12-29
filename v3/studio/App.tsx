@@ -50,6 +50,8 @@ import { pack, packBox, packHtml, sameAs, unpack, type GotBox, type GotEffect, t
 import { SetBar } from "./panel/SetBar";
 import { copyBox, showBox, stateOf, useShelf } from "./editor/shelf";
 import { SettingsDialog } from "./panel/SettingsDialog";
+import { useHearing } from "./common/HearSound";
+import { Prefs } from "./common/prefs";
 import { Tips } from "./common/Tips";
 import { Toast, type Note } from "./common/Toast";
 import { KindPane, seeMine, Toolbox } from "./editor/Toolbox";
@@ -178,6 +180,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   /** 本物の画面に、何か出ているか */
   const playing = useRef(false);
 
+  /** 本体から届いた音の、受け取り先（下の useHearing） */
+  const heardSound = useRef<ReturnType<typeof useHearing>>(() => {});
   // ───── 本体からの知らせ ─────
   useEffect(() => backend.listen({
     state: setEngine,
@@ -189,6 +193,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     problem: (p) => say(`「${nameOfEffect.current(p.id)}」が止まりました：${p.line ? `${p.line}行目 ` : ""}${p.text}`),
     full: (fullScreen) => setSettings((s) => ({ ...s, fullScreen })),
     onScreen: (ids) => { playing.current = ids.length > 0; heardOnScreen(ids); },
+    sound: (mic, levels) => heardSound.current(mic, levels),
+    soundTrouble: say,
   }), [backend, say, heardOnScreen]);
 
   // ───── 作る画面（ADR 0018 判断1）。変えるたびに、自動で残る ─────
@@ -652,7 +658,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     addEventListener("keydown", onDown, true);
     return () => removeEventListener("keydown", onDown, true);
   });
-  useEffect(() => {
+  // 画面が替わった直後のキーも、新しい画面のものとして受け取れるように、描き替えと同時に入れ替える
+  useLayoutEffect(() => {
     const letGo = (code: string) => { if (pressed.current.delete(code)) { monitor.current?.release(code); trying.release(code); } };
     const onDown = (e: KeyboardEvent) => {
       if (!making || busy !== "making" || e.altKey) return;
@@ -721,6 +728,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setChosen({ id });
   };
   const shown = draft ? [draft.id] : !chosen ? [] : "id" in chosen ? [chosen.id] : b.effectsOn(board, chosen.code);
+  heardSound.current = useHearing(backend, monitor, settings, effects.filter((e) => shown.includes(e.id)));
   const saveSettings = (s: Settings) => {
     setSettings(s);
     backend.setSettings(s).catch((e: Error) => say(`保存できませんでした：${e.message}`));
@@ -752,7 +760,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const pickedNow: Picked = draft && picked && (box || ("wire" in picked && liveWires(draft).some((w) => sameWire(w, picked.wire)))) ? picked : null;
 
   return (
-    <EffectOf value={effectOf}><Lab value={lab}>
+    <EffectOf value={effectOf}><Lab value={lab}><Prefs value={{ settings, save: saveSettings }}>
     <div className={`panel${making ? " making" : ""}${dropping ? " dropping" : ""}`}>
       <Header backend={backend} engine={engine} full={settings.fullScreen} toggleKey={settings.toggleKey} making={isMaking} next={making ? "" : effectOf(nextMake().id)?.name ?? ""} onJump={jump} onSettings={() => setDialog(true)} />
       {making && draft ? (
@@ -826,7 +834,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       <Toast note={note} onClose={() => setNote(null)} />
       <Tips />
     </div>
-    </Lab></EffectOf>
+    </Prefs></Lab></EffectOf>
   );
 }
 

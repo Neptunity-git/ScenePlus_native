@@ -3,13 +3,15 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState, type DragEven
 import { createPortal } from "react-dom";
 import { howOf } from "../../engine/effect";
 import { boxOf, liveWires, mainType, MARK, nodeOf, portsOf, typeOf, type Node, type PortType, type Wire } from "../../engine/graph";
-import { firstCodeOf, type Part } from "../../engine/parts";
+import { firstCodeOf, partOf, type Part } from "../../engine/parts";
 import type { Trouble } from "../../engine/shader";
 import type { Mine, MyBox } from "../backend";
 import { drag } from "../common/drag";
 import { addJoined, addPart, connect, cut, fits, joinOf, loneOf, place, removeNode, sameWire, setNode, tidy, wireOf, type End } from "./edit";
 import { Join } from "./Join";
 import { Lab } from "../common/lab";
+import { useView } from "../common/prefs";
+import { CATS, groupOf } from "./kinds";
 import { allSeen, curve, faceHeight, fit, heightOf, inSpot, NODE_W, outSpot, pathOf, portY, wireCurve, wireUnder, type Spot, type View } from "./layout";
 import { BOX_DATA, dragging } from "./Tile";
 
@@ -40,7 +42,7 @@ type Pull = { end: End; spot: Spot; without: Wire | null };
 const shortHow = (e: Mine) => { const h = howOf(e, e.show); return { once: `${h.seconds}秒で消える`, hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" }[h.mode]; };
 
 export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, onCarry, onShelve, onChange, onSay }: Props) {
-  const board = useRef<HTMLDivElement>(null), lab = useContext(Lab);
+  const board = useRef<HTMLDivElement>(null), lab = useContext(Lab), sort = useView();
   const [view, setView] = useState<View>(() => views.get(effect.id) ?? { x: 0, y: 0, zoom: 1 });
   /** つかんでいる箱の、いまの場所。放すまでは、しまわない。out：ノードの画面の外に出ている（箱は元の場所に見せて、名札だけを運ぶ） */
   const [held, setHeld] = useState<{ id: number; spot: Spot; out?: { x: number; y: number } } | null>(null);
@@ -231,7 +233,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
         {line && <svg className="wires front"><g className={drawn!.end.type}><path className="draft" d={pathOf(line)} /></g></svg>}
         {ghost && <div className={`node ghost ${mainType(coming!.part)}`} style={{ left: coming!.spot.x, top: coming!.spot.y, height: heightOf(nodeOf(ghost.next, ghost.id)!) }}><div className="head"><b>{coming!.part.name}</b></div></div>}
       </div>
-      {loneOf(effect) && !coming && <p className="next">「変える」の箱を、太い線の上に落としてみよう</p>}
+      {loneOf(effect) && !coming && <p className="next">「{CATS[groupOf(partOf("box:kaleido")!, sort)][1]}」の箱を、太い線の上に落としてみよう</p>}
       <div className="corner">
         <button className="small" onClick={() => setView(fit(effect, ...size()))} title="箱を全部、画面の中に入れる">全体を見る</button>
         <button className="small" onClick={() => { const next = tidy(effect); onChange(next, "並べ直す"); setView(fit(next, ...size())); }} title="つながりの順に、左から右へ並べる">並べ直す</button>

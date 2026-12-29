@@ -20,12 +20,14 @@ export const GIVEN_TIPS: Record<string, string> = {
   keyPlace: "最後に叩いたキーの、キーボードの中での場所。keyPlace.x が横、keyPlace.y が縦。数え方は mouse と同じ",
   mouse: "マウスの場所。mouse.x が横、mouse.y が縦",
   mouseWheel: "エフェクトが出てから、ホイールを回した目盛りの数。上へ回すと増え、下へ回すと減る。-10〜10",
+  soundPc: "PC で鳴っている音。soundPc.loud が大きさ、soundPc.low が低い音（ドラムやベース）、soundPc.high が高い音。どれも 0〜1。HLSL では、soundPc.x・soundPc.y・soundPc.z",
+  soundMic: "マイクの音。soundMic.loud が大きさ、soundMic.low が低い音、soundMic.high が高い音。どれも 0〜1。HLSL では、soundMic.x・soundMic.y・soundMic.z",
   windowTop: "windowTop(x, y) は、その場所の真下にある、開いているウィンドウの上のふちまで、あと何点か。ウィンドウが無ければ、画面の下まで",
   windowMove: "windowMove(x, y) は、その場所がウィンドウの上のふちに立っているとき、そのウィンドウが前のコマから動いた分。.x が横、.y が縦。足すと、一緒に動く",
   endTime: "終わり始めてからの秒。まだなら 0。終わりの動きを作るのに使う",
   close: "close() と呼ぶと、エフェクトが自分で終わる",
 };
-export const HLSL_GIVEN = ["time", "keyTime", "keyCount", "keyHeld", "keyPlace", "mouse", "mouseWheel", "endTime"];
+export const HLSL_GIVEN = ["time", "keyTime", "keyCount", "keyHeld", "keyPlace", "mouse", "mouseWheel", "soundPc", "soundMic", "endTime"];
 
 export const HLSL_FUNCTIONS = read(`
   sin(x)                 波のように -1〜1 を行ったり来たりする。6.28 で1周

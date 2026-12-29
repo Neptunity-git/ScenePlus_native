@@ -1,8 +1,9 @@
 // 道具箱：箱の一覧。左で選んだ種類だけを並べる（ADR 0025）。見比べたい種類は、別の枠に出せる（ADR 0026）。
 import { memo, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { MATERIALS, PARTS, type Cat, type Part } from "../../engine/parts";
+import { MATERIALS, PARTS, type Part } from "../../engine/parts";
 import type { MyBox } from "../backend";
-import { CATS, GROUPS, partsIn, type Group } from "./kinds";
+import { CATS, groupOf, groupsOf, partsIn, type Group } from "./kinds";
+import { useView } from "../common/prefs";
 import { NameInput } from "../common/Name";
 import { inOrder, toPart } from "./shelf";
 import { matches, Tile, usePictures } from "./Tile";
@@ -35,7 +36,9 @@ type Props = Shelf & {
 };
 export const Toolbox = memo(function Toolbox({ onAskAi, mineSeen, onApart, onGrab, ...shelf }: Props) {
   const { mine } = shelf, [query, setQuery] = useState(""), [now, setNow] = useState(last.kind), q = query.trim();
-  const groups = GROUPS.filter((c) => c !== "mine" || mine.length > 0), at = groups.includes(now) ? now : "make";
+  const view = useView();
+  // 分け方を替えたすぐあとは、前に見ていた種類が無い。そのときは、絵を出す箱から
+  const all = groupsOf(view), groups = all.filter((c) => c !== "mine" || mine.length > 0), at = groups.includes(now) ? now : all[2]!;
   // さがしている間は、種類をまたいで、見つかったものを全部並べる
   const shown = q ? groups.filter((c) => (c === "mine" ? mine.map(toPart) : partsIn(c)).some((p) => matches(p, q))) : [at];
   const go = (c: Group) => { last.kind = c; setNow(c); setQuery(""); };
@@ -86,15 +89,16 @@ export const KindPane = memo(function KindPane({ kind, ...shelf }: Shelf & { kin
 
 /** 自分の箱の並び。数が多いときは、少しだけ出す */
 function MyTiles({ mine, query: q, ...does }: Shelf & { query: string }) {
+  const view = useView();
   /** cat：種類でしぼっている */
-  const [all, setAll] = useState(last.all), [cat, setCat] = useState<Cat | null>(null);
+  const [all, setAll] = useState(last.all), [cat, setCat] = useState<Group | null>(null);
   // 使うたびに並びが動くと押しまちがえるので、使った時刻は、並べ始めたときのものを使う
   const usedAt = useRef(new Map<string, number>());
   for (const b of mine) if (!usedAt.current.has(b.id)) usedAt.current.set(b.id, b.used);
   const own = inOrder(mine, (b) => usedAt.current.get(b.id)!).map((box) => ({ box, part: toPart(box) })), found = own.filter((o) => !q || matches(o.part, q));
-  const kinds = GROUPS.filter((c): c is Cat => own.some((o) => o.part.cat === c)), only = !q && all && cat && kinds.includes(cat) ? cat : null;
+  const kinds = groupsOf(view).filter((c) => own.some((o) => groupOf(o.part, view) === c)), only = !q && all && cat && kinds.includes(cat) ? cat : null;
   // ★ を付けたものは、数が多くても、いつも出す
-  const shown = !q && !all ? found.filter((o, i) => i < FEW || o.box.star) : found.filter((o) => !only || o.part.cat === only);
+  const shown = !q && !all ? found.filter((o, i) => i < FEW || o.box.star) : found.filter((o) => !only || groupOf(o.part, view) === only);
   usePictures(shown.map((o) => o.part));
   return <>
     {!q && all && kinds.length > 1 && <div className="kinds" role="group" aria-label="種類でしぼる">

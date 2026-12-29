@@ -64,6 +64,11 @@ export const commands = {
 	catchMouse: (catches: Catches, options?: InvokeOptions) => __TAURI_INVOKE<void>("catch_mouse", { catches }, options),
 	/** 出ているエフェクトが、開いているウィンドウの場所を使うか。使っている間は、変わらなくても1秒ごとに言ってくる */
 	watchWindows: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_windows", { on }, options),
+	/**
+	 * 出ているエフェクト（パネルなら、MONITOR で見せているもの）が、音を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。
+	 * 使う人が許していなければ、聞かない
+	 */
+	hearSound: (pc: boolean, mic: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("hear_sound", { pc, mic }, options),
 	reportProblem: (problem: Problem, options?: InvokeOptions) => __TAURI_INVOKE<void>("report_problem", { problem }, options),
 	/** 速さの記録（--perf のときだけ残る） */
 	perfNote: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_note", { line }, options),
@@ -81,6 +86,8 @@ export const events = {
 	onScreen: makeEvent<OnScreen, OnScreen>("on-screen"),
 	prepare: makeEvent<Prepare, Prepare>("prepare"),
 	problem: makeEvent<Problem, Problem>("problem"),
+	soundHeard: makeEvent<SoundHeard, SoundHeard>("sound-heard"),
+	soundTrouble: makeEvent<SoundTrouble, SoundTrouble>("sound-trouble"),
 	takeDown: makeEvent<TakeDown, TakeDown>("take-down"),
 	windowsMoved: makeEvent<WindowsMoved, WindowsMoved>("windows-moved"),
 };
@@ -355,6 +362,11 @@ export type Settings = {
 	toggleKey: ToggleKey,
 	/**  パネルを全画面で使っていたか */
 	fullScreen: boolean,
+	toolbox?: ToolboxView,
+	/**  PC で鳴っている音を、エフェクトに使ってよい（ADR 0055） */
+	hearPc?: boolean,
+	/**  マイクの音を、エフェクトに使ってよい */
+	hearMic?: boolean,
 };
 
 /**  使う人が選んだ出し方（ADR 0012 判断1）。null のものは、コードを見て決める */
@@ -362,6 +374,18 @@ export type Show = {
 	mode?: Mode | null,
 	seconds?: number | null,
 	out?: number | null,
+};
+
+/**  音の大きさ・低い音・高い音が変わった（ADR 0055）。使うエフェクトが出ている間だけ知らせる */
+export type SoundHeard = {
+	/**  マイクの音。違えば、PC で鳴っている音 */
+	mic: boolean,
+	levels: [number, number, number],
+};
+
+/**  許されているのに、音を聞けない */
+export type SoundTrouble = {
+	text: string,
 };
 
 /**  パネルから出してみたものを、すぐに消す */
@@ -385,6 +409,13 @@ export type ToggleKey =
 "ctrlAltSpace" | 
 /**  使わない（タスクバーから出す） */
 "none";
+
+/**  道具箱の、箱の分け方 */
+export type ToolboxView = 
+/**  絵を出す・絵を変える… */
+"beginner" | 
+/**  ジェネレーター・ポストプロセッシング… */
+"pro";
 
 export type Value = number | string;
 

@@ -1,5 +1,10 @@
 // 作る画面の、上の帯と右の欄（ADR 0010・ADR 0018 判断1）。真ん中のノードは Nodes.tsx。
 import { useRef, type ReactNode } from "react";
+import { partOf } from "../../engine/parts";
+import { readsSound } from "../../engine/sound";
+import { HearSound } from "../common/HearSound";
+import { useView } from "../common/prefs";
+import { CATS, groupOf } from "./kinds";
 import { howOf, MODES, type Mode } from "../../engine/effect";
 import { boxOf, liveWires, nodeOf, PHOTO, photoOf, toOf, valueOf, type Arg, type Node, type Value } from "../../engine/graph";
 import type { Mine, MyBox } from "../backend";
@@ -63,6 +68,7 @@ export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGiv
     <div className="box">
       <NameInput label="箱の名前" name={n.name} onName={rename} />
       {box.about && <p className="about">{box.about.startsWith(`${n.name}：`) ? box.about.slice(n.name.length + 1) : box.about}</p>}
+      {readsSound(n.code) && <HearSound effect={effect} />}
       {(box.inputs.length > 0 || box.args.some((a) => a.role === "photo")) && <h2>変えられる値</h2>}
       {box.args.filter((a) => a.role === "photo").map((a) => <Row key={a.name} arg={a}>
         <PhotoInput label={a.label} now={photoOf(n)} onFile={(f) => onPhoto(n.id, f)} onClear={() => onEdit((e) => { const { [PHOTO]: _, ...values } = nodeOf(e, n.id)!.values; return setNode(e, n.id, { values }); }, mark("画像を外す"))} />
@@ -97,21 +103,22 @@ export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGiv
 }
 
 /** 何も選んでいないとき */
-export const Hints = () => (
-  <div className="box">
+export function Hints() {
+  const view = useView(), place = (id: string) => CATS[groupOf(partOf(id)!, view)][1];
+  return <div className="box">
     <h1>改造してみよう</h1>
     <ol>
       <li>箱をクリックして、スライダーを動かす</li>
-      <li>道具箱の「変える」にある「万華鏡」を引っぱって、太い線の上に落とす</li>
-      <li>「数」にある「キー」を足し、● はじけ を、ほかの箱の ● につないで、キーを叩く</li>
+      <li>道具箱の「{place("box:kaleido")}」にある「万華鏡」を引っぱって、太い線の上に落とす</li>
+      <li>「{place("box:key")}」にある「キー」を足し、● はじけ を、ほかの箱の ● につないで、キーを叩く</li>
     </ol>
     <p className="about">口（■ ● ◆）から線を引いて、何もない所で放すと、つながる箱だけが並びます。</p>
     <p className="about">「画面」の箱を選ぶと、いつ消えるか（出し方）を変えられます。</p>
     <p className="about">気に入った箱は、道具箱へ引っぱって放すと「わたしの箱」に入り、ほかのエフェクトでも使えます。</p>
     <p className="about">分からない言葉は、マウスを乗せると説明が出ます。</p>
     <p className="about">枠の境目を引っぱると大きさが、「箱のコード」などの見出しを引っぱると置き場所が変わります。</p>
-  </div>
-);
+  </div>;
+}
 
 /** 出し方（ADR 0012 判断1）。「画面」の箱を選んだときに出す（ADR 0022） */
 export function ShowPanel({ effect, onEdit }: { effect: Mine; onEdit: Edit }) {

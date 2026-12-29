@@ -79,6 +79,16 @@ pub enum ToggleKey {
     /// 使わない（タスクバーから出す）
     None,
 }
+/// 道具箱の、箱の分け方
+#[derive(Serialize, Deserialize, Type, Clone, Copy, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolboxView {
+    /// 絵を出す・絵を変える…
+    #[default]
+    Beginner,
+    /// ジェネレーター・ポストプロセッシング…
+    Pro,
+}
 impl Saved for Board {}
 impl Saved for Settings {}
 #[derive(Serialize, Deserialize, Type, Clone, Debug, PartialEq)]
@@ -90,10 +100,19 @@ pub struct Settings {
     pub toggle_key: ToggleKey,
     /// パネルを全画面で使っていたか
     pub full_screen: bool,
+    // ここから下は、あとから足したもの。前の版の settings.json には無いので、初めの値を使う
+    #[serde(default)]
+    pub toolbox: ToolboxView,
+    /// PC で鳴っている音を、エフェクトに使ってよい（ADR 0055）
+    #[serde(default)]
+    pub hear_pc: bool,
+    /// マイクの音を、エフェクトに使ってよい
+    #[serde(default)]
+    pub hear_mic: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false }
+        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false, toolbox: ToolboxView::Beginner, hear_pc: false, hear_mic: false }
     }
 }
 
@@ -106,6 +125,13 @@ mod tests {
         assert_eq!(b, Board::default());
         assert_eq!(b.effects().len(), 12);
         assert_eq!(b.keys()["KeyF"], ["sample:confetti"]);
+    }
+    #[test]
+    fn reads_the_settings_of_older_versions() {
+        let old = r#"{ "version": 1, "screen": "x", "toggleKey": "rightCtrl", "fullScreen": true }"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(s, Settings { screen: Some("x".into()), toggle_key: ToggleKey::RightCtrl, full_screen: true, ..Settings::default() });
+        assert!(!s.hear_pc && !s.hear_mic, "音は、許すまで聞かない");
     }
     #[test]
     fn tidies_what_does_not_fit() {

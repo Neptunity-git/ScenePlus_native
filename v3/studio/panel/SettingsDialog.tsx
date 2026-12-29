@@ -1,6 +1,7 @@
-// 設定：エフェクトを出す画面・パネルを出し入れするキー・割り当てを最初に戻す。変えるとすぐに保存される。
+// 設定：エフェクトを出す画面・パネルを出し入れするキー・道具箱の分け方・音を使ってよいか・割り当てを最初に戻す。変えるとすぐに保存される。
 import { useEffect, useRef, useState } from "react";
-import type { Backend, Link, Screen, Settings, ToggleKey } from "../backend";
+import type { Backend, Link, Screen, Settings, ToggleKey, ToolboxView } from "../backend";
+import { VIEWS } from "../editor/kinds";
 
 const TOGGLES: Record<ToggleKey, string> = { ctrl: "Ctrl を2回（左右どちらでも）", rightCtrl: "右の Ctrl を2回", ctrlAltSpace: "Ctrl+Alt+スペース", none: "使わない（タスクバーから出す）" };
 type Props = { backend: Backend; version: string; /** ブラウザを開けなかったとき */ onFail: (why: string) => void; settings: Settings; onSave: (s: Settings) => void; onReset: () => void; onClose: () => void };
@@ -28,6 +29,17 @@ export function SettingsDialog({ backend, version, onFail, settings, onSave, onR
           {Object.entries(TOGGLES).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
         </select>
       </label>
+      <label>道具箱の分け方
+        <select value={settings.toolbox ?? "beginner"} onChange={(e) => onSave({ ...settings, toolbox: e.target.value as ToolboxView })}>
+          {Object.entries(VIEWS).map(([k, text]) => <option key={k} value={k}>{text}</option>)}
+        </select>
+      </label>
+      <fieldset>
+        <legend>音に合わせて動くエフェクトに使ってよい音</legend>
+        <label className="check"><input type="checkbox" checked={!!settings.hearPc} onChange={(e) => onSave({ ...settings, hearPc: e.target.checked })} />PC で鳴っている音</label>
+        <label className="check"><input type="checkbox" checked={!!settings.hearMic} onChange={(e) => onSave({ ...settings, hearMic: e.target.checked })} />マイクの音</label>
+        <p>使うのは、大きさ・低い音・高い音の3つの数だけです。録音も、送信もしません。</p>
+      </fieldset>
       <div className="row">
         <button className="magenta" onClick={onReset}>割り当てを最初に戻す</button>
         <span className="space" />

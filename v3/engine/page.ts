@@ -12,11 +12,13 @@ import needKeyJs from "./page/needkey.js?raw";
 import photoJs from "./page/photo.js?raw";
 import runJs from "./page/run.js?raw";
 import soloJs from "./page/solo.js?raw";
+import soundJs from "./page/sound.js?raw";
 import windowsJs from "./page/windows.js?raw";
+import { readsSound } from "./sound";
 import { DEMO, LEDGES, ROUND, usesWindows } from "./windows";
 
 const lf = (s: string) => s.replace(/\r/g, "").trimEnd();
-const [MEMORY, MIXED, NEED_KEY, PHOTOS, RUN, SOLO, WINDOWS] = [memoryJs, mixedJs, needKeyJs, photoJs, runJs, soloJs, windowsJs].map(lf) as [string, string, string, string, string, string, string];
+const [MEMORY, MIXED, NEED_KEY, PHOTOS, RUN, SOLO, SOUND, WINDOWS] = [memoryJs, mixedJs, needKeyJs, photoJs, runJs, soloJs, soundJs, windowsJs].map(lf) as [string, string, string, string, string, string, string, string];
 /** HTML の <script> の中に置いても、途中で終わらないようにする */
 const inScript = (s: string) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 const inShader = (s: string) => s.replace(/<\/(script)/gi, "< /$1").replace(/<!--/g, "< !--");
@@ -138,7 +140,7 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
     }
   }
   parts.push(`const 触れる = ${touch};  // 触った所を覚える箱があるか。あるなら、出ている間は、なぞったり押したりして遊べる
-const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, placeTable(used), RUN);
+const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, placeTable(used), used.some((n) => readsSound(n.code)) ? SOUND : "const 音 = () => ({ loud: 0, low: 0, high: 0 });  // 音（soundPc・soundMic）を使う箱があるときだけ、ここに見本の拍子が入る", RUN);
   const body = inScript(parts.join("\n\n")), needsKey = missingKeys(body + shaders.join()).length > 0;
   return { html: `<!DOCTYPE html>
 ${card ? aboutBox(card.name) : ABOUT}

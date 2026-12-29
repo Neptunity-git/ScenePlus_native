@@ -28,6 +28,7 @@ import nextColor from "./nextColor.hlsl?raw";
 import outline from "./outline.hlsl?raw";
 import paint from "./paint.hlsl?raw";
 import photo from "./photo.hlsl?raw";
+import pick from "./pick.hlsl?raw";
 import pile from "./pile.hlsl?raw";
 import pointer from "./pointer.hlsl?raw";
 import push from "./push.hlsl?raw";
@@ -38,6 +39,7 @@ import ripple from "./ripple.hlsl?raw";
 import sequence from "./sequence.hlsl?raw";
 import shape from "./shape.hlsl?raw";
 import shatter from "./shatter.hlsl?raw";
+import sound from "./sound.hlsl?raw";
 import split from "./split.hlsl?raw";
 import spring from "./spring.js?raw";
 import stripes from "./stripes.hlsl?raw";
@@ -72,23 +74,25 @@ export const PARTS: Part[] = [
   of("change", "distort", "ゆがみ", distort, "波"),
   of("change", "kaleido", "万華鏡", kaleido),
   of("change", "paint", "色をぬる", paint),
-  of("change", "glow", "光らせる", glow, "ネオン グロー ぼかし"),
+  of("change", "glow", "光らせる", glow, "ネオン グロー ぼかし ブルーム bloom glow"),
   of("change", "shatter", "砕ける", shatter, "割れる 壊れる"),
-  of("change", "split", "色を分ける", split, "グリッチ"),
+  of("change", "split", "色を分ける", split, "グリッチ 色収差 chromatic aberration"),
   of("change", "outline", "ふちと影", outline, "縁 枠 輪郭 シャドウ 立体"),
   of("change", "tile", "並べる", tile, "くり返し 敷きつめる パターン 模様"),
   of("change", "swirl", "渦", swirl, "ねじれ 回転 ブラックホール"),
   of("change", "mosaic", "モザイク", mosaic, "ドット絵 ピクセル レトロ"),
   of("change", "gray", "白黒", gray, "モノクロ 灰色 グレー"),
   of("mix", "blend", "重ねる", blend, "合成"),
-  of("mix", "mask", "切りぬく", mask, "マスク"),
-  of("mix", "push", "絵でゆがめる", push, "レンズ"),
+  of("mix", "mask", "切りぬく", mask, "マスク mask アルファ"),
+  of("mix", "push", "絵でゆがめる", push, "レンズ ディスプレイスメント displacement"),
   of("number", "key", "キー", key, "ランダム キーボード ボタン"),
   of("number", "keySpot", "キーの場所", keySpot, "キーボード 位置 左 右 どのキー"),
   of("number", "ending", "終わり", ending, "消える"),
   of("number", "wave", "ゆらぎ", wave, "時間 アニメ 点滅 波"),
   of("number", "pointer", "マウス", pointer, "カーソル"),
   of("number", "wheel", "ホイール", wheel, "マウス 回す スクロール 目盛り"),
+  of("number", "sound", "音", sound, "音楽 マイク 声 ドラム ベース 拍子 ビート リズム オーディオ"),
+  of("number", "pick", "絵を数にする", pick, "触った跡 明るさ 濃さ 変換 サンプル 取り出す 場所ごと"),
   of("number", "calc", "計算", calc, "足し算 かけ算 逆 反転"),
   of("number", "sequence", "順番に進む", sequence, "時間 タイマー 遅れ 待つ アニメ"),
   of("number", "counter", "叩くたび次へ", counter, "回数 数える 切り替え 段階"),
@@ -113,7 +117,7 @@ export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string }
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:pick": ["ripple"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
 const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },

@@ -6,12 +6,13 @@ import type { PageNote } from "../../engine/page-messages";
 import type { PageHost, Visit } from "../../engine/pages";
 import { Stage, type BoxesPage, type OnFilm } from "../../engine/stage";
 import type { Mended } from "../../engine/shader";
+import type { Sound } from "../../engine/sound";
 import type { Touch } from "../../engine/touch";
 import { DEMO, usesWindows } from "../../engine/windows";
 import type { LabLine } from "./lab";
 import { behind } from "./windows";
 
-export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<Mended[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; isOn: (id: string) => boolean; lab: LabLine["send"]; /** HTML のエフェクトを、見えない所で開いて、叩いてみる */ visit: (e: Effect, seconds: number) => Promise<Visit>; /** HTML のエフェクトを開き直して、叩いて見せる */ reopen: (id: string) => void };
+export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<Mended[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; isOn: (id: string) => boolean; lab: LabLine["send"]; /** 鳴っている音。null なら、見本の拍子 */ sound: (s: Sound | null) => void; /** HTML のエフェクトを、見えない所で開いて、叩いてみる */ visit: (e: Effect, seconds: number) => Promise<Visit>; /** HTML のエフェクトを開き直して、叩いて見せる */ reopen: (id: string) => void };
 type Props = {
   page: BoxesPage;
   pages: PageHost;
@@ -42,7 +43,7 @@ export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onR
   // 箱ごとの小さな絵も、同じように叩く（作る画面を開いていなければ、何も起きない）
   const press = (key: string, at: At) => { shown.forEach((id) => stage.current!.press(id, key, at)); stage.current!.lab({ t: "press", key, mouse: at }); };
   const release = (key: string) => { shown.forEach((id) => stage.current?.release(id, key)); stage.current?.lab({ t: "release", key }); };
-  useImperativeHandle(ref, () => ({ shot: async (e) => { const png = await stage.current!.shot(e, 320, 180); return png && usesWindows(e) ? behind(png) : png; }, mend: (codes) => stage.current!.mend(codes), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, isOn: (id) => stage.current!.isOn(id), lab: (m) => stage.current?.lab(m),
+  useImperativeHandle(ref, () => ({ shot: async (e) => { const png = await stage.current!.shot(e, 320, 180); return png && usesWindows(e) ? behind(png) : png; }, mend: (codes) => stage.current!.mend(codes), film: (e, on) => stage.current!.film(e, on), press: (key) => press(key, CENTER), release, isOn: (id) => stage.current!.isOn(id), lab: (m) => stage.current?.lab(m), sound: (s) => { stage.current?.sound(s); stage.current?.lab({ t: "sound", sound: s }); },
     visit: (e, seconds) => stage.current!.visit(e, seconds), reopen: (id) => { stage.current!.reopen(id); if (shown.includes(id)) latestPlay.current(); } }));
   const heard = useRef(onNote);
   heard.current = onNote;

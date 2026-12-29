@@ -5,6 +5,7 @@ import { SAMPLES } from "../engine/samples";
 import type { PageHost } from "../engine/pages";
 import { Stage } from "../engine/stage";
 import type { Touch } from "../engine/touch";
+import { hearsOf, QUIET, type Sound } from "../engine/sound";
 import { usesWindows } from "../engine/windows";
 
 const start = await commands.startOverlay();
@@ -40,9 +41,19 @@ function askWindows() {
   if (on || watching) void commands.watchWindows(on);
   watching = on;
 }
+/** 音を使うものが出ている間だけ、聞いてもらう。使う人が許していなければ、何も届かない（ADR 0055） */
+let hearing = false;
+function askSound() {
+  const all = stage.shown().flatMap((id) => { const e = known.get(id); return e ? [hearsOf(e)] : []; }), pc = all.some((h) => h.pc), mic = all.some((h) => h.mic);
+  if (pc || mic || hearing) void commands.hearSound(pc, mic);
+  hearing = pc || mic;
+}
+let sound: Sound = QUIET;
+stage.sound(sound);
 function ask() {
   askMouse();
   askWindows();
+  askSound();
 }
 setInterval(ask, 1000);
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
@@ -54,6 +65,10 @@ await events.keyHit.listen(({ payload: { code, down, effects, mouse, at } }) => 
 });
 await events.mouseMoved.listen(({ payload }) => stage.mouse(payload.mouse, payload.touch as Touch, payload.wheel));
 await events.windowsMoved.listen(({ payload }) => stage.windows(payload.rects));
+await events.soundHeard.listen(({ payload: { mic, levels } }) => {
+  sound = { ...sound, [mic ? "mic" : "pc"]: levels };
+  stage.sound(sound);
+});
 await events.prepare.listen(({ payload }) => {
   using = payload.effects;
   prepare();

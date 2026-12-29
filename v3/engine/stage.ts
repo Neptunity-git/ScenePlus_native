@@ -7,6 +7,7 @@ import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
 import type { PageNote } from "./page-messages";
 import { cardFace, MAX_WARM, Pages, type PageHost, type Visit } from "./pages";
 import type { Mended } from "./shader";
+import type { Sound } from "./sound";
 import type { Touch } from "./touch";
 import type { Rect } from "./windows";
 
@@ -178,6 +179,10 @@ export class Stage {
   /** 開いているウィンドウの場所。手前から順 */
   windows(rects: Rect[]) {
     this.send({ t: "windows", rects });
+  }
+  /** 鳴っている音。null なら、見本の拍子で動かす */
+  sound(sound: Sound | null) {
+    this.send({ t: "sound", sound });
   }
   /** 出ているものを、すぐに消す。選ばなければ、全部 */
   clear(only?: string[]) {

@@ -1,6 +1,6 @@
 // 画面を出さない Edge で、まとめた画面（dist/）を開いて確かめる。本体（Rust）は無いので、studio/browser.ts が代わりをする。
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
-// 8つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
+// 9つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
 import { spawn } from "node:child_process";
 import { edge } from "./edge.mjs";
 import { preview } from "vite";
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
-const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys", "photo"], part = process.argv[2];
+const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys", "photo", "sound"], part = process.argv[2];
 if (!part) {
   // GitHub の PC は遅いので、1つずつ
   const waiting = [...NAMES], bad = [];
@@ -658,7 +658,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の46種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 46, [bad, count]);
+  check("道具箱の48種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 48, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -1985,8 +1985,99 @@ async function photoPart() {
   await shot("p3-dropped");
 }
 
+/** 箱の並びを書いて、「AI に作ってもらう」から始める */
+async function build(...lines) {
+  const press = (name) => page.getByRole("button", { name, exact: true }).click();
+  await press("AI に作ってもらう");
+  await press("箱を組み合わせた作品");
+  await page.getByLabel("返ってきた答え").fill(lines.map((l) => "// " + l).join("\n"));
+  await press("この下書きで始める");
+  await page.locator(".node").first().waitFor();
+}
+const nodeNamed = (name) => page.locator(".node", { has: page.locator(".head b", { hasText: new RegExp(`^${name}$`) }) });
+/** 音の箱：許すまでは見本の拍子。許すと、本物の音で動く（ADR 0055） */
+async function soundPart() {
+  /** グラフの、右はしの値（0〜1）。k：何番目の出口か。グラフは3つで、同じ高さ */
+  const level = (k) => nodeNamed("音").locator("canvas").evaluate((c, k) => {
+    const p = new OffscreenCanvas(c.width, c.height).getContext("2d");
+    p.drawImage(c, 0, 0);
+    const h = c.height / 3, d = p.getImageData(c.width - 8, Math.round(h * k), 1, Math.floor(h)).data;
+    for (let y = 2; y < h; y++) if (d[y * 4 + 1] > 150) return (1 - y / h - 0.14) / 0.72;
+    return -1;
+  }, k);
+  const levels = async () => [await level(0), await level(1), await level(2)], near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.12);
+  const hears = () => page.evaluate(() => window.hears_ ?? ""), size = () => face(nodeNamed("図形").locator("canvas"));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await build("名前: 拍子", "箱: 音", "箱: 図形", "つなぐ: 音.低い音 -> 図形.大きさ", "つなぐ: 図形 -> 画面", "値: 図形.大きさ = 0.2..1.2", "出し方: もう一度叩くまで");
+  let low = 1, high = 0;
+  check("許す前は、見本の拍子で動く", await eventually(async () => { const v = await level(1); low = Math.min(low, v); high = Math.max(high, v); return low < 0.3 && high > 0.6; }, null, 15), [low, high, await text(".trouble")]);
+  check("許すまでは、本体に頼まない", (await hears()) === "", await hears());
+  await nodeNamed("音").locator(".head b").click();
+  check("許してよいかを、たずねる", (await text(".hears.off")).includes("PC で鳴っている音に合わせて動くエフェクトです"), await text(".hears"));
+  await shot("s1-ask");
+  await page.getByRole("button", { name: "PC で鳴っている音を使ってよい" }).click();
+  check("許すと、PC の音だけを頼む", await until(() => window.hears_ === "pc"), await hears());
+  check("音が鳴っていなければ、動かない", await eventually(async () => near(await levels(), [0, 0, 0]), null, 8), await levels());
+  const small = await size();
+  await page.evaluate(() => window.sound_(false, [0.5, 0.9, 0.2]));
+  check("届いた音のとおりに、数が出る", await eventually(async () => near(await levels(), [0.5, 0.9, 0.2]), null, 8), await levels());
+  check("つないだ箱の絵も、大きくなる", await eventually(async () => (await size()) > small + 0.1, null, 8), [small, await size()]);
+  await shot("s2-heard");
+  await page.getByRole("slider", { name: "マイク", exact: true }).fill("1");
+  check("マイクに替えると、マイクを使ってよいかを、別にたずねる", await eventually(async () => (await text(".hears.off")).startsWith("マイクの音に合わせて"), null, 5), await text(".hears"));
+  check("マイクは、許すまで頼まない", await until(() => window.hears_ === ""), await hears());
+  await page.getByRole("button", { name: "マイクの音を使ってよい" }).click();
+  check("許すと、マイクだけを頼む", await until(() => window.hears_ === "mic"), await hears());
+  await page.getByRole("button", { name: "パネル", exact: true }).click();
+  await page.getByRole("button", { name: "設定" }).click();
+  const box = (name) => page.getByRole("checkbox", { name, exact: true });
+  check("許したことは、設定に出る", (await box("PC で鳴っている音").isChecked()) && (await box("マイクの音").isChecked()));
+  await box("マイクの音").uncheck();
+  await shot("s3-settings");
+  check("設定でやめると、聞くのをやめる", await until(() => window.hears_ === ""), await hears());
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+}
+/** 触った跡を、絵を数にする箱を通して、ふつうの箱の値につなぐ */
+async function touchNumber() {
+  await build("名前: 触るとふくらむ", "箱: 触った跡", "箱: 絵を数にする", "箱: 光の粒", "つなぐ: 触った跡 -> 絵を数にする.絵", "つなぐ: 絵を数にする.濃さ -> 光の粒.粒の大きさ", "つなぐ: 光の粒 -> 画面", "値: 光の粒.粒の大きさ = 0.05..0.5", "出し方: もう一度叩くまで");
+  check("触った跡を、光の粒の大きさにつなげる", (await page.locator(".wires .line").count()) === 3 && (await page.locator(".node.bad").count()) === 0, [await page.locator(".wires .line").count(), await text(".trouble")]);
+  const b = await page.locator(".monitor .view").boundingBox();
+  /** なぞる帯と、その上の、触らない帯の、描かれている点の割合 */
+  const bands = async () => {
+    const png = (await page.locator(".monitor .view").screenshot()).toString("base64");
+    return page.evaluate(async (b64) => {
+      const img = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob()), c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+      c.drawImage(img, 0, 0);
+      return [0.42, 0.1].map((y) => { const d = c.getImageData(0, Math.round(img.height * y), img.width, Math.round(img.height * 0.16)).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 110) n++; return n / (d.length / 4); });
+    }, png);
+  }, before = await bands();
+  const rub = async () => { for (let k = 0; k <= 20; k++) { await page.mouse.move(b.x + b.width * (0.2 + 0.03 * k), b.y + b.height * 0.5); await page.waitForTimeout(16); } };
+  let seen = [];
+  await rub();
+  check("触った所だけ、粒がふくらむ", await eventually(async () => { seen = await bands(); return seen[0] > before[0] + 0.04 && seen[1] < before[1] + 0.02; }, rub, 25), [before, seen]);
+  await shot("s4-touch");
+  await page.getByRole("button", { name: "パネル", exact: true }).click();
+}
+/** 道具箱の、2つの分け方（ADR 0056） */
+async function twoViews() {
+  const choose = async (view) => { await page.getByRole("button", { name: "設定" }).click(); await page.getByLabel("道具箱の分け方").selectOption(view); await page.getByRole("button", { name: "閉じる", exact: true }).click(); };
+  const kinds = async () => (await page.locator(".toolbox nav button").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label")))).join();
+  await page.getByRole("button", { name: "エディター", exact: true }).click();
+  check("初めは、初心者ビュー", (await kinds()) === "素材,絵を出す,絵を変える,絵をまぜる,数を出す・変える,色を作る,自分で書く", await kinds());
+  await page.getByRole("button", { name: "パネル", exact: true }).click();
+  await choose("pro");
+  await page.getByRole("button", { name: "エディター", exact: true }).click();
+  check("プロフェッショナルビューでは、専門の言葉で分かれる", (await kinds()) === "素材,ジェネレーター,シミュレーション,トランスフォーム,ディストーション,ポストプロセッシング,合成・マスク,入力,アニメーション,数値演算,カラー,カスタムコード", await kinds());
+  await kind("ポストプロセッシング");
+  check("種類を選ぶと、その箱が並ぶ", (await text(".toolbox h2")) === "ポストプロセッシング" && (await page.locator(".toolbox .tile", { hasText: "光らせる" }).count()) === 1, await text(".toolbox .tile b"));
+  check("どの種類も、絵が横にはみ出さない", await page.locator(".toolbox nav").evaluate((n) => n.scrollWidth <= n.clientWidth));
+  await shot("s5-pro");
+  await page.reload();
+  await page.getByRole("button", { name: "パネル", exact: true }).or(page.locator(".cards.samples")).first().waitFor();
+}
 const GROUPS = {
   photo: [photoPart],
+  sound: [soundPart, touchNumber, twoViews],
   html: [htmlPart],
   keys: [keysPart, touching, keySpots],
   panel: [panelPart],

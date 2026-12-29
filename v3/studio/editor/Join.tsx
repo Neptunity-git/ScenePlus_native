@@ -5,7 +5,8 @@ import { boxOf, MARK, portsOf } from "../../engine/graph";
 import type { Part } from "../../engine/parts";
 import type { MyBox } from "../backend";
 import { joinOf, type End } from "./edit";
-import { CATS, GROUPS, partsIn, type Group } from "./kinds";
+import { CATS, groupsOf, partsIn, type Group } from "./kinds";
+import { useView } from "../common/prefs";
 import { inOrder, toPart } from "./shelf";
 import { matches, Tile, usePictures } from "./Tile";
 
@@ -23,10 +24,11 @@ type Props = {
 };
 export function Join({ end, from, x, y, mine, onPick, onKeep, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null), [query, setQuery] = useState(""), [only, setOnly] = useState<Group | null>(null);
+  const groups = groupsOf(useView());
   const all = [...inOrder(mine).map((box) => ({ box, part: toPart(box), group: "mine" as Group })), 
     // 素材は、絵の入口から引いたときだけ並べる（値の口がどれにもあるので、いつも並べると、ほかの箱が見つけにくい）
-    ...GROUPS.filter((c) => c !== "stuff" || (end.dir === "in" && end.type === "image")).flatMap((group) => partsIn(group).map((part) => ({ box: null, part, group })))].filter((o) => joinOf(end, o.part));
-  const kinds = GROUPS.filter((c) => all.some((o) => o.group === c)), shown = all.filter((o) => matches(o.part, query) && (!only || o.group === only));
+    ...groups.filter((c) => c !== "stuff" || (end.dir === "in" && end.type === "image")).flatMap((group) => partsIn(group).map((part) => ({ box: null, part, group })))].filter((o) => joinOf(end, o.part));
+  const kinds = groups.filter((c) => all.some((o) => o.group === c)), shown = all.filter((o) => matches(o.part, query) && (!only || o.group === only));
   usePictures(all.map((o) => o.part));
   const pick = ({ box, part }: (typeof all)[number]) => { onPick(part); if (box) onKeep({ ...box, used: Date.now() }); };
   /** 同じ形の口がいくつもある箱は、どこにつながるかを出す */
