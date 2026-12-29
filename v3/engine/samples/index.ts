@@ -61,7 +61,7 @@ export const TOUCHES: Effect[] = [
 /** 開いているウィンドウに積もるもの（ADR 0052） */
 export const PILES: Effect[] = [
   piled("snow", "積もる雪", snow, {}),
-  piled("petals", "積もる花びら", petals, {}),
+  piled("petals", "積もる花びら", petals, { flutter: 1 }),
 ];
 export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES, ...PILES];
 /** 素材の箱。触って遊ぶものには、ほかの箱もつながっている */

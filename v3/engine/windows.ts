@@ -45,7 +45,10 @@ export function ledgesOf(rects: readonly Rect[], w: number, h: number): Float32A
 /** 覚える絵の、縦の点の数の半分（memory.ts の TALL の半分）。動いた分は、この点の数にそろえる。そろえないと、乗っているものが、動くたびにぼける */
 const DOTS = 180;
 const NONE = [0, 0, 0, 0];
-type Going = { rect: Rect; speed: [number, number] };
+/** 速さをならす強さ。場所の知らせは、コマごとに多かったり少なかったりする。そのむらを、急に動いたことにしないように、2回ならす（小さいほど、なめらか） */
+const SMOOTH = 0.35;
+/** raw：1回ならした速さ。speed：もう1回ならした速さ */
+type Going = { rect: Rect; raw: [number, number]; speed: [number, number] };
 /** ウィンドウの動きを、1/60 秒ごとに追う。乗っているものを一緒に運び、急に動いたときに振り落とすのに使う */
 export class Drift {
   private last: Going[] | null = null;
@@ -62,11 +65,12 @@ export class Drift {
       // どのウィンドウだったかは、同じ大きさで、いちばん近いもの。大きさを変えている途中なら、左上か右上が同じもの
       const near = rest.filter((o) => like(o.rect, rect)).sort((a, b) => off(a.rect, rect) - off(b.rect, rect))[0];
       const was = near ?? rest.filter((o) => Math.min(Math.abs(o.rect[0] - rect[0]), Math.abs(o.rect[2] - rect[2])) < 0.002 && Math.abs(o.rect[1] - rect[1]) < 0.1)[0];
-      if (!was) return { rect, speed: [0, 0] as [number, number], ride: NONE, change: NONE };
+      if (!was) return { rect, raw: [0, 0] as [number, number], speed: [0, 0] as [number, number], ride: NONE, change: NONE };
       rest.splice(rest.indexOf(was), 1);
       const go = [near ? (rect[0] - was.rect[0]) * 2 * w * DOTS : 0, (was.rect[1] - rect[1]) * 2 * h * DOTS];
-      const now = go.map((d, k) => was.speed[k]! + (d - was.speed[k]!) * 0.45) as [number, number];
-      return { rect, speed: now, ride: [near ? (x(rect) - x(was.rect)) / DOTS : 0, (y(rect) - y(was.rect)) / DOTS, 0, 0], change: [...was.speed, now[0] - was.speed[0], now[1] - was.speed[1]] };
+      const ease = (from: number[], to: number[]) => from.map((v, k) => v + (to[k]! - v) * SMOOTH) as [number, number];
+      const raw = ease(was.raw, go), now = ease(was.speed, raw);
+      return { rect, raw, speed: now, ride: [near ? (x(rect) - x(was.rect)) / DOTS : 0, (y(rect) - y(was.rect)) / DOTS, 0, 0], change: [...was.speed, now[0] - was.speed[0], now[1] - was.speed[1]] };
     });
     for (let i = 0; i < LEDGES && ledge[i * 4 + 1]! > ledge[i * 4]!; i++) {
       const m = moves[ledge[i * 4 + 3]!]!;

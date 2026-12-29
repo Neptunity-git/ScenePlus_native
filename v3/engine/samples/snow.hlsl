@@ -4,6 +4,11 @@ float dice(float2 p) {
   q += dot(q, q.yzx + 33.33);
   return frac((q.x + q.y) * q.z);
 }
+// i 番目の升目の場所。横も縦も n 個で、真ん中が 0,0。0.5 を足してから割るのは、割り算の小さな誤差で、1つずれないように
+float2 tile(int i, float n) {
+  float row = floor((float(i) + 0.5) / n);
+  return float2(float(i) - row * n, row) - (n - 1.0) * 0.5;
+}
 float noise(float2 p) {
   float2 c = floor(p), f = p - c;
   f = f * f * (3.0 - 2.0 * f);
@@ -60,7 +65,7 @@ float4 snowPile(
   // 飛んでいる雪。濃い所はかたまりに、うすい所は粉に見せる
   float fly = 0.0, over2 = 0.0;
   for (int i = 0; i < 9; i++) {
-    float2 at = float2(fmod(float(i), 3.0) - 1.0, floor(float(i) / 3.0) - 1.0);
+    float2 at = tile(i, 3.0);
     float t = min(tex2D(trace, uv + at * dot1 * 1.4).r, 1.0);
     fly += t / 9.0;
     over2 += t * at.y / 3.0;

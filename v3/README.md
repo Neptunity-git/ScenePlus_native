@@ -64,7 +64,7 @@ npm run test:app:html    本体で、HTML のエフェクトを確かめる（�
 - 生成AI に渡す文は、必ず `asCode`（`studio/ask/answer.ts`）を通す。絵の言葉で終わる文は、コードの代わりに画像が返ってくることがある（[ADR 0046](../docs/decisions/0046-ask-for-code-not-pictures.md)）
 - 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`、箱を組み合わせた作品は `nodes.mjs`（前の頼む文の答えと並べて見られる。触って遊ぶものは、マウスでなぞって撮る）。つまみが本当に効くかは、`node test/compare/knobs.mjs 素材.hlsl` で測る
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
-- 積もる箱（`engine/parts/pile.hlsl`）と、その素材を直したら、`node test/windows/shots.mjs 出す絵.png snow 1280 dark 0.45,12.4,21.6,24.12` で、ウィンドウを動かしながら描いた絵を並べて見る（何秒に何が起きるかは、ファイルの初めに書いてある）。`END=8` で、消えるところも見られる。`STOP=12` を付けると、量が勝手に増えていないかを数で出す
+- 積もる箱（`engine/parts/pile.hlsl`）と、その素材を直したら、`node test/windows/shots.mjs 出す絵.png snow 1280 dark 0.45,12.4,21.6,24.12,32` で、ウィンドウを動かしながら描いた絵を並べて見る（何秒に何が起きるかは、ファイルの初めに書いてある）。`END=8` で、消えるところも見られる。`STOP=12` を付けると、量が勝手に増えていないかを数で出す
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す
 
 ## 人に配る

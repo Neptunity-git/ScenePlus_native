@@ -1,5 +1,6 @@
 // 積もる箱（parts/pile.hlsl）と素材を、ウィンドウを動かしながら描いて、時刻ごとの絵を1枚に並べる。見た目と動きを、画面を出さずに目で見るためのもの
 // 24〜25秒に、手前のウィンドウを左右に振り、28秒に、奥のウィンドウを上へはね上げる
+// 31〜32.2秒に、手前のウィンドウを、ゆっくり右へ動かす（2560 の画面で 600 点。乗ったまま付いてくるはず）
 // 21〜22秒に、マウスが、奥のウィンドウの上を左から右へなぞる。END=秒 を付けると、その時刻に、消え始める
 // STOP=秒 を付けると、その時刻から先は積もらなくして、雪の全部の量を出す（崩れても、増えたり減ったりしないことを確かめる）
 // 使い方：node test/windows/shots.mjs 出す絵.png [素材=snow] [幅=960] [bg=dark|light] 秒,秒,…
@@ -12,15 +13,18 @@ const root = path.resolve(import.meta.dirname, "../.."), [out, stuff = "snow", w
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
 const { memoryShader, screenShader, COPY, NEAR, VERTEX } = await load("engine/shader.ts"), { boxOf, single, liveWires } = await load("engine/graph.ts"), { Drift } = await load("engine/windows.ts");
 const code = (f) => fs.readFileSync(path.join(root, f), "utf8").replace(/\r/g, "").trimEnd();
+const { PILES } = await load("engine/samples/index.ts"), fed = PILES.find((e) => e.id === `sample:${stuff}`).nodes.find((n) => n.id === 3).values; // 素材ごとに決めた、積もる箱の値
 const g = single("素材", code(`engine/samples/${stuff}.hlsl`), "", "hlsl"), pile = { ...g.nodes[0], id: 3, code: code("engine/parts/pile.hlsl") };
 g.nodes.push(pile);
 g.wires.push({ from: 3, out: "out", to: 1, slot: "trace" });
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255), values = {};
 for (const n of g.nodes.slice(0, 1).concat(pile)) for (const a of boxOf(n).inputs) if (a.type !== "image") values[`p${n.id}_${a.name}`] = a.type === "color" ? rgb(a.def) : a.def;
+Object.assign(values, Object.fromEntries(Object.entries(fed).map(([k, v]) => [`p3_${k}`, v])));
 /** t 秒のウィンドウ。0：手前の小さいもの、1：奥の大きいもの、2：タスクバー */
-const scene = (t) => {
+const scene = (now) => {
+  const t = Math.floor(now / 0.0156) * 0.0156; // 本物と同じように、場所は 1/60 秒より少し細かい、ずれた間隔で届く
   const ease = (a, b) => { const k = Math.min(Math.max((t - a) / (b - a), 0), 1); return k * k * (3 - 2 * k); };
-  const x = 0.30 * ease(12, 12.8) - 0.12 * ease(15, 17) + (t > 24 && t < 25 ? 0.05 * Math.sin((t - 24) * Math.PI * 6) : 0), y = 0.10 * ease(13.2, 13.5) , up = -0.12 * ease(18, 18.3) + 0.22 * ease(25.5, 27) - 0.22 * ease(28, 28.18);
+  const x = 0.30 * ease(12, 12.8) - 0.12 * ease(15, 17) + 0.23 * ease(31, 32.2) + (t > 24 && t < 25 ? 0.05 * Math.sin((t - 24) * Math.PI * 6) : 0), y = 0.10 * ease(13.2, 13.5) , up = -0.12 * ease(18, 18.3) + 0.22 * ease(25.5, 27) - 0.22 * ease(28, 28.18);
   return [[0.14 + x, 0.52 + y, 0.40 + x, 0.80 + y], [0.30, 0.30 + up, 0.80, 0.86 + up], [0, 0.956, 1, 1.01]];
 };
 const W = Number(width), H = Math.round(W * 9 / 16), times = at.split(",").map(Number), steps = Math.ceil(Math.max(...times) * 60);

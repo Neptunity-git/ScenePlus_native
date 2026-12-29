@@ -18,8 +18,19 @@ float lumps(float2 p) {
 float chunk(float2 p) {
   return dice(floor(p / 9.0 + 1.3 * float2(lumps(p / 6.0), lumps(p / 6.0 + 40.0))) + floor(time * 6.0) * 3.0);
 }
+// 軽いものが飛ぶときの、3×3 点の粒。.x は粒の中か、.y は1粒ごとの数（0〜1 の15段階）、.zw は粒の真ん中までの遠さ。同じ粒の点は、同じ速さで飛ぶので、ちぎれない
+float4 leaf(float2 p) {
+  float2 c = floor(p / 6.0), r = float2(dice(c + 3.0), dice(c + 71.0));
+  float2 far = c * 6.0 + 2.0 + floor(r * 2.99) - floor(p);
+  return float4(step(max(abs(far.x), abs(far.y)), 1.5), floor(dice(c + 140.0) * 14.99) / 14.0, far);
+}
 float isStill(float4 m) {
   return step(0.02, m.a) * step(m.r, 0.0);
+}
+// i 番目の升目の場所。横も縦も n 個で、真ん中が 0,0。0.5 を足してから割るのは、割り算の小さな誤差で、1つずれないように
+float2 tile(int i, float n) {
+  float row = floor((float(i) + 0.5) / n);
+  return float2(float(i) - row * n, row) - (n - 1.0) * 0.5;
 }
 // 画面の外には、何も無い（外を読むと、はしの点が返ってくるので、消す）
 float inside(float2 p) {
@@ -44,9 +55,11 @@ float4 pileUp(
   float fast,   // 積もる速さ 0..1 = 0.5：大きいほど、早く高くなる。0 にすると、積もらない
   float high,   // 積もる高さ 0.02..0.4 = 0.12：これより高くは、積もらない。1 で画面の高さの半分
   float loose,  // くずれやすさ 0..1 = 0.4：大きいほど、ウィンドウを少し動かしただけで、振り落とされる
-  float brush   // 払う太さ 0..0.3 = 0.09：マウスでなぞった所を、手の向きに払い飛ばす。0 にすると、払えない
+  float brush,  // 払う太さ 0..0.3 = 0.09：マウスでなぞった所を、手の向きに払い飛ばす。0 にすると、払えない
+  float flutter // ひらひら 0..1 = 0：大きいほど、軽い。払うと高く舞い上がり、ゆれながら、ゆっくり落ちる
 ) {
   float dot1 = 1.0 / 180.0, dt = 1.0 / 60.0, ending = step(0.001, endTime); // 絵の1点の大きさ・1回で進む秒・消えかけているか
+  float light = step(0.01, flutter), most = lerp(8.9, 6.0, light), full = lerp(1.5, 4.0, light); // 軽いものか・いちばん速い速さ・飛ぶときの、1点の量の上限
   float2 up = float2(0.0, dot1), cell = floor((uv + screenEdge) / dot1);
   float2 hand = (touchLine.zw - touchLine.xy) / dot1, push = hand * min(1.0, 9.0 / max(length(hand), 0.01));
 
@@ -60,6 +73,10 @@ float4 pileUp(
   float2 speed = float2(0.0, 0.0), ahead = push / max(length(push), 0.01);
 
   if (isStill(stay) > 0.5) {
+    // 軽いものは、粒が丸ごと同時に離れるように、粒の真ん中が払われたかで決める
+    float4 one = leaf(floor(from / dot1));
+    float2 heart = uv + light * one.zw * dot1;
+    if (light > 0.5) touched = step(0.3, touchMove(heart, brush)) * step(0.001, brush) * step(0.2, length(push));
     // 離れるか：支えが無い・ウィンドウが急に動いた・払われた・消えかけている。離れたら、次の回から飛ぶ
     float2 move;
     float4 pace;
@@ -67,17 +84,17 @@ float4 pileUp(
     free = max(free, step(0.6 * dot1, abs((floor(height / dot1) + 1.0) * dot1 - stay.g)));
     for (int k = 1; k < 8; k += k) if (stay.g > (float(k) + 0.5) * dot1) free = max(free, 1.0 - isStill(tex2D(lastFrame, from - up * float(k))));
     float shake = abs(pace.z) + max(-pace.w - 0.3, 0.0) * 1.5, grip = lerp(2.2, 0.2, loose) * (1.5 - saturate(stay.g / high)) * (1.0 + 3.0 * step(stay.g, 3.5 * dot1)); // ふちに張りついた所は、離れにくい
-    if (free > 0.5 || shake > grip * 0.35) {
-      lump = chunk(from / dot1);
-      shaken = step(grip * (0.35 + 1.3 * lump), shake);
+    if (free > 0.5 || shake > grip * 0.6) {
+      lump = lerp(chunk(from / dot1), one.y, light);
+      shaken = step(grip * (0.6 + 1.4 * lump), shake); // 0.6 より下げると、ゆっくり動かしただけで落ちる
       free = max(free, shaken);
     }
     speed = pace.xy + float2(lump - 0.5, 0.25 + 0.5 * lump) * shaken * min(shake, 5.0);
     speed.y -= ending * lump * 2.5;
     if (touched > 0.3) {
       // 払う。すぐ前に積もった雪があるうちは、まず上へ
-      float wall = isStill(tex2D(lastFrame, uv + ahead * 7.0 * dot1));
-      speed = lerp(speed, (push * (0.45 + 0.6 * lump) + float2((lump - 0.5) * hard, 0.0)) * (1.0 - wall) + float2(0.0, (0.6 + 0.8 * lump) * hard), saturate(touched * 3.0));
+      float wall = isStill(tex2D(lastFrame, heart + ahead * 7.0 * dot1)) * (1.0 - 0.7 * light);
+      speed = lerp(speed, (push * (0.45 + 0.6 * lump) + float2((lump - 0.5) * hard, 0.0)) * (1.0 - wall) + float2(0.0, lerp(0.6 + 0.8 * lump, 0.15 + 0.75 * frac(lump * 5.0 + 0.3), light) * hard), saturate(touched * 3.0));
     }
     // 高いはしは、ぽろぽろとこぼれる
     if (free < 0.5 && stay.g > 2.5 * dot1 && dice(cell + floor(time * 60.0)) < 0.05 + 0.10 * loose + 0.4 * step(time, 2.5)) {
@@ -88,13 +105,24 @@ float4 pileUp(
         speed = float2(side * 1.2, 0.3);
       }
     }
-    if (free > 0.5) return float4(min(stay.a, 1.5), clamp(speed.y, -8.9, 8.9), clamp(speed.x, -8.9, 8.9), min(stay.a, 1.5));
-    if (abs(tall - stay.g) < 0.6 * dot1) settled = stay.a;
+    if (free > 0.5) {
+      mass = min(stay.a, 1.5);
+      if (light > 0.5) {
+        // 軽いものは、まわりの点の分もまとめて、1つの粒で飛ぶ。量を1粒ごとに変えておき、ゆれ方や落ちる速さを決めるのに使う
+        mass = one.x * step(0.4, stay.a) * (2.6 + 1.4 * one.y);
+        speed.x += (frac(one.y * 3.7 + 0.2) - 0.5) * (1.0 + 0.6 * min(length(push), 6.0) * touched);
+      }
+      speed = clamp(speed, -most, most);
+      if (light < 0.5 || mass > 0.0) return float4(mass, speed.y, speed.x, mass);
+      stay.a = 0.0; // 粒にならなかった点は空く。飛んできたものを通す
+    } else if (abs(tall - stay.g) < 0.6 * dot1) settled = stay.a;
   }
 
   // ───── 飛んでくるもの：まわりの1点ずつについて、「次にここへ来るか」を調べる ─────
   if (settled <= 0.0) for (int i = 0; i < 32; i++) {
-    float2 s = uv + around(i) * dot1;
+    if (light > 0.5 && i > 24) break;
+    // 軽いものの粒は 3×3 点なので、3点おきに見れば、必ず見つかる
+    float2 s = uv + lerp(around(i), tile(i, 5.0) * 3.0, light) * dot1;
     float4 m = tex2D(lastFrame, s);
     if (m.r <= 0.0) continue;
     float2 real = uv - hop(m.bg) * dot1;
@@ -105,7 +133,7 @@ float4 pileUp(
       if (m.r <= 0.0) continue;
       float off = length(uv - hop(m.bg) * dot1 - s);
       // ちょうどではないが、すぐ近くへ来るもの。ときどき、うすい粉をひいて、あとを追う
-      if (off > 0.5 * dot1) m.a = step(off, 1.6 * dot1) * step(0.5, m.a) * step(dice(floor(s / dot1 + 0.5) + floor(time * 60.0)), 0.25) * 0.4;
+      if (off > 0.5 * dot1) m.a = step(off, 1.6 * dot1) * step(0.5, m.a) * step(dice(floor(s / dot1 + 0.5) + floor(time * 60.0)), 0.25) * 0.4 * (1.0 - light);
     }
     if (m.a <= mass || inside(s) < 0.5) continue;
     if (ending < 0.5) {
@@ -114,15 +142,15 @@ float4 pileUp(
       float deep = -hop(m.bg).y;
       if (deep > 0.5 && isStill(tex2D(lastFrame, s - up)) + isStill(tex2D(lastFrame, s - up * deep)) + isStill(tex2D(lastFrame, s - up * floor(deep * 0.5 + 0.5))) > 0.5) continue;
     }
-    mass = min(m.a, 1.5);
+    mass = min(m.a, full);
     speed = m.bg;
-    if (mass > 0.9) break;
+    if (mass > 0.9 && light < 0.5) break; // 軽いものは、ぶつかったら重いほうを残す。どの点でも同じ答えになり、ちぎれない
   }
-  if (mass > 0.0 && touched > 0.1) {
+  if (light < 0.5 && mass > 0.0 && touched > 0.1) {
     // 手のそばを飛んでいるもの。前が雪なら上へ、抜けていれば手の向きへ。もう飛ばされているものは、そのまま
     if (isStill(tex2D(lastFrame, uv + ahead * 7.0 * dot1)) > 0.5) speed = float2(0.0, max(speed.y, 2.0));
-    else if (dot(speed, ahead) < 0.45 * length(push)) speed += push * (0.45 + 0.6 * chunk(uv / dot1));
-    speed = clamp(speed, -8.9, 8.9);
+    else if (dot(speed, ahead) < 0.45 * length(push)) speed += push * (0.45 + 0.6 * lerp(chunk(uv / dot1), frac(mass * 7.0), light));
+    speed = clamp(speed, -most, most);
   }
 
   // ───── 積もる ─────
@@ -148,7 +176,7 @@ float4 pileUp(
   // ───── 飛んでいるもの ─────
   // 着地した所と、払った所から、雪けむりが上がる
   float luck = dice(cell + floor(time * 60.0) * 1.7);
-  if (mass < 0.02 && luck < 0.30 && ending < 0.5) {
+  if (light < 0.5 && mass < 0.02 && luck < 0.30 && ending < 0.5) {
     float ground = 0.0, hit = 0.0;
     for (int i = 1; i < 6; i++) ground = max(ground, max(isStill(tex2D(lastFrame, uv - up * float(i))), step(top, dot1 * float(i))));
     if (ground > 0.5) for (int i = 0; i < 7; i++) {
@@ -160,7 +188,7 @@ float4 pileUp(
       speed = float2((dice(cell + floor(time * 60.0)) - 0.5) * 2.4, 0.2 + 0.7 * dice(cell + 9.0)) * (1.0 + 0.6 * hit);
     }
   }
-  if (mass < 0.02 && luck > 0.45 && length(push) > 0.3 && brush > 0.001) {
+  if (light < 0.5 && mass < 0.02 && luck > 0.45 && length(push) > 0.3 && brush > 0.001) {
     // 払った雪の半分は、手の前へ、はね上がる
     float2 back = uv - push * 1.2 * dot1;
     float scooped = 0.0;
@@ -177,19 +205,29 @@ float4 pileUp(
   // 叩いた瞬間に、上からどさっと落ちてくる
   float2 roll = float2(cell.x, cell.y + floor(time * 60.0 + 0.5) * 8.0); // 1回に8点ずつ、つながって降りてくる
   float clump = 0.7 * lumps(roll / 15.0) + 0.3 * lumps(roll / 5.0);
-  if (time < 0.4 && uv.y > screenEdge.y - 8.0 * dot1 && clump > 0.82 - 0.44 * fast + 0.6 * smoothstep(0.15, 0.4, time)) {
+  if (light > 0.5) {
+    // 軽いものは、2回に1回、粒を1列
+    float n = floor(time * 60.0 + 0.5);
+    float4 fall = leaf(float2(cell.x, floor((screenEdge.y - uv.y) / dot1) + floor(n / 2.0) * 6.0));
+    if (time < 0.5 && fmod(n, 2.0) < 0.5 && uv.y > screenEdge.y - 6.0 * dot1 && fall.x > 0.5 && dice(floor(float2(cell.x / 6.0, n / 2.0)) + 5.0) < 0.2 + 0.5 * fast) {
+      mass = 2.6 + 1.4 * fall.y;
+      speed = float2(2.0 * frac(fall.y * 7.0) - 1.0, -6.0 + 1.5 * fall.y);
+    }
+  } else if (time < 0.4 && uv.y > screenEdge.y - 8.0 * dot1 && clump > 0.82 - 0.44 * fast + 0.6 * smoothstep(0.15, 0.4, time)) {
     mass = 1.0;
     speed = float2(0.0, -8.0);
   }
   if (mass < 0.02) return float4(0.0, 0.0, 0.0, 0.0);
   // 重さと、空気の抵抗。うすい粉ほど、ふわふわと舞う
   heavy = smoothstep(0.25, 0.8, mass);
-  speed.y -= lerp(0.05, 0.29, heavy);
-  speed *= float2(lerp(0.93, 0.992, heavy), lerp(0.93, 0.965, heavy));
+  float drop = lerp(0.03 + 0.035 * mass, 0.012 + 0.018 * mass, smoothstep(1.2, 2.2, time)); // 軽いものの落ち方。叩いてすぐは、勢いよく
+  speed.y -= lerp(0.05, lerp(0.29, drop, flutter), heavy);
+  speed *= float2(lerp(0.93, lerp(0.992, 0.975, flutter), heavy), lerp(0.93, lerp(0.965, 0.95, flutter), heavy));
+  speed.x += flutter * heavy * 0.12 * sin(time * 5.0 + mass * 9.0); // 場所では変えない。1粒の中で速さが違うと、ちぎれる
   speed += (1.0 - heavy) * 0.35 * (float2(lumps(uv * 9.0 + time * 1.5), lumps(uv * 9.0 - time * 1.5 + 30.0)) - 0.5);
   // かたまりは、飛んでいるうちに、はしから粉になる
-  if (heavy > 0.5 && dice(cell * 1.3 + floor(time * 60.0)) < 0.006) mass *= 0.35;
-  mass *= lerp(0.978, 0.999, heavy);
+  if (light < 0.5 && heavy > 0.5 && dice(cell * 1.3 + floor(time * 60.0)) < 0.006) mass *= 0.35;
+  mass *= lerp(lerp(0.978, 0.999, heavy), 1.0, light);
   if (mass < 0.03 || uv.y < -screenEdge.y + dot1) return float4(0.0, 0.0, 0.0, 0.0);
   return float4(mass, speed.y, speed.x, mass);
 }

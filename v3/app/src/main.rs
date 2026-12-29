@@ -402,7 +402,7 @@ fn watch_windows(on: bool) {
 }
 fn start_mouse(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last = None;
+        let (mut last, mut grab) = (None, windows_seen::Grab::default());
         loop {
             let moving = MOVING.load(Relaxed);
             std::thread::sleep(Duration::from_millis(if moving { 8 } else { 40 }));
@@ -411,8 +411,9 @@ fn start_mouse(app: AppHandle) {
                 last = None;
                 continue;
             }
+            let grabbed = windows_seen::wanted() && grab.step(hook::mouse_down(), || windows_seen::on_bar(fit::cursor()));
             let inside = mouse.iter().all(|v| (0.0..1.0).contains(v));
-            let touch = if inside { held } else { 0 };
+            let touch = if inside && !(grabbed && held == 1) { held } else { 0 };
             // 出たときに置いてあっただけのマウスは、動かすか押すまで、触ったことにしない
             if last.replace((mouse, touch)).is_some_and(|l| l != (mouse, touch) || wheel != 0.0) {
                 let _ = MouseMoved { mouse, touch, wheel }.emit(&app);

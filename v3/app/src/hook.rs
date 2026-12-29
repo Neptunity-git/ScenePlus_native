@@ -43,9 +43,19 @@ pub fn set_toggle_key(k: ToggleKey) {
 fn held(vk: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(vk.0 as i32) < 0 }
 }
+/// mouse_down が先に見た、押された印。GetAsyncKeyState の「前に聞いてから押されたか」は、だれかが聞くと消える
+static CLICKED: AtomicBool = AtomicBool::new(false);
 /// 前に聞いてから今までに、マウスのボタンが押されたか
 fn clicked() -> bool {
-    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|b| unsafe { GetAsyncKeyState(b.0 as i32) } != 0).contains(&true)
+    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].map(|b| unsafe { GetAsyncKeyState(b.0 as i32) } != 0).contains(&true) | CLICKED.swap(false, Relaxed)
+}
+/// マウスの左か右のボタンを、いま押しているか。どこに届いたかは問わない（左右を入れ替えている人もいるので、両方見る）
+pub fn mouse_down() -> bool {
+    let now = [VK_LBUTTON, VK_RBUTTON].map(|b| unsafe { GetAsyncKeyState(b.0 as i32) });
+    if now.iter().any(|n| n & 1 != 0) {
+        CLICKED.store(true, Relaxed);
+    }
+    now.iter().any(|n| *n < 0)
 }
 fn tell(h: Heard) {
     if let Some(tx) = TX.get() {

@@ -40,17 +40,27 @@ test("ウィンドウの場所の道具は、使うシェーダーと、書き�
   expect(out(plain)).toContain("const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;");
   expect(PARTS.filter((p) => usesWindows({ ...single(p.name, p.code, p.id, p.kind === "js" ? "js" : "hlsl") })).map((p) => p.name)).toEqual(["積もる"]);
 });
-test("ウィンドウが動いた分は、絵の点にそろえて渡す。急な動き出しは、速さの変わり方に出る", () => {
+test("ウィンドウが動いた分は、絵の点にそろえて渡す", () => {
   const drift = new Drift(), at = (x: number, y = 0.5): Rect[] => [[0.1, 0.2, 0.2, 0.3], [x, y, x + 0.4, y + 0.3]];
   const go = (r: readonly Rect[]) => { const o = drift.step(r, 1, 1); return { which: o["windowLedge[0]"].four[7], ride: [...o["windowRide[0]"].four.slice(4, 6)].map((v) => Math.round(v * 180 * 1000) / 1000), speed: [...o["windowSpeed[0]"].four.slice(4, 8)] }; };
   expect(go(at(0.3)), "初めは、動いていない").toEqual({ which: 1, ride: [0, 0], speed: [0, 0, 0, 0] });
-  const first = go(at(0.35)), then = go(at(0.40));
-  expect([first.ride, then.ride]).toEqual([[18, 0], [18, 0]]);
-  expect(first.speed[2]!, "動き出しは急").toBeGreaterThan(then.speed[2]!);
+  expect([go(at(0.35)).ride, go(at(0.40)).ride]).toEqual([[18, 0], [18, 0]]);
   const small = Array.from({ length: 40 }, (_, i) => go(at(0.40 + (i + 1) * 0.001)).ride[0]!);
   expect(small.every(Number.isInteger) && small.reduce((a, b) => a + b, 0), "少しずつ動いても、足すと合う（0.04 = 14.4点）").toBe(14);
   expect(go(at(0.44, 0.4)).ride, "上へ動くと +").toEqual([0, 36]);
   expect(go([at(0.44, 0.4)[1]!, [0.7, 0.1, 0.9, 0.2]]).ride, "重なりの順が変わっても、別のウィンドウの動きにしない").toEqual([0, 0]);
+});
+test("急に動いたかは、場所の知らせにむらがあっても、まちがえない", () => {
+  // 本物と同じように、場所は 1/60 秒より少し細かい間隔で届くので、コマごとに進む分が、多かったり少なかったりする。幅 2560 の画面で、px 点を seconds 秒で動かす
+  const sudden = (px: number, seconds: number) => {
+    const drift = new Drift();
+    return Math.max(...Array.from({ length: 120 }, (_, i) => {
+      const t = Math.min((Math.floor(i / 60 / 0.0156) * 0.0156) / seconds, 1), x = 0.1 + (Math.round(px * t * t * (3 - 2 * t))) / 2560;
+      return Math.abs(drift.step([[x, 0.5, x + 0.3, 0.8]], 16 / 9, 1)["windowSpeed[0]"].four[2]!);
+    }));
+  };
+  expect(sudden(600, 1.2), "ゆっくり。くずれやすさがはじめの値なら、0.42 から落ち始める（parts/pile.hlsl の grip）").toBeLessThan(0.42);
+  expect(sudden(1200, 0.3), "急").toBeGreaterThan(3);
 });
 test("コマの間のウィンドウの場所は、つないで進める。開いたり閉じたりしたら、今のまま", () => {
   const a: Rect[] = [[0, 0, 0.2, 0.2]], b: Rect[] = [[0.2, 0.1, 0.4, 0.3]];

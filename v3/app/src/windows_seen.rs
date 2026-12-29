@@ -6,6 +6,7 @@ use windows::core::BOOL;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
 use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 左・上・右・下。透明な画面の左上が 0,0、右下が 1,1
@@ -23,7 +24,7 @@ pub fn want(on: bool) {
     ASKED_AT.store(unsafe { GetTickCount() }, Relaxed);
     WANT.store(on, Relaxed);
 }
-fn wanted() -> bool {
+pub fn wanted() -> bool {
     WANT.load(Relaxed) && unsafe { GetTickCount() }.wrapping_sub(ASKED_AT.load(Relaxed)) <= SILENT
 }
 fn class_of(h: HWND) -> String {
@@ -88,6 +89,31 @@ pub fn look() -> Vec<Part> {
     let screen = crate::fit::now_rect();
     found.iter().filter_map(|r| part(r, &screen)).collect()
 }
+/// ウィンドウの上の帯（題名の所）の高さ。ブラウザのタブの列くらいまで（拡大率 100% のときの点）
+const BAR: i32 = 56;
+/// p が、ウィンドウの上の帯か。押し始めたのがここなら、ウィンドウをつかんで動かすところとみる
+pub fn on_bar(p: POINT) -> bool {
+    unsafe {
+        let (h, mut r) = (GetAncestor(WindowFromPoint(p), GA_ROOT), RECT::default());
+        solid(WINDOW_EX_STYLE(GetWindowLongPtrW(h, GWL_EXSTYLE) as u32), || class_of(h)) && GetWindowRect(h, &mut r).is_ok() && (p.y - r.top) * 96 < BAR * (GetDpiForWindow(h) as i32).max(96)
+    }
+}
+/// ウィンドウをつかんでいるか。つかんでいるマウスで、上に積もったものを払ってしまわないように
+#[derive(Default)]
+pub struct Grab {
+    was: bool,
+    on: bool,
+}
+impl Grab {
+    /// down：ボタンを押しているか。押し始めた所だけで決めて、離すまで変えない
+    pub fn step(&mut self, down: bool, on_bar: impl FnOnce() -> bool) -> bool {
+        if down && !self.was {
+            self.on = on_bar();
+        }
+        self.was = down;
+        down && self.on
+    }
+}
 /// 見張り始める。変わったときだけ tell を呼ぶ
 pub fn start(tell: impl Fn(Vec<Part>) + Send + 'static) {
     std::thread::spawn(move || {
@@ -127,6 +153,14 @@ mod tests {
         assert!(!is(WS_EX_TOOLWINDOW, "tooltips_class32") && !is(WS_EX_NOACTIVATE, "Popup"));
         assert!(is(WS_EX_TOOLWINDOW, "Shell_TrayWnd"), "タスクバー");
         assert!(!is(WINDOW_EX_STYLE(0), "Progman") && !is(WINDOW_EX_STYLE(0), "#32768"));
+    }
+    #[test]
+    fn a_grabbed_window_is_not_brushed() {
+        let mut g = Grab::default();
+        assert!(!g.step(false, || true), "押していない");
+        assert!(g.step(true, || true) && g.step(true, || false), "つかんだら、離すまで");
+        assert!(!g.step(false, || true));
+        assert!(!g.step(true, || false) && !g.step(true, || true), "ほかの所で押し始めたら、あとで帯を通っても、つかんだことにしない");
     }
     /// 本物の画面で見る。手元でだけ：cargo test the_real_screen -- --ignored --nocapture
     #[test]
