@@ -1,7 +1,7 @@
 # 0054: 自分の画像は、箱「画像」の値として、作品の中に入れて持つ
 
 - 日付: 2026-12-30
-- 状態: Claude の案で作った。発案者の実機での確認待ち
+- 状態: 採用。Claude の案で作り、発案者が実機で確かめた（2026-12-30「全部問題なかった」）
 - 補うもの：[ADR 0042](0042-what-goes-into-v3.md) 判断2（beta.4「音と画像」）、[ADR 0010](0010-node-and-code-view.md)（箱とつながり）、[ADR 0030](0030-html-export-details.md)（HTML への書き出し）、[ADR 0053](0053-unity-touch-package.md)（Unity への書き出し）。backlog の V23
 
 ## きっかけ

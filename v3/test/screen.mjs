@@ -540,7 +540,11 @@ async function joins() {
   await open("並べ方を戻す");
   check("並べ方を戻すと、出した枠も消える", (await page.locator(".apart").count()) === 0 && JSON.stringify(await box(".board")) === JSON.stringify(before), await tabs());
   await page.setViewportSize({ width: 860, height: 600 });
-  await page.waitForTimeout(150);
+  // 遅い PC では、並べ直しが終わる前につかむと、線を引き始められない。口が動かなくなるまで待つ
+  for (let was = "", now = "-"; was !== now; ) {
+    await page.waitForTimeout(200);
+    [was, now] = [now, JSON.stringify([await box(".board"), await port("波紋", "out", "絵").boundingBox()])];
+  }
   const small = await box(".board");
   await pull(port("波紋", "out", "絵"), [small.x + small.width - 12, small.y + small.height - 12]);
   const j = await box(".join");
