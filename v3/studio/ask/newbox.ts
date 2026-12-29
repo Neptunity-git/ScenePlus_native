@@ -2,7 +2,7 @@
 // 道具を呼んでもらうところと、書き方の違いを直すところは、素材を頼むとき（material.ts）と同じものを使う。
 import { boxOf, mainType, TYPE_NAME, type Kind, type PortType } from "../../engine/graph";
 import type { Part } from "../../engine/parts";
-import { fence, fences, type Wrong } from "./answer";
+import { asCode, fence, fences, type Wrong } from "./answer";
 import color from "./box/color.md?raw";
 import image from "./box/image.md?raw";
 import number from "./box/number.md?raw";
@@ -18,10 +18,10 @@ const KINDS: Record<PortType, string> = { image: lf(image).replace("{{TOOLS}}", 
 const ruleOf = (type: PortType) => lf(rules).replace("{{KIND}}", () => KINDS[type]).trimEnd();
 
 /** 新しい箱を頼む文。type：出してほしいもの */
-export const askNewBox = (want: string, type: PortType) => `${ruleOf(type)}\n\n## お願い\n${want.trim() || "作りたい箱は、次に伝えます。"}\n`;
+export const askNewBox = (want: string, type: PortType) => asCode(`${ruleOf(type)}\n\n## お願い\n${want.trim() ? `次の箱の、HLSL のコードを書いてください：${want.trim()}` : "作りたい箱は、次に伝えます。"}\n`);
 /** 答えの箱がうまく動かないとき、直してもらう文。新しい会話に貼っても通じるように、書き方から入れる */
 export const askFixBox = (want: string, type: PortType, code: string, troubles: Wrong[]) =>
-  `${ruleOf(type)}\n\n## 前の答え\n${fence(withoutTools(code))}\n\n${wrongText(code, troubles)}\n## お願い\n「前の答え」の、うまく動かないところを直して、手伝いの関数も含めた全部のコードを、もう一度書いてください。動いているところは、なるべく変えないでください。${want.trim() ? `\nもとのお願い：${want.trim()}` : ""}\n`;
+  asCode(`${ruleOf(type)}\n\n## 前の答え\n${fence(withoutTools(code))}\n\n${wrongText(code, troubles)}\n## お願い\n「前の答え」の、うまく動かないところを直して、手伝いの関数も含めた全部のコードを、もう一度書いてください。動いているところは、なるべく変えないでください。${want.trim() ? `\nもとのお願い：${want.trim()}` : ""}\n`);
 
 /** problem：箱として読めないところ / notes：動くが、気になるところ。どちらがあっても、置いて自分で直せる */
 export type NewBox = { name: string; kind: Kind; code: string; knobs: number; problem: string | null; notes: string[] };

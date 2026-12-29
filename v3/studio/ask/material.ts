@@ -1,7 +1,7 @@
 // 素材1つを、生成AI に作ってもらう（ADR 0034 判断5・8）：短い頼む文を作り、返ってきた答えを、箱1つのコードにする。
 // 難しい計算は、こちらで用意した関数（道具）を呼んでもらい、使った分の中身だけを、貼ったときに足す。できたコードは、箱1つで完結する。
 import { boxOf, mainType, RANGE, stripComments, valueOf, type Graph, type Node } from "../../engine/graph";
-import { fence, fences, type Wrong } from "./answer";
+import { asCode, fence, fences, type Wrong } from "./answer";
 import { loneOf } from "../editor/edit";
 import craft from "./material/craft.md?raw";
 import example from "./material/example.hlsl?raw";
@@ -80,8 +80,8 @@ export function bake(n: Node): string {
 const titled = (n: Node, code: string) => (/[：:]/.test(boxOf(n).about) ? code : code.replace(/^\s*\/\/[ \t]*/, () => `// ${n.name}：`));
 /** 新しく作ってもらう文。base があれば、それを土台に作り変えてもらう */
 export const askNewText = (want: string, base?: Node) => {
-  const wish = want.trim() || "作りたい素材は、次に伝えます。";
-  return base ? `${based(want, withoutTools(base.code))}${lf(remix)}\n## 土台の素材\n${fence(withoutTools(titled(base, bake(base))))}\n\n## お願い\n土台の素材を、次のように作り変えてください：${wish}\n` : `${fresh(want)}\n## お願い\n${wish}\n`;
+  const wish = want.trim() || "作りたい素材は、次に伝えます。", made = want.trim() ? "次の素材の、HLSL のコードを書いてください：" : "";
+  return asCode(base ? `${based(want, withoutTools(base.code))}${lf(remix)}\n## 土台の素材\n${fence(withoutTools(titled(base, bake(base))))}\n\n## お願い\n土台の素材を、次のように作り変えてください：${wish}\n` : `${fresh(want)}\n## お願い\n${made}${wish}\n`);
 };
 export const wrongText = (code: string, troubles: Wrong[]) => {
   const lines = code.split("\n");
@@ -91,7 +91,7 @@ export const wrongText = (code: string, troubles: Wrong[]) => {
 /** いまの素材の、一部だけを変えてもらう文。troubles があれば、それも直してもらう */
 export function askChangeText(want: string, now: Node, troubles: Wrong[] = []): string {
   const wish = want.trim() || (troubles.length ? "うまく動かないところを直してください。見た目は、なるべく変えないでください。" : "変えたいところは、次に伝えます。"), code = bake(now);
-  return `${based(want.trim() || (troubles.length ? wish : ""), withoutTools(code))}${lf(tweak)}\n## いまの素材\n${fence(withoutTools(code))}\n${troubles.length ? "\n" + wrongText(code, troubles) : ""}\n## お願い\nいまの素材を、次のように変えてください：${wish}\n`;
+  return asCode(`${based(want.trim() || (troubles.length ? wish : ""), withoutTools(code))}${lf(tweak)}\n## いまの素材\n${fence(withoutTools(code))}\n${troubles.length ? "\n" + wrongText(code, troubles) : ""}\n## お願い\nいまの素材を、次のように変えてください：${wish}\n`);
 }
 
 const calls = (code: string, name: string) => new RegExp(`\\b${name}\\s*\\(`).test(stripComments(code));

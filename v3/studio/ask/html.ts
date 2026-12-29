@@ -1,6 +1,6 @@
 // HTML をまるごとエフェクトにする（ADR 0012 判断3・0036）：貼られた文字から HTML を取り出す・生成AI に頼む文を作る。
 import { howOf, type Effect } from "../../engine/effect";
-import { fences } from "./answer";
+import { asCode, fences } from "./answer";
 import { oneLine } from "../../engine/page";
 import askText from "./html/ask.md?raw";
 
@@ -34,11 +34,11 @@ function endText(e?: Effect): string {
   return how.mode === "self" ? "終わったところで `close()` を呼ぶ。呼ぶまで出続けるので、必ず呼ぶ" : END_ONCE(how.seconds);
 }
 const BASE = (e?: Effect) => lf(askText).replace("{{END}}", () => endText(e));
-export const askNewHtml = (want: string) => `${BASE()}\n## お願い\n${want.trim() || "作りたいものは、次に伝えます。"}\n`;
+export const askNewHtml = (want: string) => asCode(`${BASE()}\n## お願い\n${want.trim() ? `次のものの、HTML のコードを書いてください：${want.trim()}` : "作りたいものは、次に伝えます。"}\n`);
 /** wrong：ページで起きたまちがい */
 export function askChangeHtml(want: string, now: Effect, wrong: string[] = []): string {
   const wish = want.trim() || (wrong.length ? "うまく動かないところを直してください。見た目は、なるべく変えないでください。" : "変えたいところは、次に伝えます。");
-  return `${BASE(now)}\n## いまの HTML\n\`\`\`html\n${now.html!.text.trim()}\n\`\`\`\n${wrong.length ? `\nうまく動かないところ：\n${wrong.map((w) => `- ${w}`).join("\n")}\n` : ""}\n## お願い\nいまの HTML を、次のように変えてください。変えないところも省略せず、全部を書いてください：${wish}\n`;
+  return asCode(`${BASE(now)}\n## いまの HTML\n\`\`\`html\n${now.html!.text.trim()}\n\`\`\`\n${wrong.length ? `\nうまく動かないところ：\n${wrong.map((w) => `- ${w}`).join("\n")}\n` : ""}\n## お願い\nいまの HTML を、次のように変えてください。変えないところも省略せず、全部を書いてください：${wish}\n`);
 }
 
 /** 使っている道具の住所。ここが変わったら、取り込み直す（取り込むのは app/src/tools.rs）。/ で終わるものは、置き場所の始まりだけを書いたもの */

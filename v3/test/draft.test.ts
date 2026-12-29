@@ -4,7 +4,11 @@ import { boxOf, liveWires, nodeOf, type Graph } from "../engine/graph";
 import { demoOf, PARTS, starter } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { readCode, toCode } from "../studio/code/code";
-import { askAgainText, askBoxText, askText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/ask/draft";
+import { CODE_FIRST, CODE_LAST } from "../studio/ask/answer";
+import { askChangeHtml, askNewHtml } from "../studio/ask/html";
+import { askChangeText, askNewText } from "../studio/ask/material";
+import { askFixBox, askNewBox } from "../studio/ask/newbox";
+import { askAgainText, askBoxText, askText, fixText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/ask/draft";
 import { setCode, setValue } from "../studio/editor/edit";
 
 const wires = (g: Graph) => liveWires(g).map((w) => `${nodeOf(g, w.from)!.name}.${w.out}>${nodeOf(g, w.to)!.name}.${w.slot}`).sort();
@@ -285,8 +289,17 @@ test("頼む文には、箱の一覧・点滅の注意・お願いが入る", ()
   for (const p of PARTS.filter((x) => x.cat !== "own")) expect(GUIDE).toContain(`- ${p.name}：`);
   expect(GUIDE).not.toContain("{{");
   expect(GUIDE).toContain("点滅させない");
-  expect(askText("ハートがほしい")).toMatch(/# お願い\nハートがほしい\n$/);
+  expect(askText("ハートがほしい")).toContain("# お願い\n次のエフェクトの、箱とつながりのコードを書いてください：ハートがほしい\n\n" + CODE_LAST);
   expect(askText("ゆっくり", { name: "あ", ...starter() })).toContain("# いまのエフェクト\n```\n// 名前: あ\n// 箱: ゆらぎ");
+});
+test("どの頼む文も、コードの注文で始まり、コードの注文で終わる（絵の言葉で終わると、画像が返ってくる。ADR 0046）", () => {
+  const g = { name: "あ", ...starter() }, n = g.nodes.find((x) => x.name === "波紋")!, bad = [{ line: 1, text: "だめ", raw: "" }], page = { ...g, html: { name: "あ", text: "<html></html>" } } as unknown as Parameters<typeof askChangeHtml>[1];
+  const all = ["夜の街", ""].flatMap((w) => [askNewText(w), askNewText(w, n), askChangeText(w, n), askChangeText(w, n, bad), askNewBox(w, "image"), askNewBox(w, "number"), askNewBox(w, "color"), askFixBox(w, "image", n.code, bad), askNewHtml(w), askChangeHtml(w, page), askText(w), askText(w, g), askBoxText(w, g, n), askAgainText(w, HEART, ["だめ"]), fixText(n, bad)]);
+  for (const s of all) {
+    expect(s.startsWith(CODE_FIRST + "\n"), s.slice(0, 80)).toBe(true);
+    expect(s.endsWith("\n" + CODE_LAST + "\n"), s.slice(-80)).toBe(true);
+    expect(s.split(CODE_LAST).length, "2回は入れない").toBe(2);
+  }
 });
 test("箱1つだけを頼むとき、答えがどの形でも、その箱のコードだけを取り出す", () => {
   const g = { name: "あ", ...starter() }, ripple = g.nodes.find((n) => n.name === "波紋")!, code = "float4 f(float2 uv) {\n  return 0.0;\n}";

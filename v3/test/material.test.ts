@@ -10,8 +10,8 @@ import example from "../studio/ask/material/example.hlsl?raw";
 import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, TOOLS, withoutTools, withTools } from "../studio/ask/material";
 
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
-/** 一から頼む文の、長さの上限。長いと、貼るのも読まれるのも遅くなる（ADR 0035・0045） */
-const LONGEST = 8700;
+/** 一から頼む文の、長さの上限。長いと、貼るのも読まれるのも遅くなる（ADR 0035・0045・0046） */
+const LONGEST = 8800;
 const LAVA = `// 溶岩：ひえた岩のすき間が、赤く光る
 float4 lava(
   float2 uv,
@@ -36,9 +36,9 @@ test("頼む文は短く、道具・手本・お願いが入る", () => {
     for (const t of TOOLS) if (!scenic.has(t)) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
   }
   expect(fresh.length).toBeLessThan(LONGEST);
-  expect(fresh).toMatch(/## お願い\nほしいもの\n$/);
+  expect(fresh).toMatch(/## お願い\n次の素材の、HLSL のコードを書いてください：ほしいもの\n\n## 答えの形\n/);
   expect(based).toContain("## 土台の素材\n```\n// 水底の光：" + waterBox.code.trimEnd().slice(3));
-  expect(based).toMatch(/作り変えてください：氷にして\n$/);
+  expect(based).toMatch(/作り変えてください：氷にして\n\n## 答えの形\n/);
   expect(based, "手本は、土台があれば要らない").not.toContain("mossyStone");
 });
 test("場面を描く道具は、お願いに合う組だけを渡す（ADR 0040）", () => {

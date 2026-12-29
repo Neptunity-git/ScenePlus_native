@@ -874,7 +874,7 @@ async function ask() {
   await open("箱を組み合わせた作品");
   await page.getByLabel("作りたいもの").fill("叩くとハートが出る");
   await open("頼む文をコピー");
-  check("頼む文を、説明書ごとコピーできる", (await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"))) && (await copied()).trimEnd().endsWith("叩くとハートが出る") && (await copied()).includes("- 波紋："), (await copied()).slice(-60));
+  check("頼む文を、説明書ごとコピーできる", (await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"))) && (await copied()).includes("書いてください：叩くとハートが出る\n\n## 答えの形\n") && (await copied()).includes("- 波紋："), (await copied()).slice(-60));
   const answer = page.getByLabel("返ってきた答え"), start = page.getByRole("button", { name: "この下書きで始める" });
   await answer.fill("作れません");
   check("読めない答えでは、始められない", (await start.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
@@ -882,7 +882,7 @@ async function ask() {
   check("読めた数と、読めなかったところが出る", /箱 3つ・線 3本/.test(await text(".found")) && (await page.locator(".found li").count()) === 1, await text(".found"));
   await page.getByRole("button", { name: "AI に直してもらう文をコピー" }).click();
   await until(() => document.querySelector(".found .step span").textContent.startsWith("コピーしました"));
-  check("気になるところを、AI に直してもらう文にできる", (await copied()).includes("もとのお願い：\n叩くとハートが出る") && (await copied()).includes("前の答え：\n```\n// 名前: どきどきハート") && (await copied()).trimEnd().endsWith("- " + (await text(".found li"))), (await copied()).slice(-400));
+  check("気になるところを、AI に直してもらう文にできる", (await copied()).includes("もとのお願い：\n叩くとハートが出る") && (await copied()).includes("前の答え：\n```\n// 名前: どきどきハート") && (await copied()).includes("- " + (await text(".found li")) + "\n\n## 答えの形\n"), (await copied()).slice(-400));
   await shot("40-ask");
   await start.click();
   await page.waitForTimeout(700);
@@ -916,7 +916,7 @@ async function ask() {
   await page.getByLabel("変えたいところ").fill("もっと丸く");
   await open("頼む文をコピー");
   await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
-  check("箱1つだけを頼む文に、全部の中身と、その箱のコードが入る", (await copied()).includes("箱「ハート」だけを") && (await copied()).includes("もっと丸く") && (await copied()).trimEnd().endsWith("```") && (await copied()).includes("# いまのエフェクト"), (await copied()).slice(-500));
+  check("箱1つだけを頼む文に、全部の中身と、その箱のコードが入る", (await copied()).includes("箱「ハート」だけを") && (await copied()).includes("もっと丸く") && (await copied()).includes("```\n\n## 答えの形\n") && (await copied()).includes("# いまのエフェクト"), (await copied()).slice(-500));
   await answer.fill("できました。\n```hlsl\n" + old.replace("float size", "float big") + "\n```");
   check("替えると外れる線を、先に知らせる", (await text(".found li")) === "「キー」から「ハート」への線が、外れます", await text(".found"));
   await answer.fill("できました。\n```hlsl\n" + old.replace("length(uv)", "length(uv) * 0.9") + "\n```\nどうぞ");
@@ -948,10 +948,10 @@ async function askMaterial() {
   check("頼む文に入る、場面を描く道具が、書いたことに合わせて変わる（ADR 0040）", told[0].includes("夜の街・空と雲・水面") && told[1].includes("（炎と煙）") && !told[1].includes("夜の街"), told);
   const fresh = await copy();
   check("お願いに合う組の道具だけが、頼む文に入る", fresh.includes("- float fire(float2 p") && !fresh.includes("- float3 city("));
-  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 8700 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
+  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 8800 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.includes("書いてください：赤く光る溶岩\n\n## 答えの形\n"), [fresh.length, fresh.slice(-300)]);
   await page.getByLabel("作り方").selectOption({ label: "「水底の光」を土台に、作り変える" });
   const based = await copy();
-  check("土台を選ぶと、そのコードが入る", based.includes("## 土台の素材\n```\n// ") && based.trimEnd().endsWith("作り変えてください：赤く光る溶岩"), based.slice(-300));
+  check("土台を選ぶと、そのコードが入る", based.includes("## 土台の素材\n```\n// ") && based.includes("作り変えてください：赤く光る溶岩\n\n## 答えの形\n"), based.slice(-300));
   const answer = page.getByLabel("返ってきた答え"), use = page.getByRole("button", { name: "この素材を使う" });
   await answer.fill("作れません");
   check("読めない答えでは、始められない（素材）", (await use.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
@@ -1043,7 +1043,7 @@ async function askNewBox() {
   await open("数を出す箱");
   check("選びなおすと、コピーし直すように戻る", (await text(".ask .step [role=status]")).includes("が付きます"), await text(".ask .step"));
   const number = await copy();
-  check("頼む文は短くて、選んだ種類の書き方だけが入る", image.length < 6500 && number.length < 3500 && image.includes("## 作る箱：絵を出す") && !image.includes("## 作る箱：数を出す") && number.includes("## 作る箱：数を出す") && number.trimEnd().endsWith("叩くと咲く花"), [image.length, number.length]);
+  check("頼む文は短くて、選んだ種類の書き方だけが入る", image.length < 6500 && number.length < 3500 && image.includes("## 作る箱：絵を出す") && !image.includes("## 作る箱：数を出す") && number.includes("## 作る箱：数を出す") && number.includes("書いてください：叩くと咲く花\n\n## 答えの形\n"), [image.length, number.length]);
   await answer.fill("作れません");
   check("読めない答えでは、置けない", (await use.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
   await answer.fill(flower);
@@ -1680,7 +1680,7 @@ draw();
   await open("頼む文をコピー");
   await until(() => document.querySelector(".step [role=status]").textContent.startsWith("コピーしました"));
   const asked = await copied();
-  check("HTML を頼む文に、キーの届き方とお願いが入る", asked.length < 3500 && asked.includes("`keydown`") && asked.includes("3秒たつと") && !asked.includes("{{") && asked.trimEnd().endsWith("赤い板を出す"), [asked.length, asked.slice(-100)]);
+  check("HTML を頼む文に、キーの届き方とお願いが入る", asked.length < 3500 && asked.includes("`keydown`") && asked.includes("3秒たつと") && !asked.includes("{{") && asked.includes("書いてください：赤い板を出す\n\n## 答えの形\n"), [asked.length, asked.slice(-300)]);
   const answer = page.getByLabel("返ってきた答え"), use = page.getByRole("button", { name: "この HTML を使う" });
   await answer.fill("作れません");
   check("HTML の無い答えでは、始められない", (await use.isDisabled()) && (await text(".found")).includes("HTML が見つかりません"), await text(".found"));

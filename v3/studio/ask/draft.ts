@@ -2,7 +2,7 @@
 import { boxOf, liveWires, mainType, MARK, nodeOf, RANGE, screenOf, single, stripComments, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Graph, type Kind, type Node, type PortType } from "../../engine/graph";
 import { howOf, type Mode, type Show } from "../../engine/effect";
 import { PARTS, partOf, type Part } from "../../engine/parts";
-import { fence, fences, type Wrong } from "./answer";
+import { asCode, fence, fences, type Wrong } from "./answer";
 import { keyOf, named, plainName, refText, toWord } from "../code/code";
 import { addPart, connect, setNode, setTo, setValue } from "../editor/edit";
 import { freeName } from "../common/effects";
@@ -25,21 +25,21 @@ type Drawn = Graph & { name: string; show?: Show };
 /** now：いまのエフェクトを変えてもらうとき */
 export function askText(want: string, now?: Drawn, mine: Part[] = []): string {
   const wish = want.trim(), guide = guideWith(mine);
-  if (!now) return `${guide}\n\n# お願い\n${wish || "作りたいものは、次に伝えます。"}\n`;
-  return `${guide}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nいまのエフェクトを、次のように変えてください。変えない箱も含めて、変えたあとの全部を、同じ書き方で答えてください。\n${wish || "変えたいところは、次に伝えます。"}\n`;
+  if (!now) return asCode(`${guide}\n\n# お願い\n${wish ? `次のエフェクトの、箱とつながりのコードを書いてください：${wish}` : "作りたいものは、次に伝えます。"}\n`);
+  return asCode(`${guide}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nいまのエフェクトを、次のように変えてください。変えない箱も含めて、変えたあとの全部を、同じ書き方で答えてください。\n${wish || "変えたいところは、次に伝えます。"}\n`);
 }
 const wrongText = (troubles: Wrong[]) => `うまく動かないところ：\n${troubles.map((t) => `- ${t.line ? `${t.line}行目：` : ""}${t.text}${t.raw && t.raw !== t.text ? `（${t.raw}）` : ""}`).join("\n")}\n`;
 /** 箱1つだけを変えてもらう文。前後の箱が分かるように、エフェクトの全部も渡す */
 export function askBoxText(want: string, now: Drawn, n: Node, troubles: Wrong[] = []): string {
   const name = plainName(n.name), wish = want.trim() || (troubles.length ? "うまく動かないところを直してください。見た目は、なるべく変えないでください。" : "変えたいところは、次に伝えます。");
-  return `${GUIDE}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nこの中の箱「${name}」だけを、次のように変えてください。ほかの箱とつなぎ方は、変えません。\n答えは、変えたあとの箱「${name}」1つ分のコードだけを、コードブロック1つで書いてください（「// 箱:」や「// つなぐ:」の行は要りません）。線がつながっている口（関数の引数）の名前と種類は、変えないでください。\n\n変えたいところ：\n${wish}\n\n箱「${name}」の、いまのコード：\n${fence(n.code)}\n${troubles.length ? "\n" + wrongText(troubles) : ""}`;
+  return asCode(`${GUIDE}\n\n# いまのエフェクト\n${fence(toDraft(now))}\n\n# お願い\nこの中の箱「${name}」だけを、次のように変えてください。ほかの箱とつなぎ方は、変えません。\n答えは、変えたあとの箱「${name}」1つ分のコードだけを、コードブロック1つで書いてください（「// 箱:」や「// つなぐ:」の行は要りません）。線がつながっている口（関数の引数）の名前と種類は、変えないでください。\n\n変えたいところ：\n${wish}\n\n箱「${name}」の、いまのコード：\n${fence(n.code)}\n${troubles.length ? "\n" + wrongText(troubles) : ""}`);
 }
 /** 箱のコードが動かないとき、直してもらう文 */
 export const fixText = (n: Node, troubles: Wrong[]) =>
-  `${GUIDE}\n\n# お願い\n次の箱「${n.name}」が、うまく動きません。直した箱1つ分のコードだけを、コードブロックで答えてください（「// 箱:」や「// つなぐ:」の行は要りません）。見た目は、なるべく変えないでください。\n${fence(n.code)}\n\n${wrongText(troubles)}`;
+  asCode(`${GUIDE}\n\n# お願い\n次の箱「${n.name}」が、うまく動きません。直した箱1つ分のコードだけを、コードブロックで答えてください（「// 箱:」や「// つなぐ:」の行は要りません）。見た目は、なるべく変えないでください。\n${fence(n.code)}\n\n${wrongText(troubles)}`);
 /** 答えに気になるところがあるとき、AI に、全部を直してもらう文。新しい会話に貼っても通じるように、説明書から入れる */
 export const askAgainText = (want: string, answer: string, notes: string[], mine: Part[] = []) =>
-  `${guideWith(mine)}\n\n# お願い\n次のお願いへの「前の答え」に、うまく動かないところがあります。直したあとの全部を、同じ書き方で、コードブロック1つで答えてください。動いているところは、なるべく変えないでください。\n\nもとのお願い：\n${want.trim() || "（書いていません。前の答えから読み取ってください）"}\n\n前の答え：\n${fence(bodyOf(answer).trim())}\n\n直してほしいところ：\n${notes.map((n) => `- ${n}`).join("\n")}\n`;
+  asCode(`${guideWith(mine)}\n\n# お願い\n次のお願いへの「前の答え」に、うまく動かないところがあります。直したあとの全部を、同じ書き方で、コードブロック1つで答えてください。動いているところは、なるべく変えないでください。\n\nもとのお願い：\n${want.trim() || "（書いていません。前の答えから読み取ってください）"}\n\n前の答え：\n${fence(bodyOf(answer).trim())}\n\n直してほしいところ：\n${notes.map((n) => `- ${n}`).join("\n")}\n`);
 
 const MODES: Record<Mode, string> = { once: "叩くと", hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" };
 /** 箱とつながりを、AI とやりとりする書き方にする */

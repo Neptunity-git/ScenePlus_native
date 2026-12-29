@@ -19,11 +19,11 @@ test("頼む文は短く、頼んだ種類の書き方と、お願いだけが�
   for (const [type, own] of SAMPLES) {
     const s = askNewBox("ほしい箱", type);
     expect(s).not.toContain("{{");
-    expect(s).toMatch(/## お願い\nほしい箱\n$/);
+    expect(s).toMatch(/## お願い\n次の箱の、HLSL のコードを書いてください：ほしい箱\n\n## 答えの形\n/);
     expect(s.length, type).toBeLessThan(type === "image" ? 6500 : 3500);
     for (const [other, text] of SAMPLES) expect(s.includes(text.split(/\r?\n/)[0]!), `${type} ${other}`).toBe(text === own);
   }
-  expect(askNewBox("", "color")).toMatch(/## お願い\n作りたい箱は、次に伝えます。\n$/);
+  expect(askNewBox("", "color")).toMatch(/## お願い\n作りたい箱は、次に伝えます。\n\n## 答えの形\n/);
   expect(TOOLS.filter((t) => askNewBox("", "image").includes(`- ${t.say}`)).map((t) => t.name), "場面まるごとの道具は、教えない").not.toContain("city");
   expect(askNewBox("", "image")).toContain("- float noise(float2 p)");
 });

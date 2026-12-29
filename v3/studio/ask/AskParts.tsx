@@ -25,7 +25,7 @@ function CopyButton({ label, className, text, before, done }: { label: string; c
 /** 2. 頼む文をコピーする。extra：書いたことのほかに付くもの */
 export const CopyStep = ({ text, extra }: { text: () => string; extra: string }) => (
   <div className="step"><b>2. 頼む文をコピーして、いつもの生成AI に貼って送る</b>
-    <CopyButton label="頼む文をコピー" className="yellow" text={text} before={`書いたことに、${extra}が付きます`} done="コピーしました。ブラウザで、ChatGPT・Claude・Gemini などに貼ってください" /></div>
+    <CopyButton label="頼む文をコピー" className="yellow" text={text} before={`書いたことに、${extra}が付きます`} done="コピーしました。ブラウザで、ChatGPT・Claude・Gemini などに、新しい会話で貼ってください。もし画像が返ってきたら、「画像ではなく、コードで答えて」と送ってください" /></div>
 );
 /** 答えに気になるところがあるとき、その画面のまま、直してもらう */
 export const FixStep = ({ text }: { text: () => string }) => (
