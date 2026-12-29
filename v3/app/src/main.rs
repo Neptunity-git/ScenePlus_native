@@ -387,11 +387,14 @@ struct OverlayStart {
 }
 #[tauri::command]
 fn start_overlay(saved: State<Saved>) -> OverlayStart {
+    OVERLAY.store(true, Relaxed);
     let effects = saved.board.lock().unwrap().effects();
     let mine = saved.effects.lock().unwrap().clone();
     OverlayStart { effects, mine, perf: saved.perf.is_some() }
 }
 static MOVING: AtomicBool = AtomicBool::new(false);
+/// 透明な画面が開いたか
+static OVERLAY: AtomicBool = AtomicBool::new(false);
 /// 透明な画面に、いま出ているもの。何か出ている間だけ、マウスの場所を知らせる
 #[tauri::command]
 fn set_on_screen(app: AppHandle, effects: Vec<String>) {
@@ -636,10 +639,14 @@ pub fn fatal(why: &str) -> ! {
     std::process::exit(1)
 }
 
-/// 自動の確認。初めから入っている素材を1つずつ出したあと、続けて叩く。結果は perf/ に残る
+/// 自動の確認。初めの割り当ての素材を1つずつ出したあと、続けて叩く。結果は perf/ に残る。
+/// 記録は消えたときに残るので、秒数で切らずに、全部消えるまで待つ（GPU の無い PC では、消えるまでが長い）
 fn run_demo(app: AppHandle) {
     std::thread::spawn(move || {
         let sleep = |ms| std::thread::sleep(Duration::from_millis(ms));
+        // 長くても60秒
+        let until = |done: fn() -> bool| (0..600).any(|_| done() || { sleep(100); false });
+        let gone = || !MOVING.load(Relaxed);
         let hit = |e: &str, ms| {
             play(&app, e, true, vec![e.into()], now_ms());
             sleep(ms);
@@ -649,6 +656,7 @@ fn run_demo(app: AppHandle) {
             sleep(120_000);
             return app.exit(0);
         }
+        until(|| OVERLAY.load(Relaxed));
         sleep(3000);
         let effects = Board::default().effects();
         for e in &effects {
@@ -656,11 +664,14 @@ fn run_demo(app: AppHandle) {
             sleep(400);
         }
         sleep(4000);
+        until(gone);
         for i in 0..30 {
             hit(&effects[i % effects.len()], 40);
             sleep(60);
         }
         sleep(4500);
+        until(gone);
+        sleep(500);
         app.exit(0);
     });
 }
