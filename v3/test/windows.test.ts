@@ -6,10 +6,10 @@ import { toHtml } from "../engine/page";
 import { PARTS } from "../engine/parts";
 import { PILES, SAMPLES } from "../engine/samples";
 import { memoryShader, screenShader } from "../engine/shader";
-import { DEMO, floorOf, LEDGES, ledgesOf, usesWindows, type Rect } from "../engine/windows";
+import { between, DEMO, Drift, floorOf, LEDGES, ledgesOf, usesWindows, type Rect } from "../engine/windows";
 
 /** [左はし, 右はし, 高さ] の並び。空きは除く */
-const ledges = (rects: Rect[]) => { const all = [...ledgesOf(rects, 1, 1)]; return Array.from({ length: LEDGES }, (_, i) => all.slice(i * 3, i * 3 + 3).map((v) => Math.round(v * 100) / 100)).filter(([a, z]) => z! > a!); };
+const ledges = (rects: Rect[]) => { const all = [...ledgesOf(rects, 1, 1)]; return Array.from({ length: LEDGES }, (_, i) => all.slice(i * 4, i * 4 + 3).map((v) => Math.round(v * 100) / 100)).filter(([a, z]) => z! > a!); };
 const BAR: Rect = [0, 0.96, 1, 1];
 
 test("手前のウィンドウに隠れた所は、上のふちにしない", () => {
@@ -37,6 +37,23 @@ test("ウィンドウの場所の道具は、使うシェーダーと、書き�
   expect(screenShader(plain, liveWires(plain)[0]!)).not.toContain("windowTop");
   const out = (e: Effect) => { const r = toHtml(e); if ("problem" in r) throw new Error(r.problem); return r.html; };
   expect(out(snow)).toContain(`const ウィンドウ = ${JSON.stringify(DEMO)};`);
-  expect(out(plain)).toContain("const ウィンドウのふち = () => ({});");
+  expect(out(plain)).toContain("const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;");
   expect(PARTS.filter((p) => usesWindows({ ...single(p.name, p.code, p.id, p.kind === "js" ? "js" : "hlsl") })).map((p) => p.name)).toEqual(["積もる"]);
+});
+test("ウィンドウが動いた分は、絵の点にそろえて渡す。急な動き出しは、速さの変わり方に出る", () => {
+  const drift = new Drift(), at = (x: number, y = 0.5): Rect[] => [[0.1, 0.2, 0.2, 0.3], [x, y, x + 0.4, y + 0.3]];
+  const go = (r: readonly Rect[]) => { const o = drift.step(r, 1, 1); return { which: o["windowLedge[0]"].four[7], ride: [...o["windowRide[0]"].four.slice(4, 6)].map((v) => Math.round(v * 180 * 1000) / 1000), speed: [...o["windowSpeed[0]"].four.slice(4, 8)] }; };
+  expect(go(at(0.3)), "初めは、動いていない").toEqual({ which: 1, ride: [0, 0], speed: [0, 0, 0, 0] });
+  const first = go(at(0.35)), then = go(at(0.40));
+  expect([first.ride, then.ride]).toEqual([[18, 0], [18, 0]]);
+  expect(first.speed[2]!, "動き出しは急").toBeGreaterThan(then.speed[2]!);
+  const small = Array.from({ length: 40 }, (_, i) => go(at(0.40 + (i + 1) * 0.001)).ride[0]!);
+  expect(small.every(Number.isInteger) && small.reduce((a, b) => a + b, 0), "少しずつ動いても、足すと合う（0.04 = 14.4点）").toBe(14);
+  expect(go(at(0.44, 0.4)).ride, "上へ動くと +").toEqual([0, 36]);
+  expect(go([at(0.44, 0.4)[1]!, [0.7, 0.1, 0.9, 0.2]]).ride, "重なりの順が変わっても、別のウィンドウの動きにしない").toEqual([0, 0]);
+});
+test("コマの間のウィンドウの場所は、つないで進める。開いたり閉じたりしたら、今のまま", () => {
+  const a: Rect[] = [[0, 0, 0.2, 0.2]], b: Rect[] = [[0.2, 0.1, 0.4, 0.3]];
+  expect(between(a, b, 0.5)[0]!.map((v) => Math.round(v * 100) / 100)).toEqual([0.1, 0.05, 0.3, 0.25]);
+  expect([between(a, b, 1), between([], b, 0.5)]).toEqual([b, b]);
 });

@@ -51,7 +51,7 @@ const fed = (box: { id: string; name: string; code: string }, id: string, name: 
   return { ...rest, nodes: [first, { ...stuff!, x: 228 }, { ...screen!, x: 456 }], wires: [{ from: 3, out: "out", to: 1, slot: "trace" }, ...wires], show: { mode: "toggle" } };
 };
 const touched = (id: string, name: string, code: string, values: Record<string, Value>) => fed({ id: "box:trace", name: "触った跡", code: trace }, id, name, code, 3.6, values);
-const piled = (id: string, name: string, code: string, values: Record<string, Value>) => fed({ id: "box:pile", name: "積もる", code: pile }, id, name, code, 5, values);
+const piled = (id: string, name: string, code: string, values: Record<string, Value>) => fed({ id: "box:pile", name: "積もる", code: pile }, id, name, code, 2.5, values);
 /** 触って遊ぶもの */
 export const TOUCHES: Effect[] = [
   touched("frost", "霜のついた窓", frost, { size: 0.14, blur: 0.06, drip: 0.5 }),

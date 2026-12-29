@@ -44,9 +44,10 @@ const 刻む = (今) => {
   const 指 = [(今.mouse.x / 今.w * 2 - 1) * 今.w / 720, (1 - 今.mouse.y / 今.h * 2) * 今.h / 720], 前 = 前の指 ?? 指;
   前の指 = 今.touch ? 指 : null;
   const touchHow = [[0, 0, 0, 0], [1, 0, 0, 0], [1, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 1]][今.touch];   // なぞった・左・右・ホイールクリック
-  return (刻み = Array.from({ length: まで - から }, (_, i) => {
+  const 途中 = (k) => 指.map((v, n) => 間の数(前[n], v, k)), 回数 = まで - から;
+  return (刻み = Array.from({ length: 回数 }, (_, i) => {
     const time = (から + i + 1) / 毎秒;
-    return { time, keyTime: Math.min(Math.max(今.keyTime - (今.time - time), 0), 99), touchLine: [...(i ? 指 : 前), ...指], touchHow };
+    return { time, keyTime: Math.min(Math.max(今.keyTime - (今.time - time), 0), 99), touchLine: [...途中(i / 回数), ...途中((i + 1) / 回数)], touchHow, ...ウィンドウの動き(今.w / 720, 今.h / 720, (i + 1) / 回数, から + i === 0) };
   }));
 };
 const 進める = (箱, 今, 渡す) => {

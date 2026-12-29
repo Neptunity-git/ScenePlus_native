@@ -63,7 +63,7 @@ const 塗る = ({ program, uniforms }, 幅, 高さ, 渡す) => {
     let v = 渡す[name] ?? 出た[name] ?? 値[name];
     if (typeof v === "string") v = 色の数(v) ?? [1, 1, 1];
     if (typeof v === "number") gl.uniform1f(place, v);
-    else if (v instanceof Float32Array) gl.uniform1fv(place, v);
+    else if (v instanceof Float32Array) gl.uniform4fv(place, v);
     else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(place, v) : v.length === 4 ? gl.uniform4fv(place, v) : gl.uniform3fv(place, v);
     else if (v) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(place, unit++); }
   }

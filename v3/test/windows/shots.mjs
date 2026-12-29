@@ -1,5 +1,6 @@
 // 積もる箱（parts/pile.hlsl）と素材を、ウィンドウを動かしながら描いて、時刻ごとの絵を1枚に並べる。見た目と動きを、画面を出さずに目で見るためのもの
-// 21〜22秒に、マウスが、手前のウィンドウの上を左から右へなぞる。END=秒 を付けると、その時刻に、消え始める
+// 24〜25秒に、手前のウィンドウを左右に振り、28秒に、奥のウィンドウを上へはね上げる
+// 21〜22秒に、マウスが、奥のウィンドウの上を左から右へなぞる。END=秒 を付けると、その時刻に、消え始める
 // STOP=秒 を付けると、その時刻から先は積もらなくして、雪の全部の量を出す（崩れても、増えたり減ったりしないことを確かめる）
 // 使い方：node test/windows/shots.mjs 出す絵.png [素材=snow] [幅=960] [bg=dark|light] 秒,秒,…
 import { edge } from "../edge.mjs";
@@ -9,7 +10,7 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dirname, "../.."), [out, stuff = "snow", width = "960", bg = "dark", at = "2,8,20"] = process.argv.slice(2);
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { memoryShader, screenShader, COPY, VERTEX } = await load("engine/shader.ts"), { boxOf, single, liveWires } = await load("engine/graph.ts"), { floorOf, ledgesOf } = await load("engine/windows.ts");
+const { memoryShader, screenShader, COPY, VERTEX } = await load("engine/shader.ts"), { boxOf, single, liveWires } = await load("engine/graph.ts"), { Drift } = await load("engine/windows.ts");
 const code = (f) => fs.readFileSync(path.join(root, f), "utf8").replace(/\r/g, "").trimEnd();
 const g = single("素材", code(`engine/samples/${stuff}.hlsl`), "", "hlsl"), pile = { ...g.nodes[0], id: 3, code: code("engine/parts/pile.hlsl") };
 g.nodes.push(pile);
@@ -19,11 +20,12 @@ for (const n of g.nodes.slice(0, 1).concat(pile)) for (const a of boxOf(n).input
 /** t 秒のウィンドウ。0：手前の小さいもの、1：奥の大きいもの、2：タスクバー */
 const scene = (t) => {
   const ease = (a, b) => { const k = Math.min(Math.max((t - a) / (b - a), 0), 1); return k * k * (3 - 2 * k); };
-  const x = 0.30 * ease(12, 12.8) - 0.12 * ease(15, 17), y = 0.10 * ease(13.2, 13.5), up = -0.12 * ease(18, 18.3);
+  const x = 0.30 * ease(12, 12.8) - 0.12 * ease(15, 17) + (t > 24 && t < 25 ? 0.05 * Math.sin((t - 24) * Math.PI * 6) : 0), y = 0.10 * ease(13.2, 13.5) , up = -0.12 * ease(18, 18.3) + 0.22 * ease(25.5, 27) - 0.22 * ease(28, 28.18);
   return [[0.14 + x, 0.52 + y, 0.40 + x, 0.80 + y], [0.30, 0.30 + up, 0.80, 0.86 + up], [0, 0.956, 1, 1.01]];
 };
 const W = Number(width), H = Math.round(W * 9 / 16), times = at.split(",").map(Number), steps = Math.ceil(Math.max(...times) * 60);
-const list = Array.from({ length: steps + 1 }, (_, i) => { const r = scene(i / 60); return { r, l: [...ledgesOf(r, 16 / 9, 1)], floor: floorOf(r, 1), hand: i > 21 * 60 && i < 22 * 60 ? [-1.2 + 1.6 * (i / 60 - 21), -0.18] : null }; });
+const drift = new Drift();
+const list = Array.from({ length: steps + 1 }, (_, i) => { const r = scene(i / 60); const d = drift.step(r, 16 / 9, 1); return { r, d: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.four ? { four: [...v.four] } : v])), hand: i > 21 * 60 && i < 22 * 60 ? [-0.9 + 1.8 * (i / 60 - 21), 0.70] : null }; });
 const browser = await edge(), page = await browser.newPage({ viewport: { width: W * Math.min(times.length, 2) + 10, height: 800 } });
 page.on("console", (m) => console.log(m.text()));
 await page.setContent("<style>body{margin:0;background:#444;font-size:0}canvas{margin:1px}</style>");
@@ -38,13 +40,13 @@ await page.evaluate(({ srcs, VERTEX, W, H, list, times, values, bg, stop, end })
   const draw = (p, to, [w, h], tex, more) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.useProgram(p); gl.bindTexture(gl.TEXTURE_2D, tex);
     const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
-    for (let i = 0; i < n; i++) { const { name } = gl.getActiveUniform(p, i), u = gl.getUniformLocation(p, name), v = { screenEdge: [16 / 9, 1], opacity: 1, ...values, ...more }[name]; if (v === undefined) continue; if (typeof v === "number") gl.uniform1f(u, v); else if (v.length === 2) gl.uniform2fv(u, v); else if (v.length === 3) gl.uniform3fv(u, v); else if (v.length === 4) gl.uniform4fv(u, v); else gl.uniform1fv(u, v); }
+    for (let i = 0; i < n; i++) { const { name } = gl.getActiveUniform(p, i), u = gl.getUniformLocation(p, name), v = { screenEdge: [16 / 9, 1], opacity: 1, ...values, ...more }[name]; if (v === undefined) continue; if (typeof v === "number") gl.uniform1f(u, v); else if (v.four) gl.uniform4fv(u, v.four); else if (v.length === 2) gl.uniform2fv(u, v); else if (v.length === 3) gl.uniform3fv(u, v); else if (v.length === 4) gl.uniform4fv(u, v); else gl.uniform1fv(u, v); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const shots = new Set(times.map((t) => Math.round(t * 60)));
   let was = null;
   for (let i = 1; i < list.length; i++) {
-    const s = list[i], more = { time: i / 60, keyTime: i / 60, endTime: end ? Math.max(i / 60 - end, 0) : 0, ...(stop && i > stop * 60 ? { p3_fast: 0 } : {}), "windowLedge[0]": new Float32Array(s.l), windowFloor: s.floor, touchHow: [s.hand ? 1 : 0, 0, 0, 0], touchLine: s.hand ? [...(was ?? s.hand), ...s.hand] : [0, 0, 0, 0] };
+    const s = list[i], more = { time: i / 60, keyTime: i / 60, endTime: end ? Math.max(i / 60 - end, 0) : 0, ...(stop && i > stop * 60 ? { p3_fast: 0 } : {}), ...s.d, touchHow: [s.hand ? 1 : 0, 0, 0, 0], touchLine: s.hand ? [...(was ?? s.hand), ...s.hand] : [0, 0, 0, 0] };
     was = s.hand;
     draw(sim, b.f, size, a.tex, more); [a, b] = [b, a];
     if (!shots.has(i)) continue;

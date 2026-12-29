@@ -399,8 +399,9 @@ async function myBoxes() {
   await slide("輪の数", 12);
   await open("＋ 道具箱に入れる");
   check("自分の箱を入れると、道具箱が「わたしの箱」に切り替わる", (await mine()) === "波紋" && (await text(".toolbox h2")) === "わたしの箱" && (await text(".keepbox")).includes("入っています"), [await mine(), await text(".toolbox h2"), await text(".keepbox")]);
-  await page.waitForTimeout(900);
-  check("自分の箱にも、小さな絵ができる", (await face(first.locator("canvas"))) > 0.02, await face(first.locator("canvas")));
+  let mineFace = 0;
+  for (let i = 0; i < 100 && (mineFace = await face(first.locator("canvas"))) <= 0.02; i++) await page.waitForTimeout(200); // GPU の無い PC では、時間がかかる
+  check("自分の箱にも、小さな絵ができる", mineFace > 0.02, mineFace);
   await slide("輪の数", 3);
   check("変えると、入れ替えるか、別に入れるかを選べる", (await text(".keepbox button")) === "道具箱の「波紋」を、これに替える|別の箱として入れる", await text(".keepbox button"));
   await open("別の箱として入れる");

@@ -250,7 +250,7 @@ export class Net {
     const { w, h } = logicalSize(width, height);
     const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, screenEdge: [w / 720, h / 720] };
     return (name) => {
-      if (name === "windowLedge[0]") return ledgesOf(clock.windows ?? [], w / 720, h / 720);
+      if (name === "windowLedge[0]") return { four: ledgesOf(clock.windows ?? [], w / 720, h / 720) };
       if (name === "windowFloor") return floorOf(clock.windows ?? [], h / 720);
       const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);
       if (!own) return basic[name];

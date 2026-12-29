@@ -157,17 +157,32 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): st
   for (const a of images) lines.push(`#undef pick_${a}`);
   return lines.join("\n");
 }
-/** ウィンドウの場所を使う箱があるときだけ入れる（ADR 0052）。windowTop は、真下にある、いちばん近い上のふち（無ければ、画面の下かタスクバー）までの距離 */
-const WINDOWS = `uniform float windowLedge[${LEDGES * 3}];
+/** ウィンドウの場所を使う箱があるときだけ入れる（ADR 0052）。windowTop は、真下にある、いちばん近い上のふち（無ければ、画面の下かタスクバー）までの距離。
+ * あとの2つは、前のコマを覚える箱のためのもの：windowMove は、そのふちが1回（1/60 秒）で動いた分。windowTopWas は、動く前のふちまでの距離で、動いた分と、速さ（xy が前の速さ、zw が変わり方。1回に動く点の数）も返す */
+const WINDOWS = `uniform vec4 windowLedge[${LEDGES}];
+uniform vec4 windowRide[${LEDGES}];
+uniform vec4 windowSpeed[${LEDGES}];
 uniform float windowFloor;
-float windowTop(vec2 uv) {
+float windowFind(vec2 uv, float was, out int which) {
   float near = uv.y < windowFloor ? 99.0 : uv.y - windowFloor;
-  for (int i = 0; i < ${LEDGES * 3}; i += 3) {
-    float left = windowLedge[i], right = windowLedge[i + 1], d = uv.y - windowLedge[i + 2];
-    if (right <= left) break;
-    if (uv.x > left && uv.x < right && d >= 0.0) near = min(near, d);
+  which = -1;
+  for (int i = 0; i < ${LEDGES}; i++) {
+    vec4 w = windowLedge[i];
+    if (w.y <= w.x) break;
+    vec2 p = uv + was * windowRide[i].xy;
+    float d = p.y - w.z;
+    if (p.x > w.x && p.x < w.y && d >= 0.0 && d < near) { near = d; which = i; }
   }
   return near;
+}
+float windowTop(vec2 uv) { int i; return windowFind(uv, 0.0, i); }
+vec2 windowMove(vec2 uv) { int i; windowFind(uv, 0.0, i); return i < 0 ? vec2(0.0) : windowRide[i].xy; }
+float windowTopWas(vec2 uv, out vec2 move, out vec4 speed) {
+  int i;
+  float d = windowFind(uv, 1.0, i);
+  move = i < 0 ? vec2(0.0) : windowRide[i].xy;
+  speed = i < 0 ? vec4(0.0) : windowSpeed[i];
+  return d;
 }`;
 /** ids の箱と、その上流を、関数の並びにする */
 const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");

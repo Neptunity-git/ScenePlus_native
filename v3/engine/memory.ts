@@ -4,6 +4,7 @@ import type { Given, Gl, Program, Sheet } from "./gl";
 import type { Clock } from "./net";
 import { COPY } from "./shader";
 import type { Touch } from "./touch";
+import { between, Drift, type Rect } from "./windows";
 
 /** 1秒に進める回数。画面の速さが違っても、同じ速さで消えるように、いつもこの刻みで進める */
 export const RATE = 60;
@@ -14,14 +15,17 @@ const TALL = 360;
 
 /** 触り方ごとの、[なぞった・左・右・ホイールクリック] の強さ。右ボタンは戻すためのものなので、なぞったことにしない */
 const HOW: Record<Touch, number[]> = [[0, 0, 0, 0], [1, 0, 0, 0], [1, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 1]];
-/** 1回分の時計と、触った線 */
+/** 1回分の時計と、触った線・ウィンドウの動き */
 export type Lap = { clock: Clock; touch: Record<string, Given> };
 /** 時計と指。1つのエフェクトの、覚える箱どうしで同じものを使う */
 export class Pace {
   private ticks = 0;
   private hand: number[] | null = null;
+  private rects: readonly Rect[] | null = null;
+  private drift = new Drift();
   restart() {
-    [this.ticks, this.hand] = [0, null];
+    [this.ticks, this.hand, this.rects] = [0, null, null];
+    this.drift.restart();
   }
   /** 指が離れた。1コマの間に触り直しても、次に触った所を、前の場所とつながない */
   lift() {
@@ -35,9 +39,12 @@ export class Pace {
     if (from === to) return [];
     const { w, h } = logicalSize(width, height), at = [(clock.mouse[0] * 2 - 1) * (w / 720), (1 - clock.mouse[1] * 2) * (h / 720)], was = this.hand ?? at;
     this.hand = clock.touch ? at : null;
+    const { windows } = clock, before = this.rects ?? windows;
+    this.rects = windows ?? null;
+    const along = (k: number) => at.map((v, n) => was[n]! + (v - was[n]!) * k);
     return Array.from({ length: to - from }, (_, i) => {
       const time = (from + i + 1) / RATE;
-      return { clock: { ...clock, time, keyTime: Math.max(clock.keyTime - (clock.time - time), 0) }, touch: { touchLine: [...(i ? at : was), ...at], touchHow: HOW[clock.touch] } };
+      return { clock: { ...clock, time, keyTime: Math.max(clock.keyTime - (clock.time - time), 0) }, touch: { touchLine: [...along(i / (to - from)), ...along((i + 1) / (to - from))], touchHow: HOW[clock.touch], ...(windows && this.drift.step(between(before!, windows, (i + 1) / (to - from)), w / 720, h / 720)) } };
     });
   }
 }

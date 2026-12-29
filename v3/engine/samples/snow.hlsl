@@ -1,4 +1,4 @@
-// 積もる雪。ウィンドウの上と、画面の下に積もる。ウィンドウを動かすと崩れ、マウスでなぞると払える
+// 積もる雪。ウィンドウの上と、画面の下に積もる。ウィンドウと一緒に動き、急に動かすと振り落とされる。マウスでなぞると払える
 float dice(float2 p) {
   float3 q = frac(float3(p.x, p.y, p.x) * 0.1031);
   q += dot(q, q.yzx + 33.33);
@@ -57,14 +57,17 @@ float4 snowPile(
   float under = saturate(0.6 * (near.a - near.r) + 0.4 * (over.a - over.r)) * (1.0 - body) * 0.26;
   o += float4(shade * 0.45, 1.0) * under * (1.0 - o.a);
 
-  // 崩れて落ちる雪と、払われて舞う粉
-  float2 g = float2(uv.x * 75.0, uv.y * 60.0 + time * 60.0);
-  float grain = noise(g) * 0.65 + noise(g * 2.3) * 0.35, fallen = 0.0;
-  for (int i = -2; i <= 2; i++) fallen += tex2D(trace, uv + float2(0.0, float(i) * dot1 * 1.7)).r * 0.3;
-  float powder = saturate(fallen + m.b * 0.9);
-  float dust = smoothstep(1.02 - powder, 1.22 - powder, grain) * smoothstep(0.02, 0.12, powder) + 0.22 * powder;
-  dust = saturate(dust) * 0.95;
-  o = lerp(o, float4(lerp(shade, snow, 0.55 + 0.45 * grain), 1.0), dust * (1.0 - 0.5 * body));
+  // 飛んでいる雪。濃い所はかたまりに、うすい所は粉に見せる
+  float fly = 0.0, over2 = 0.0;
+  for (int i = 0; i < 9; i++) {
+    float2 at = float2(fmod(float(i), 3.0) - 1.0, floor(float(i) / 3.0) - 1.0);
+    float t = min(tex2D(trace, uv + at * dot1 * 1.4).r, 1.0);
+    fly += t / 9.0;
+    over2 += t * at.y / 3.0;
+  }
+  float grain = noise(uv * 120.0 + time * 3.0) * 0.6 + noise(uv * 260.0) * 0.4;
+  float clod = smoothstep(0.40, 0.56, fly + 0.34 * (grain - 0.5)), haze = 0.75 * smoothstep(0.0, 0.35, fly) * (0.35 + 0.8 * grain);
+  o = lerp(o, float4(lerp(shade, snow, saturate(0.72 - 0.30 * over2 + 0.35 * (grain - 0.5))), 1.0), max(clod, haze) * (1.0 - 0.5 * body));
 
   // 降っている雪。遠いものほど小さく、ゆっくり
   for (int k = 0; k < 4; k++) {

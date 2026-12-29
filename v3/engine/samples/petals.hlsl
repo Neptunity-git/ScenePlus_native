@@ -26,18 +26,19 @@ float4 petalPile(
   float many,      // 舞う量 0.0..1.0 = 0.5
   float speed      // 舞う速さ 0.2..2.0 = 0.7
 ) {
+  float drop = 2.67 * min(time, 1.2) + 1.0 * max(time - 1.2, 0.0); // 崩れて落ちる花びらの進み。初めの、どさっと落ちる間は速い
   float px = length(fwidth(uv)) * 0.7 / size;
   float4 o = float4(0.0, 0.0, 0.0, 0.0);
   // 積もった花びら（奥から手前へ 4 枚重ね）と、いちばん手前は、崩れて落ちている花びら
   for (int k = 0; k < 5; k++) {
     float n = float(k), falls = step(3.5, n), grid = size * (falls > 0.5 ? 1.7 : 1.15);
-    float2 q = uv / grid + float2(n * 0.37, n * 0.61 + falls * time * 1.35 / grid), c0 = floor(q + 0.5);
+    float2 q = uv / grid + float2(n * 0.37, n * 0.61 + falls * drop / grid), c0 = floor(q + 0.5);
     for (int j = 0; j < 9; j++) {
       float2 c = c0 + float2(fmod(float(j), 3.0) - 1.0, floor(float(j) / 3.0) - 1.0), r = float2(dice(c + n * 13.0), dice(c + n * 29.0 + 7.0));
-      float2 at = (c + (r - 0.5) * 0.7 - float2(n * 0.37, n * 0.61 + falls * time * 1.35 / grid)) * grid;
+      float2 at = (c + (r - 0.5) * 0.7 - float2(n * 0.37, n * 0.61 + falls * drop / grid)) * grid;
       // 花びらの真ん中が積もっている所にあれば、1枚まるごと出す
       float4 m = tex2D(trace, at + float2(0.0, 0.004));
-      float here = falls > 0.5 ? step(0.25 + 0.5 * r.x, m.r + m.b * 1.5) : step(0.45, m.a - m.r);
+      float here = falls > 0.5 ? step(0.25 + 0.5 * r.x, m.r) : step(0.45, m.a - m.r);
       if (here < 0.5) continue;
       float3 f = petal((uv - at) / size, r.x * 6.283 + falls * time * 5.0 * (r.y - 0.5), 0.55 + 0.45 * r.y, px);
       float deep = saturate(tex2D(trace, at + float2(0.0, 0.03)).a) * (1.0 - falls);
