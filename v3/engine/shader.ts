@@ -107,9 +107,12 @@ vec4 box${i}_out(vec2 uv) {
   return (texture(tex${i}, a) * g0.x + texture(tex${i}, vec2(b.x, a.y)) * g1.x) * g0.y + (texture(tex${i}, vec2(a.x, b.y)) * g0.x + texture(tex${i}, b) * g1.x) * g1.y;
 }`;
 /** 前のコマを覚える箱の中でだけ使えるもの：1コマ前の自分の絵と、触った所。touch は、.x がなぞった強さ、.y が左ボタンを押しながらなぞった強さ。touchMove は、なぞった強さだけ（クリックを受け取らない）。touchRight は右ボタン、touchMiddle はホイールを押した強さ。
+ * lastNear は、1コマ前の絵の、10点以内に何かありそうか（無ければ 0）。何も無い所の計算を飛ばすのに使う
  * 速く動かしても途切れないように、前の場所からの線で受け取る（touchLine の xy が前、zw がいま。touchHow は、なぞる・左・右・ホイールの順） */
 const memoryHead = (i: number) => `uniform highp sampler2D was${i};
 vec4 last${i}(vec2 p) { return texture(was${i}, p / screenEdge * 0.5 + 0.5); }
+uniform highp sampler2D nearMap;
+float lastNear(vec2 p) { return texelFetch(nearMap, ivec2((p / screenEdge * 0.5 + 0.5) * vec2(textureSize(was${i}, 0))) / 10, 0).a; }
 uniform vec4 touchLine;
 uniform vec4 touchHow;
 float touchNear(vec2 uv, float size) {
@@ -217,6 +220,24 @@ out vec4 outColor;
 void main() {
   outColor = texelFetch(was, ivec2(gl_FragCoord.xy), 0);
   outColor.a = min(outColor.a, 1.0);
+}`;
+
+/** 覚えた絵の、どこに何かあるかの粗い地図（lastNear）を作る。1回め（grow = 0）は 10×10 点を1つにまとめ、2回め（grow = 1）は、となりまで広げる */
+export const NEAR = `#version 300 es
+precision highp float;
+uniform highp sampler2D was;
+uniform float grow;
+out vec4 outColor;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy), end = textureSize(was, 0);
+  bool wide = grow > 0.5;
+  outColor = vec4(0.0);
+  for (int i = 0; i < 100; i++) {
+    if (wide && i > 8) break;
+    ivec2 p = wide ? at + ivec2(i % 3, i / 3) - 1 : at * 10 + ivec2(i % 10, i / 10);
+    if (p.x < 0 || p.y < 0 || p.x >= end.x || p.y >= end.y) continue;
+    if (texelFetch(was, p, 0).a > 0.0) { outColor = vec4(1.0); break; }
+  }
 }`;
 
 /** ワールドの背景にしたときの見え方を、アプリの中で見回す（ADR 0035）。mouse は、見ている向き（横は1周で 1、縦は真上が 1・真下が 0） */

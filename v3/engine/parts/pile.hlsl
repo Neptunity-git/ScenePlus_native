@@ -53,6 +53,8 @@ float4 pileUp(
   // ───── 積もったまま、ウィンドウと一緒に動いてきたもの ─────
   float top = windowTop(uv), tall = (floor(top / dot1) + 1.0) * dot1;
   float2 from = uv - windowMove(uv);
+  // 近くに何も無く、これから積もる所でも、落ちてくる所でも、払っている所でもなければ、調べなくてよい
+  if (top >= dot1 && lastNear(uv) + lastNear(from) + touchMove(uv, 0.3) < 0.001 && (time > 0.45 || uv.y < screenEdge.y - 9.0 * dot1)) return float4(0.0, 0.0, 0.0, 0.0);
   float4 stay = tex2D(lastFrame, from) * inside(from), base = tex2D(lastFrame, from - up);
   float settled = 0.0, mass = 0.0, heavy = 0.0;
   float2 speed = float2(0.0, 0.0);
