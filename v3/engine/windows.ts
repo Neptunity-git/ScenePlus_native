@@ -14,6 +14,9 @@ export const ROUND = 0.008;
 export const readsWindows = (code: string) => /\bwindow(Top|TopWas|Move)\b/.test(stripComments(code));
 export const usesWindows = (g: Graph & { html?: unknown }) => !g.html && onScreen(g).some((n) => readsWindows(n.code));
 
+/** ウィンドウの上に積もるもの（箱「積もる」のように、動く前のふちも調べるもの） */
+export const pilesUp = (g: Graph & { html?: unknown }) => !g.html && onScreen(g).some((n) => /\bwindowTopWas\b/.test(stripComments(n.code)));
+
 /** 画面の下に、はしからはしまで付いているもの（タスクバー）は、ウィンドウではなく、地面とみる */
 const isGround = ([left, top, right, bottom]: Rect) => right - left > 0.9 && bottom > 0.995 && top > 0.8;
 /** 地面の高さ。タスクバーがあって、ほかのウィンドウにおおわれていなければ、その上のふち。無ければ、画面の下 */
@@ -49,6 +52,20 @@ const NONE = [0, 0, 0, 0];
 const SMOOTH = 0.35;
 /** raw：1回ならした速さ。speed：もう1回ならした速さ */
 type Going = { rect: Rect; raw: [number, number]; speed: [number, number] };
+/** 今のウィンドウが、前のどれだったか。from：前の並びの何番目か / whole：大きさが同じ（動いただけ）。前に無ければ null。
+ * 同じ大きさで、いちばん近いもの。大きさを変えている途中なら、左上か右上が同じもの */
+export function pairs(was: readonly Rect[], now: readonly Rect[]): ({ from: number; whole: boolean } | null)[] {
+  const size = (r: Rect, k: 0 | 1) => r[k + 2]! - r[k]!, off = (a: Rect, b: Rect) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+  const like = (a: Rect, b: Rect) => Math.abs(size(a, 0) - size(b, 0)) < 0.002 && Math.abs(size(a, 1) - size(b, 1)) < 0.004;
+  const rest = was.map((rect, from) => ({ rect, from }));
+  return now.map((rect) => {
+    const near = rest.filter((o) => like(o.rect, rect)).sort((a, b) => off(a.rect, rect) - off(b.rect, rect))[0];
+    const hit = near ?? rest.filter((o) => Math.min(Math.abs(o.rect[0] - rect[0]), Math.abs(o.rect[2] - rect[2])) < 0.002 && Math.abs(o.rect[1] - rect[1]) < 0.1)[0];
+    if (!hit) return null;
+    rest.splice(rest.indexOf(hit), 1);
+    return { from: hit.from, whole: !!near };
+  });
+}
 /** ウィンドウの動きを、1/60 秒ごとに追う。乗っているものを一緒に運び、急に動いたときに振り落とすのに使う */
 export class Drift {
   private last: Going[] | null = null;
@@ -57,16 +74,11 @@ export class Drift {
   }
   /** 1回分進める。ふちごとに、動いた分（ride の xy。画面の点にそろえてある）と、前の速さ・速さの変わり方（speed の xy と zw。1回に動く点の数）を出す */
   step(rects: readonly Rect[], w: number, h: number): Record<"windowLedge[0]" | "windowRide[0]" | "windowSpeed[0]", { four: Float32Array }> & { windowFloor: number } {
-    const ledge = ledgesOf(rects, w, h), ride = new Float32Array(LEDGES * 4), speed = new Float32Array(LEDGES * 4), rest = [...(this.last ?? [])];
-    const size = (r: Rect, k: 0 | 1) => r[k + 2]! - r[k]!, off = (a: Rect, b: Rect) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
-    const like = (a: Rect, b: Rect) => Math.abs(size(a, 0) - size(b, 0)) < 0.002 && Math.abs(size(a, 1) - size(b, 1)) < 0.004;
+    const ledge = ledgesOf(rects, w, h), ride = new Float32Array(LEDGES * 4), speed = new Float32Array(LEDGES * 4), last = this.last ?? [], found = pairs(last.map((o) => o.rect), rects);
     const x = (r: Rect) => Math.round(r[0] * 2 * w * DOTS), y = (r: Rect) => Math.ceil((1 - r[1]) * 2 * h * DOTS - 0.5);
-    const moves = rects.map((rect) => {
-      // どのウィンドウだったかは、同じ大きさで、いちばん近いもの。大きさを変えている途中なら、左上か右上が同じもの
-      const near = rest.filter((o) => like(o.rect, rect)).sort((a, b) => off(a.rect, rect) - off(b.rect, rect))[0];
-      const was = near ?? rest.filter((o) => Math.min(Math.abs(o.rect[0] - rect[0]), Math.abs(o.rect[2] - rect[2])) < 0.002 && Math.abs(o.rect[1] - rect[1]) < 0.1)[0];
+    const moves = rects.map((rect, i) => {
+      const pair = found[i], was = pair && last[pair.from], near = pair?.whole;
       if (!was) return { rect, raw: [0, 0] as [number, number], speed: [0, 0] as [number, number], ride: NONE, change: NONE };
-      rest.splice(rest.indexOf(was), 1);
       const go = [near ? (rect[0] - was.rect[0]) * 2 * w * DOTS : 0, (was.rect[1] - rect[1]) * 2 * h * DOTS];
       const ease = (from: number[], to: number[]) => from.map((v, k) => v + (to[k]! - v) * SMOOTH) as [number, number];
       const raw = ease(was.raw, go), now = ease(was.speed, raw);
@@ -84,3 +96,26 @@ export class Drift {
 /** 前のコマと今のコマの間を、k（0〜1）の所で分ける。数が違うときは、今のまま */
 export const between = (was: readonly Rect[], now: readonly Rect[], k: number): readonly Rect[] =>
   k >= 1 || was.length !== now.length ? now : now.map((r, i) => r.map((v, n) => was[i]![n]! + (v - was[i]![n]!) * k) as Rect);
+
+/** 立っているとみる、ふちとのずれ（JavaScript の箱の、画面の点）。小数の端数で、落ちてしまわないように */
+const NEARLY = 2;
+/** JavaScript の箱に渡す、ウィンドウの場所の道具（ADR 0052 判断8）。x・y・返す数は、ctx で描く場所と同じ数え方。
+ * windowTop：真下にある、いちばん近い上のふち（無ければ、画面の下かタスクバー）まで、あと何点か。地面より下では、とても大きい数
+ * windowMove：その点がふちに立っているとき、そのウィンドウが前のコマから動いた分。立っていなければ 0 */
+export function footing(was: readonly Rect[], now: readonly Rect[], w: number, h: number) {
+  const px = (rects: readonly Rect[]) => {
+    const all = ledgesOf(rects, w / 720, h / 720), list: { left: number; right: number; y: number; which: number }[] = [];
+    for (let i = 0; i < LEDGES && all[i * 4 + 1]! > all[i * 4]!; i++) list.push({ left: w / 2 + all[i * 4]! * 360, right: w / 2 + all[i * 4 + 1]! * 360, y: h / 2 - all[i * 4 + 2]! * 360, which: all[i * 4 + 3]! });
+    return list;
+  };
+  const ledges = px(now), floor = h / 2 - floorOf(now, h / 720) * 360, before = was === now ? [] : px(was), found = before.length ? pairs(was, now) : [];
+  return {
+    windowTop: (x: number, y: number) => Math.min(...[...ledges.filter((l) => x > l.left && x < l.right).map((l) => l.y), floor].map((top) => (top - y >= -NEARLY ? top - y : 99 * 360))),
+    windowMove(x: number, y: number) {
+      const on = before.find((l) => x > l.left && x < l.right && Math.abs(l.y - y) <= NEARLY), i = on ? found.findIndex((p) => p?.from === on.which) : -1;
+      if (!on || i < 0) return { x: 0, y: 0 };
+      const [a, b] = [was[on.which]!, now[i]!];
+      return { x: found[i]!.whole ? (b[0] - a[0]) * w : 0, y: (b[1] - a[1]) * h };
+    },
+  };
+}

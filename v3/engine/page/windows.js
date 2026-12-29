@@ -6,7 +6,10 @@ let 手前 = canvas;
   const 置く = () => Object.assign(板.style, { left: `${窓[0] * 100}%`, top: `${窓[1] * 100}%`, width: `${(窓[2] - 窓[0]) * 100}%`, height: `${(窓[3] - 窓[1]) * 100}%` });
   板.style.cssText = `position: fixed; box-sizing: border-box; border: 1px solid #5b6b80; border-radius: 8px; background: linear-gradient(#33415a 28px, #1b2433 28px); cursor: grab; touch-action: none`;
   置く();
-  板.addEventListener("pointerdown", (e) => 板.setPointerCapture(e.pointerId));
+  板.addEventListener("pointerdown", (e) => {
+    板.setPointerCapture(e.pointerId);
+    if (始まり !== null && !触れる) e.stopPropagation();   // 出ている間につかんだだけなら、「叩く」にしない
+  });
   板.addEventListener("pointermove", (e) => {
     if (!板.hasPointerCapture(e.pointerId)) return;
     e.stopPropagation();   // つかんでいる指で、上に積もったものを払わない
@@ -52,4 +55,31 @@ const ウィンドウの動き = (w, h, 進み, 初め) => {
     speed.set(動いた[ふち[n * 4 + 3]].勢い, n * 4);
   }
   return { ...渡す, "windowRide[0]": ride, "windowSpeed[0]": speed };
+};
+
+/** JavaScript の箱に渡す道具。数え方は、ctx で描く場所と同じ
+ * windowTop(x, y)：真下にある、いちばん近い上のふち（無ければ、画面の下）まで、あと何点か。画面の下より下では、とても大きい数
+ * windowMove(x, y)：その点がふちに立っているとき、そのウィンドウが、前のコマから動いた分。立っていなければ 0 */
+let 立つコマ = null, 前の並び = null, 今の並び = null;
+const 足もと = (今) => {
+  const { w, h } = 今;
+  if (立つコマ !== 今) {   // 1コマに1回だけ、場所を写す。出た直後は、動いていないことにする
+    前の並び = 立つコマ && 今.time > 立つコマ.time ? 今の並び : null;
+    今の並び = ウィンドウ.map((窓) => [...窓]);
+    立つコマ = 今;
+  }
+  const 点で = (並び) => {
+    const ふち = ウィンドウのふち(w / 720, h / 720, 並び)["windowLedge[0]"];
+    return Array.from({ length: COUNT }, (_, i) => ふち.slice(i * 4, i * 4 + 4)).filter(([左, 右]) => 右 > 左).map(([左, 右, 上, 何番目]) => ({ 左: w / 2 + 左 * 360, 右: w / 2 + 右 * 360, 上: h / 2 - 上 * 360, 何番目 }));
+  };
+  const 今のふち = 点で(今の並び), 前のふち = 前の並び ? 点で(前の並び) : [];
+  return {
+    windowTop: (x, y) => Math.min(...[...今のふち.filter((f) => x > f.左 && x < f.右).map((f) => f.上), h].map((上) => (上 - y >= -2 ? 上 - y : 99 * 360))),
+    windowMove(x, y) {
+      const 立つ = 前のふち.find((f) => x > f.左 && x < f.右 && Math.abs(f.上 - y) <= 2);
+      if (!立つ) return { x: 0, y: 0 };
+      const 前 = 前の並び[立つ.何番目], 後 = 今の並び[立つ.何番目];
+      return { x: (後[0] - 前[0]) * w, y: (後[1] - 前[1]) * h };
+    },
+  };
 };

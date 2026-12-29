@@ -27,6 +27,21 @@ test("頼む文は短く、頼んだ種類の書き方と、お願いだけが�
   expect(TOOLS.filter((t) => askNewBox("", "image").includes(`- ${t.say}`)).map((t) => t.name), "場面まるごとの道具は、教えない").not.toContain("city");
   expect(askNewBox("", "image")).toContain("- float noise(float2 p)");
 });
+test("ウィンドウの場所の説明は、お願いか、直してもらうコードが使うときだけ入れる", () => {
+  const has = (s: string) => s.includes("windowTop(x, y)");
+  expect(["ウィンドウの上を歩くネコ", "タスクバーの上に草", "雪が積もる", "窓の上に座るカエル", ""].map((w) => has(askNewBox(w, "image")))).toEqual([true, true, true, true, true]);
+  expect(["雨の窓", "雪の積もった地面", "花"].map((w) => has(askNewBox(w, "image")))).toEqual([false, false, false]);
+  expect([has(askNewBox("ウィンドウの上のネコ", "number")), has(askFixBox("ネコ", "image", "// ネコ\nfunction draw(ctx, windowTop) {}", []))]).toEqual([false, true]);
+  for (const w of ["", "花"]) expect(askNewBox(w, "image")).not.toMatch(/\{\{/);
+});
+test("ウィンドウの場所の道具を、draw の引数に書き忘れた答えは、足して読む", () => {
+  const cat = (args: string, body: string) => readNewBox("// ネコ：歩くネコ\nfunction draw(" + args + ") {\n" + body + "\n}", "image")!, names = (b: Parameters<typeof boxOf>[0]) => boxOf(b).args.map((a) => a.name);
+  const b = cat("\n  ctx, w,\n  size  // 大きさ 1..9 = 5：大きいほど大きい\n", "const m = windowMove(1, 2), far = windowTop(1, 2); ctx.fillRect(m.x, far, size, w);");
+  expect([b.problem, b.knobs, names(b)]).toEqual([null, 1, ["windowTop", "windowMove", "ctx", "w", "size"]]);
+  expect(() => new Function(b.code)).not.toThrow();
+  expect(names(cat("ctx, windowTop", "ctx.fillRect(0, windowTop(1, 2), 9, 9);")), "書いてあれば、そのまま").toEqual(["ctx", "windowTop"]);
+  expect(names(cat("ctx", "const windowTop = () => 5; ctx.fillRect(0, windowTop(), 9, 9); // windowMove(1, 2)")), "自分で作った同じ名前と、コメント").toEqual(["ctx"]);
+});
 test("手本は、そのまま箱として読める", () => {
   for (const [type, text] of SAMPLES) for (const code of exampleOf(text)) {
     const b = readNewBox("```\n" + code + "```", type)!;
@@ -61,7 +76,7 @@ test("箱1つ分でない答えは読まず、気になるところは、置く�
 test("直してもらう文には、書き方と、前の答えと、まちがいが入る。足した道具の中身は、入れない", () => {
   const b = readNewBox(FLOWER.replace("length(uv)", "lenth(uv)"), "image")!, line = b.code.split("\n").findIndex((l) => l.includes("lenth")) + 1;
   const s = askFixBox("花がほしい", "image", b.code, [{ line, text: "「lenth」の名前が違うかもしれません", raw: "" }]);
-  expect(s.startsWith(askNewBox("", "image").split("## お願い")[0]!.trimEnd())).toBe(true);
+  expect(s.startsWith(askNewBox("花がほしい", "image").split("## お願い")[0]!.trimEnd())).toBe(true);
   expect(s).toContain("「float a = step(lenth(uv) + noise(uv * 4.0) * 0.1, size);」の行：「lenth」");
   expect(s).toContain("もとのお願い：花がほしい");
   expect(s).not.toContain("float noise(float2 p) {");

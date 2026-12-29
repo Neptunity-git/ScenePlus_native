@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { howOf } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, toOf, valueOf, type Graph } from "../engine/graph";
 import { demoOf, PARTS, starter } from "../engine/parts";
-import { SAMPLES, TOUCHES } from "../engine/samples";
+import { PILES, SAMPLES, TOUCHES } from "../engine/samples";
 import { readCode, toCode } from "../studio/code/code";
 import { CODE_FIRST, CODE_LAST } from "../studio/ask/answer";
 import { askChangeHtml, askNewHtml } from "../studio/ask/html";
@@ -319,6 +319,12 @@ test("「触って遊ぶもの」の説明も、お願いに関係があると�
   for (const w of ["", "くもったガラスを、指でなぞると、外が見える", "石をこすったら金が出る", "さわると融ける氷", "マウスで掘れる地面", "なでると毛が寝る"]) expect(has(askText(w)), w).toEqual([true, true]);
   for (const w of ["ハートがほしい", "連打すると割れる風船", "さわやかな風", "雪の夜"]) expect(has(askText(w)), w).toEqual([false, false]);
   expect(has(askText("もっと青く", TOUCHES[0]!)), "いまのエフェクトが、触って遊ぶもの").toEqual([true, true]);
+});
+test("「開いているウィンドウを使うもの」の説明も、お願いに関係があるときだけ入る（ADR 0052 判断8）", () => {
+  const has = (s: string) => [s.includes("windowTop(x, y)"), s.includes("用意された箱「積もる」を使う")];
+  for (const w of ["", "ウィンドウの上をカエルが跳ねる", "落ち葉が積もる", "アプリの窓の上に草"]) expect(has(askText(w)), w).toEqual([true, true]);
+  for (const w of ["ハートがほしい", "雨の窓", "雪の積もった地面を、なぞると、草が生えてくる"]) expect(has(askText(w)), w).toEqual([false, false]);
+  expect(has(askText("もっと青く", PILES[0]!)), "いまのエフェクトが、積もるもの").toEqual([true, true]);
 });
 test("どの頼む文も、コードの注文で始まり、コードの注文で終わる（絵の言葉で終わると、画像が返ってくる。ADR 0046）", () => {
   const g = { name: "あ", ...starter() }, n = g.nodes.find((x) => x.name === "波紋")!, bad = [{ line: 1, text: "だめ", raw: "" }], page = { ...g, html: { name: "あ", text: "<html></html>" } } as unknown as Parameters<typeof askChangeHtml>[1];
