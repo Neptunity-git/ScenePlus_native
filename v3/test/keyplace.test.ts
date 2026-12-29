@@ -34,5 +34,6 @@ test("箱の口と、書き出し。表は、使うときだけ HTML に入る",
   const html = (id: string) => { const made = toHtml(effect(id)); if ("problem" in made) throw new Error(made.problem); return made.html; };
   for (const id of ["box:keySpot", "box:toKey"]) expect(html(id)).toContain("KeyQ: [0.042, 0.25]");
   expect(html("box:ripple")).not.toContain("KeyQ");
-  expect(JSON.stringify(toUnity(effect("box:toKey")))).toContain("叩いたキーの場所（keyPlace）は、いつも真ん中");
+  // Unity では、スクリプトが押した所・ぶつかった所を渡す。付けないときだけ、真ん中
+  expect(JSON.stringify(toUnity(effect("box:toKey")))).toContain("スクリプトが無いときに、決まった値になるもの：\\n//   ・叩いたキーの場所（keyPlace）は、いつも真ん中");
 });

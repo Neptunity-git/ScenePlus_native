@@ -124,13 +124,43 @@ vec2 touch(vec2 uv, float size) { return touchHow.xy * touchNear(uv, size); }
 float touchMove(vec2 uv, float size) { return touchHow.x * touchNear(uv, size); }
 float touchRight(vec2 uv, float size) { return touchHow.z * touchNear(uv, size); }
 float touchMiddle(vec2 uv, float size) { return touchHow.w * touchNear(uv, size); }`;
+/** Unity 用の、上の2つ（V21）。絵と触った所は、一緒に書き出すスクリプト（unity/ScenePlusTouch.cs）が渡す。スクリプトが無ければ、何も触っていない絵になる。
+ * 同時にいくつもの物がぶつかるので、触った線は FINGERS 本まで受け取る */
+export const FINGERS = 8;
+const unityKeptPart = (i: number) => `sampler2D _SPKeep${i};
+float4 _SPKeep${i}_TexelSize;
+float4 box${i}_out(float2 uv) {
+  if (_SPOn < 0.5) return float4(0.0, 0.0, 0.0, 0.0);
+  float2 size = _SPKeep${i}_TexelSize.zw, s = (uv / screenEdge * 0.5 + 0.5) * size - 0.5, f = frac(s), i = floor(s) + 0.5;
+  float2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  float2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 1.0 + w1 / g0) / size, b = (i + 1.0 + w3 / g1) / size;
+  return (tex2Dlod(_SPKeep${i}, float4(a, 0.0, 0.0)) * g0.x + tex2Dlod(_SPKeep${i}, float4(b.x, a.y, 0.0, 0.0)) * g1.x) * g0.y
+       + (tex2Dlod(_SPKeep${i}, float4(a.x, b.y, 0.0, 0.0)) * g0.x + tex2Dlod(_SPKeep${i}, float4(b, 0.0, 0.0)) * g1.x) * g1.y;
+}`;
+const unityMemoryHead = (i: number) => `float4 last${i}(float2 p) { return tex2Dlod(_SPWas, float4(p / screenEdge * 0.5 + 0.5, 0.0, 0.0)); }
+// 触った所。前の場所（xy）から、いまの場所（zw）までの線で受け取る。強さは、なぞる・左・右・ホイールの順
+float4 _SPLine[${FINGERS}];
+float4 _SPHow[${FINGERS}];
+float4 touchAll(float2 uv, float size) {
+  float4 most = float4(0.0, 0.0, 0.0, 0.0);
+  for (int k = 0; k < ${FINGERS}; k++) {
+    float2 q = uv - _SPLine[k].xy, w = _SPLine[k].zw - _SPLine[k].xy;
+    float d = length(q - w * saturate(dot(q, w) / max(dot(w, w), 1e-6)));
+    most = max(most, _SPHow[k] * (1.0 - smoothstep(0.25, 1.0, d / max(size, 0.001))));
+  }
+  return most;
+}
+float2 touch(float2 uv, float size) { return touchAll(uv, size).xy; }
+float touchMove(float2 uv, float size) { return touchAll(uv, size).x; }
+float touchRight(float2 uv, float size) { return touchAll(uv, size).z; }
+float touchMiddle(float2 uv, float size) { return touchAll(uv, size).w; }`;
 /** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
  * own は、いま描こうとしている、前のコマを覚える箱。それだけはコードを動かし、ほかの覚える箱は、描いておいた絵を読む */
 function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): string {
   const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
   if (n.kind === "js") return jsPart(n, past);
-  if (n.id === own) lines.push(memoryHead(i));
-  else if (keeps(n)) return keptPart(i);
+  if (n.id === own) lines.push(unity ? unityMemoryHead(i) : memoryHead(i));
+  else if (keeps(n)) return unity ? unityKeptPart(i) : keptPart(i);
   let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
@@ -194,8 +224,8 @@ const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0
   const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => n.kind === "hlsl" && readsWindows(n.code));
   return [...(windows ? [WINDOWS] : []), ...list.map((n) => part(n, wires, past, unity, own))];
 };
-/** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る */
-export const unityParts = (g: Graph, id: number) => partsOf(g, [id], false, true).join("\n");
+/** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る。own は、前のコマを覚える箱の、次の1コマを描くとき */
+export const unityParts = (g: Graph, id: number, own = 0) => partsOf(g, [id], false, true, own).join("\n");
 
 const FINISH = `
 vec4 finish(vec4 c) {

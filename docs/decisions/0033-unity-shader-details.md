@@ -2,6 +2,7 @@
 
 - 日付: 2026-12-18
 - 状態: 採用中（判断1・2は発案者が選んだ。ほかは Claude が決めて作った。2026-12-22 に発案者が、Unity で使えることを確かめた）
+- 変わったところ：板のほうは、触ると反応するスクリプトも付けて、`.unitypackage` で渡すようにした（[ADR 0053](0053-unity-touch-package.md)。発案者の確認待ち）
 - 補うもの：[ADR 0008](0008-ai-code-box-and-unity-export.md) 判断1・5（Built-in の Unlit の `.shader` 1つ。持っていけないものは決まった値にする）、
   [ADR 0028](0028-image-sequence-export.md) 判断3（`.shader` は HLSL の箱だけで作ったものに限る）。backlog V9 の (4)
 

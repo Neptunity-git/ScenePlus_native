@@ -27,6 +27,7 @@ import { FilmDialog, useFilmOut } from "./export/FilmOut";
 import { UnityDialog, type UnityState } from "./export/UnityOut";
 import type { Sky } from "../engine/sky";
 import { shaderName, skyName, toUnity } from "../engine/unity";
+import { packName, unityPack } from "../engine/unitypack";
 import { SkyDialog } from "./export/SkyOut";
 import * as F from "./panel/folders";
 import { toolsIn } from "./ask/html";
@@ -480,7 +481,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     const now = makingNow.current, effect = now?.kept && now.h.now.id === id ? now.h.now : effectOf(id);
     if (effect) void film.start(effect);
   };
-  // Unity の .shader（ADR 0033）。JavaScript の箱があれば、画像の書き出しをすすめる
+  // Unity に入れるもの（ADR 0033・0053）。背景は .shader、板のほうは、触ると反応するスクリプトも付けた .unitypackage。JavaScript の箱があれば、画像の書き出しをすすめる
   // around は、ワールドの背景にするとき（ADR 0035）。ask なら、先に見回して確かめてもらう
   const exportUnity = async (id: string, around?: Sky | "ask") => {
     (document.activeElement as HTMLElement | null)?.blur();
@@ -493,7 +494,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       // 1枚描いてみて、動かないものは書き出さない
       if (!(await monitor.current?.shot(effect))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
       if (around === "ask") return setSkying(effect);
-      setUnity({ id, name, made: await backend.exportShader(sky ? `${effect.name}（背景）` : effect.name, r.shader), fixed: r.fixed, sky: !!sky });
+      setUnity({ id, name, made: sky ? await backend.exportShader(`${effect.name}（背景）`, r.shader) : await backend.exportUnity(packName(effect), await unityPack(effect, r.shader)), fixed: r.fixed, sky: !!sky });
     } catch (why) {
       say(`書き出せませんでした：${(why as Error).message}`);
     } finally {

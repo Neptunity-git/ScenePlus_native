@@ -37,6 +37,8 @@ export const commands = {
 	exportHtml: (name: string, html: string, again: boolean, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_html", { name, html, again }, options)),
 	/** Unity の .shader を「ダウンロード」に置く（ADR 0033）。同じ名前があれば、上書きせずに番号を付ける */
 	exportShader: (name: string, text: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_shader", { name, text }, options)),
+	/** Unity に入れる .unitypackage を「ダウンロード」に置く（ADR 0053）。data は base64 */
+	exportUnity: (name: string, data: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("export_unity", { name, data }, options)),
 	/** 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる */
 	startFrames: (name: string, options?: InvokeOptions) => typedError<Exported, string>(__TAURI_INVOKE("start_frames", { name }, options)),
 	/** 連番画像のフォルダに、1つ置く。data は base64 */

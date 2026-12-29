@@ -1543,9 +1543,9 @@ async function touching() {
   check("ホイールを押すと、まわりまで一気に融ける", await eventually(async () => (seen = [corner, (await bright(FAR))[0]])[0] > 90 && seen[1] < 60, null, 8), seen);
   await shot("86-middle");
   check("受け取る操作と、遊び方が、右下に出る", await text(".detail").then((t) => t.includes("左クリック・右クリック・ホイールクリック・ホイールは、エフェクトが受け取ります") && t.includes("右クリックで戻す")), await text(".detail"));
-  await exportAs("Unity");
+  const [unityFile] = await Promise.all([page.waitForEvent("download"), exportAs("Unity")]);
   await page.locator("dialog[open]").waitFor();
-  check("Unity には、まだ書き出せないと知らせる", (await text("dialog[open]")).includes("前のコマを覚える箱"), await text("dialog[open]"));
+  check("触る素材も、Unity に入れるファイルになり、置き方が出る", /^ScenePlus_\w+\.unitypackage$/.test(unityFile.suggestedFilename()) && fs.readFileSync(await unityFile.path()).subarray(0, 2).toString("hex") === "1f8b" && (await text("dialog[open]")).includes("ダブルクリック"), [unityFile.suggestedFilename(), await text("dialog[open]")]);
   await shot("82-unity");
   await page.keyboard.press("Escape");
   await open("中身を変えて、自分のものにする");

@@ -38,7 +38,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 | `editor/` | エディター：ノードの画面・道具箱・枠 | `Nodes.tsx` と `layout.ts`（置き場所の計算）・`Make.tsx`（上の帯と右の欄）・`edit.ts`（箱と線の変え方）・`history.ts`・`Workspace.tsx` と `dock.ts`（動かせる枠）・`Toolbox.tsx`・`Tile.tsx`・`kinds.ts`・`shelf.ts`（自分の箱）・`Join.tsx`（線を放すと出る小窓）・`HtmlPane.tsx`（HTML をまるごとの画面） |
 | `code/` | コードを書く欄 | `Script.tsx` と `code.ts`（つなぎ方のコード）・`BoxCode.tsx`（箱のコード）・`CodeArea.tsx`・`suggest.ts`（補完）・`words.ts`（言葉と説明） |
 | `ask/` | 生成AI に頼む文と、答えの読み取り | ノードごと：`AskAi.tsx`・`draft.ts`・`guide.md`（質感・反応・形の箱に分けて作らせる。[ADR 0047](../docs/decisions/0047-split-works-into-skin-reaction-shape.md)。答えの書き間違いの読み替えと、形を立体に見せる道具は [ADR 0048](../docs/decisions/0048-shape-tools-and-forgiving-reader.md)）。素材1つ：`material.ts`・`material/`（頼む文と、AI に呼ばせる道具の関数）。箱1つ：`AskBox.tsx`・`newbox.ts`・`box/`（[ADR 0038](../docs/decisions/0038-ask-ai-for-a-new-box.md)）。HTML：`html.ts`・`html/ask.md`。箱1つと作品の両方で、要るときだけ入れる：`windows.md`（ウィンドウの場所の使い方。[ADR 0052](../docs/decisions/0052-pile-on-open-windows.md) 判断8）。どれでも使う：`AskParts.tsx`・`answer.ts` |
-| `export/` | 書き出しと、もらったファイル | `pack.ts`（箱のデータを入れる・読む）・`Files.tsx`・`ExportMenu.tsx`・`FilmOut.tsx`（連番画像）・`UnityOut.tsx`・`SkyOut.tsx`（ワールドの背景） |
+| `export/` | 書き出しと、もらったファイル | `pack.ts`（箱のデータを入れる・読む）・`Files.tsx`・`ExportMenu.tsx`・`FilmOut.tsx`（連番画像）・`UnityOut.tsx`（Unity に入れる `.unitypackage`。中身は `engine/unity.ts`・`engine/unitypack.ts`・`engine/unity/ScenePlusTouch.cs`。[ADR 0053](../docs/decisions/0053-unity-touch-package.md)）・`SkyOut.tsx`（ワールドの背景） |
 | `common/` | あちこちで使うもの | `effects.ts`（作ったエフェクト）・`Monitor.tsx`・`trying.ts`（画面に出してみる）・`Header.tsx`・`Name.tsx`・`Tips.tsx`・`Toast.tsx` |
 
 `app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
