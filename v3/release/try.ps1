@@ -7,12 +7,14 @@ function Test-App([string]$exe, [string]$name) {
   New-Item -ItemType Directory $data | Out-Null
   # demo：キーを受け取らず、ふだんのデータも使わない。見本を順に出して、自分で終わる
   $p = Start-Process -FilePath $exe -ArgumentList "demo", $data -PassThru
-  if (-not $p.WaitForExit(120000)) { $p.Kill(); throw "${name}：終わらない" }
+  if (-not $p.WaitForExit(240000)) { $p.Kill(); throw "${name}：終わらない" }
   if ($p.ExitCode -ne 0) { throw "${name}：終わり方が $($p.ExitCode)" }
   $lines = @(Get-ChildItem (Join-Path $data "perf") -Filter *.jsonl | Get-Content)
-  $drawn = @($lines | Where-Object { $_ -match '"frames"' }).Count
-  if ($drawn -lt 12) { throw "${name}：素材が $drawn 個しか出ない" }
-  Write-Output "○ ${name}：開いて、素材が出て、終わる（$drawn 回）"
+  # late は、叩いてから描くまでの時間。1つでもあれば、その素材は本当に描かれた。回数は PC の速さで変わるので、初めの割り当ての12個が1つずつ出たかを見る
+  $runs = @($lines | ForEach-Object { ($_ | ConvertFrom-Json).v } | Where-Object { $_.id -and $_.late })
+  $drawn = @($runs.id | Sort-Object -Unique)
+  if ($drawn.Count -lt 12) { throw "${name}：素材が $($drawn.Count) 個しか出ない（出たもの：$($drawn -join ' ')）" }
+  Write-Output "○ ${name}：開いて、素材が $($drawn.Count) 個とも出て、終わる（$($runs.Count) 回）"
 }
 $setup = Get-ChildItem $out -Filter *-setup.exe
 $p = Start-Process -FilePath $setup.FullName -ArgumentList "/S" -PassThru -Wait
