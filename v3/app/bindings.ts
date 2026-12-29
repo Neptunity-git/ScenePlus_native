@@ -60,6 +60,8 @@ export const commands = {
 	setOnScreen: (effects: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("set_on_screen", { effects }, options),
 	/** 出ているエフェクトが使う、マウスの操作。どれかを使っている間は、変わらなくても1秒ごとに言ってくる */
 	catchMouse: (catches: Catches, options?: InvokeOptions) => __TAURI_INVOKE<void>("catch_mouse", { catches }, options),
+	/** 出ているエフェクトが、開いているウィンドウの場所を使うか。使っている間は、変わらなくても1秒ごとに言ってくる */
+	watchWindows: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_windows", { on }, options),
 	reportProblem: (problem: Problem, options?: InvokeOptions) => __TAURI_INVOKE<void>("report_problem", { problem }, options),
 	/** 速さの記録（--perf のときだけ残る） */
 	perfNote: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_note", { line }, options),
@@ -78,6 +80,7 @@ export const events = {
 	prepare: makeEvent<Prepare, Prepare>("prepare"),
 	problem: makeEvent<Problem, Problem>("problem"),
 	takeDown: makeEvent<TakeDown, TakeDown>("take-down"),
+	windowsMoved: makeEvent<WindowsMoved, WindowsMoved>("windows-moved"),
 };
 
 /** Built-in Tauri events */
@@ -390,6 +393,12 @@ export type Why =
 "stopped" | "typing" | "picking" | "making" | 
 /**  見分けられないので、文字が打てるほうにしている */
 "unknown";
+
+/**  開いているウィンドウの場所が変わった。使うエフェクトが出ている間だけ知らせる */
+export type WindowsMoved = {
+	/**  左・上・右・下。透明な画面の左上が 0,0、右下が 1,1。手前から順 */
+	rects: ([number, number, number, number])[],
+};
 
 /**  線。from の箱の出口 out から、to の箱の入口 slot へ */
 export type Wire = {

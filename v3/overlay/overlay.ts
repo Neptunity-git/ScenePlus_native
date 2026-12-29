@@ -5,6 +5,7 @@ import { SAMPLES } from "../engine/samples";
 import type { PageHost } from "../engine/pages";
 import { Stage } from "../engine/stage";
 import type { Touch } from "../engine/touch";
+import { usesWindows } from "../engine/windows";
 
 const start = await commands.startOverlay();
 const known = new Map<string, Effect>([...SAMPLES, ...start.mine].map((e) => [e.id, e]));
@@ -20,7 +21,7 @@ const stage = new Stage(document.body, { src: "http://fx.boxes.localhost/" }, pa
     if (shown === now.join("\n")) return;
     shown = now.join("\n");
     void commands.setOnScreen(now);
-    askMouse();
+    ask();
   },
   onProblem: (id, line, text) => void commands.reportProblem({ id, line, text }),
   onStat: (id, stat) => void (start.perf && commands.perfNote(JSON.stringify({ id, ...stat }))),
@@ -32,7 +33,18 @@ function askMouse() {
   if (used.size || asking) void commands.catchMouse({ left: has("left"), right: has("right"), middle: has("middle"), wheel: has("wheel") });
   asking = used.size > 0;
 }
-setInterval(askMouse, 1000);
+/** ウィンドウの場所を使うものが出ている間だけ、調べてもらう */
+let watching = false;
+function askWindows() {
+  const on = stage.shown().some((id) => { const e = known.get(id); return !!e && usesWindows(e); });
+  if (on || watching) void commands.watchWindows(on);
+  watching = on;
+}
+function ask() {
+  askMouse();
+  askWindows();
+}
+setInterval(ask, 1000);
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
 const prepare = () => stage.prepare([...using.flatMap((id) => known.get(id) ?? []), ...[...known.values()].filter((e) => !using.includes(e.id))], using.length);
 prepare();
@@ -41,6 +53,7 @@ await events.keyHit.listen(({ payload: { code, down, effects, mouse, at } }) => 
   for (const id of effects) down ? stage.press(id, code, mouse, at) : stage.release(id, code);
 });
 await events.mouseMoved.listen(({ payload }) => stage.mouse(payload.mouse, payload.touch as Touch, payload.wheel));
+await events.windowsMoved.listen(({ payload }) => stage.windows(payload.rects));
 await events.prepare.listen(({ payload }) => {
   using = payload.effects;
   prepare();
@@ -48,7 +61,7 @@ await events.prepare.listen(({ payload }) => {
 await events.effectSaved.listen(({ payload: { effect } }) => {
   known.set(effect.id, effect);
   prepare();
-  askMouse();
+  ask();
 });
 await events.effectRemoved.listen(({ payload }) => {
   known.delete(payload.id);

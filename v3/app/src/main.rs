@@ -24,6 +24,7 @@ mod shelf;
 mod store;
 mod tap;
 mod tools;
+mod windows_seen;
 
 use board::{Board, Settings};
 use boxes::MyBox;
@@ -99,6 +100,13 @@ struct MouseMoved {
     /// 前に知らせてから、ホイールを回した目盛り。上へ回すと +
     #[specta(type = specta_typescript::Number)]
     wheel: f64,
+}
+/// 開いているウィンドウの場所が変わった。使うエフェクトが出ている間だけ知らせる
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
+struct WindowsMoved {
+    /// 左・上・右・下。透明な画面の左上が 0,0、右下が 1,1。手前から順
+    #[specta(type = Vec<(specta_typescript::Number, specta_typescript::Number, specta_typescript::Number, specta_typescript::Number)>)]
+    rects: Vec<windows_seen::Part>,
 }
 /// 使うエフェクトが変わった。先に用意しておく
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
@@ -387,6 +395,11 @@ fn catch_mouse(saved: State<Saved>, catches: click::Catches) {
         saved.note(&serde_json::json!({ "catch": catches }));
     }
 }
+/// 出ているエフェクトが、開いているウィンドウの場所を使うか。使っている間は、変わらなくても1秒ごとに言ってくる
+#[tauri::command]
+fn watch_windows(on: bool) {
+    windows_seen::want(on);
+}
 fn start_mouse(app: AppHandle) {
     std::thread::spawn(move || {
         let mut last = None;
@@ -455,10 +468,11 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             start_overlay,
             set_on_screen,
             catch_mouse,
+            watch_windows,
             report_problem,
             perf_note
         ])
-        .events(collect_events![KeyHit, MouseMoved, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
+        .events(collect_events![KeyHit, MouseMoved, WindowsMoved, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
 }
 
 // ───── はじめ ─────
@@ -539,6 +553,10 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     open_overlay(app, args, &web, screen)?;
     let panel = open_panel(app, args, &web, full, !is_demo)?;
     start_mouse(h.clone());
+    let to = h.clone();
+    windows_seen::start(move |rects| {
+        let _ = WindowsMoved { rects }.emit(&to);
+    });
     focus::start(h.clone(), panel);
     if is_demo {
         run_demo(h);

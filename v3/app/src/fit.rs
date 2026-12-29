@@ -67,7 +67,7 @@ fn target() -> Option<RECT> {
 fn window() -> HWND {
     HWND(WINDOW.load(Relaxed) as _)
 }
-fn now_rect() -> RECT {
+pub fn now_rect() -> RECT {
     let mut r = RECT::default();
     unsafe {
         let _ = GetWindowRect(window(), &mut r);

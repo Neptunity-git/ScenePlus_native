@@ -12,7 +12,7 @@ if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pi
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts"), { TOUCHES } = await load("engine/samples/index.ts");
+const { ALL, named } = await load("test/cases.ts"), { usesWindows } = await load("engine/windows.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts"), { TOUCHES } = await load("engine/samples/index.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
 const browser = await edge("--lang=en-US");
 
@@ -109,7 +109,7 @@ try {
   for (const [i, effect] of part === "clock" ? [] : ALL.entries()) {
     const { url } = await write(effect.name, effect);
     for (const [width, height] of i < 7 ? [[640, 360], [390, 700]] : [[640, 360]]) {
-      const size = { at: shotOf(effect), width, height }, mine = await inApp(effect, size), { png, errors } = await inPage(url, size, touchable(effect));
+      const size = { at: shotOf(effect), width, height }, mine = await inApp(effect, size), { png, errors } = await inPage(url, size, touchable(effect) && !usesWindows(effect));
       const diff = mine ? await compare(mine, png) : null, ok = !!diff && diff.rate <= SAME && diff.painted > 0 && !errors.length;
       pairs++;
       if (diff?.most === 0) same++;
