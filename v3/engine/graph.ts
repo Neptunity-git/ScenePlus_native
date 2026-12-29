@@ -43,7 +43,7 @@ export const MARK: Record<PortType, string> = { image: "■", number: "●", col
 export const TYPE_NAME: Record<PortType, string> = { image: "絵", number: "数", color: "色" };
 const OF_HLSL: Record<string, PortType> = { sampler2D: "image", float4: "image", float: "number", float3: "color" };
 /** JavaScript の箱に、本体が渡すもの。これ以外の引数は、変えられる値になる（ADR 0011 判断1） */
-export const GIVEN = ["ctx", "w", "h", "time", "dt", "keyTime", "keyCount", "keyHeld", "mouse", "mouseWheel", "endTime", "close"];
+export const GIVEN = ["ctx", "w", "h", "time", "dt", "keyTime", "keyCount", "keyHeld", "keyPlace", "mouse", "mouseWheel", "endTime", "close"];
 
 /** HLSL の箱が、この名前の絵の入口を持っていたら、1コマ前の自分の絵が届く（ADR 0049 判断3）。線はつなげない */
 export const LAST = "lastFrame";

@@ -2,6 +2,7 @@
 // 透明な画面と、パネルの中の見本（MONITOR・一覧の絵）の両方で使う。Tauri の機能は使わない。
 import { onlyValuesDiffer, shotOf, type Effect } from "./effect";
 import type { FilmPart } from "./film";
+import { placeOf } from "./keyplace";
 import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
 import type { PageNote } from "./page-messages";
 import { cardFace, MAX_WARM, Pages, type PageHost, type Visit } from "./pages";
@@ -146,7 +147,7 @@ export class Stage {
     if (this.isPage(id)) this.pages.press(id, key, mouse, ++this.front);
     else {
       this.frame.style.zIndex = String(++this.front);
-      this.send({ t: "press", id, mouse, at });
+      this.send({ t: "press", id, mouse, place: placeOf(key, mouse), at });
     }
     this.to.onCount?.(this.on.size);
   }

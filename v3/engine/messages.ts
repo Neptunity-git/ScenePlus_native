@@ -41,7 +41,7 @@ export type ToWorker =
   | { t: "lab"; m: ToLab }
   | { t: "size"; width: number; height: number }
   | { t: "tune"; effect: Effect }
-  | { t: "press"; mouse: At; /** キーが押された時刻（1970年からのミリ秒）。速さを測るときだけ使う */ at: number }
+  | { t: "press"; mouse: At; /** 叩いたキーの場所 */ place: At; /** キーが押された時刻（1970年からのミリ秒）。速さを測るときだけ使う */ at: number }
   | { t: "release" }
   | Moved
   | { t: "hurry" }
@@ -73,7 +73,7 @@ export type ToBoxes =
   | { t: "unfilm"; n: number }
   | { t: "lab"; m: ToLab | { t: "close" } }
   | Moved
-  | { t: "press"; id: string; mouse: At; at: number }
+  | { t: "press"; id: string; mouse: At; place: At; at: number }
   | { t: "release" | "hurry" | "stop"; id: string };
 /** 小窓から */
 export type FromBoxes =

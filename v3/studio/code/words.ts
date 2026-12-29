@@ -17,12 +17,13 @@ export const GIVEN_TIPS: Record<string, string> = {
   keyTime: "最後に叩いてからの秒。叩いた瞬間が 0",
   keyCount: "叩いた回数",
   keyHeld: "キーを押している間は 1、離すと 0",
+  keyPlace: "最後に叩いたキーの、キーボードの中での場所。keyPlace.x が横、keyPlace.y が縦。数え方は mouse と同じ",
   mouse: "マウスの場所。mouse.x が横、mouse.y が縦",
   mouseWheel: "エフェクトが出てから、ホイールを回した目盛りの数。上へ回すと増え、下へ回すと減る。-10〜10",
   endTime: "終わり始めてからの秒。まだなら 0。終わりの動きを作るのに使う",
   close: "close() と呼ぶと、エフェクトが自分で終わる",
 };
-export const HLSL_GIVEN = ["time", "keyTime", "keyCount", "keyHeld", "mouse", "mouseWheel", "endTime"];
+export const HLSL_GIVEN = ["time", "keyTime", "keyCount", "keyHeld", "keyPlace", "mouse", "mouseWheel", "endTime"];
 
 export const HLSL_FUNCTIONS = read(`
   sin(x)                 波のように -1〜1 を行ったり来たりする。6.28 で1周

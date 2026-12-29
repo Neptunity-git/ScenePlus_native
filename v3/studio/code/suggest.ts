@@ -162,6 +162,8 @@ const ofWords = (list: Word[], type: string, next: string): Suggestion[] => list
   return args === "()" ? { label, insert: label + "()", type, tip, detail: args } : { label, insert: label + "()", back: 1, type, tip, detail: args };
 });
 
+/** x と y を持つ、本体が渡すもの */
+const PLACE = /^(mouse|keyPlace)$/;
 export function suggestInside(kind: Kind, text: string, at: number, asked = false): Found | null {
   const now = before(text, at);
   if (!now) return null;
@@ -171,8 +173,8 @@ export function suggestInside(kind: Kind, text: string, at: number, asked = fals
 
   if (prev?.text === ".") {
     const of = tokens.at(-2)?.text ?? "";
-    if (js) return give(of === "ctx" ? ofWords(CTX, "own", next) : of === "Math" ? ofWords(MATH, "own", next) : of === "mouse" ? [["x", "横の場所"], ["y", "縦の場所"]].map(([label, tip]) => ({ label: label!, insert: label!, tip })) : /^[\w$]+$/.test(of) ? ofWords(LIST, "own", next) : []);
-    const type = of === "mouse" ? "float2" : code.match(new RegExp(`\\b(float[234])\\s+${of.replace(/\W/g, "") || "-"}\\b`))?.[1];
+    if (js) return give(of === "ctx" ? ofWords(CTX, "own", next) : of === "Math" ? ofWords(MATH, "own", next) : PLACE.test(of) ? [["x", "横の場所"], ["y", "縦の場所"]].map(([label, tip]) => ({ label: label!, insert: label!, tip })) : /^[\w$]+$/.test(of) ? ofWords(LIST, "own", next) : []);
+    const type = PLACE.test(of) ? "float2" : code.match(new RegExp(`\\b(float[234])\\s+${of.replace(/\W/g, "") || "-"}\\b`))?.[1];
     return give((SWIZZLE[type ?? ""] ?? []).map(([label, tip]) => ({ label, insert: label, tip })));
   }
   if (!word && !asked) return null;

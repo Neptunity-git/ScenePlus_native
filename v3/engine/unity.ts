@@ -39,6 +39,7 @@ const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bkeyCount\b/, () => "叩いた回数（keyCount）は、いつも 1"],
   [/\bkeyTime\b/, () => "最後に叩いてからの秒（keyTime）は、叩いてからの秒と同じ"],
   [/\bkeyHeld\b/, (hold) => (hold ? "押している間（keyHeld）は、ずっと押している" : "押している間（keyHeld）は、いつも 0（離している）")],
+  [/\bkeyPlace\b/, () => "叩いたキーの場所（keyPlace）は、いつも真ん中"],
   [/\bmouse\b/, () => "マウスの位置（mouse）は、いつも真ん中"],
   [/\bmouseWheel\b/, () => "回したホイール（mouseWheel）は、いつも 0（回していない）"],
 ];
@@ -139,7 +140,7 @@ ${used.flatMap((n) => properties(e, n)).join("\n")}
       // ───── ScenePlus+ の画面と同じ名前の入力。frag の初めで値を入れる ─────
       float _SPLoop, _SPTime, _SPShow, _SPOut, _SPAspect;
       static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
-      static float2 mouse, screenEdge;
+      static float2 keyPlace, mouse, screenEdge;
 ${COMMON}
 ${partsText(e, last.from)}
 
@@ -178,7 +179,7 @@ ${FINISH}
         keyCount = 1.0;
         keyHeld = ${hold ? "1.0" : "0.0"};
         endTime = ${ends ? "over" : "0.0"};
-        mouse = float2(0.5, 0.5);
+        keyPlace = mouse = float2(0.5, 0.5);
         mouseWheel = 0.0;
         screenEdge = float2(_SPAspect, 1.0);
         // ${ends ? "終わりの演出を見せ終えたら消す" : "消え始めたら、だんだん薄くする"}
@@ -242,7 +243,7 @@ ${ride ? `    [Toggle] _SPRide ("前へ進む（乗り物の窓のような背�
       float _SPTurn, _SPLevel, _SPSize, _SPLight, _SPSpeed, _SPEvery${ride ? ", _SPRide" : ""};
       float4 _SPBack;
       static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
-      static float2 mouse, screenEdge;
+      static float2 keyPlace, mouse, screenEdge;
 ${COMMON}
       // ───── 見回した向き（SP_At）と、画面の場所の、行き来 ─────
 ${body(skyMath(true))}
@@ -279,7 +280,7 @@ ${FINISH}
         keyCount = _SPEvery > 0.0 ? 1.0 + floor(time / every) : 1.0;
         keyHeld = ${hold ? "1.0" : "0.0"};
         endTime = 0.0;
-        mouse = float2(0.5, 0.5);
+        keyPlace = mouse = float2(0.5, 0.5);
         mouseWheel = 0.0;
         screenEdge = float2(16.0 / 9.0, 1.0);
         float4 o = SP_Finish(box${last.from}_${last.out}(SP_Place(SP_At)));

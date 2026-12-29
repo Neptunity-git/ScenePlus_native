@@ -59,7 +59,7 @@ const byHand = () => {
     const { prototype: gl } = WebGL2RenderingContext, draw = gl.drawArrays;
     let last = false;
     if (hands) gl.drawArrays = function (...how) { if (last || this.getParameter(this.FRAMEBUFFER_BINDING)) draw.apply(this, how); };
-    dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA" }));
+    dispatchEvent(new KeyboardEvent("keydown", { code: "F13" }));
     for (let t = 0, i = 0; t <= at; t += 1 / 60, i++) {
       now = t * 1000;
       last = t + 1 / 60 > at;
@@ -214,6 +214,17 @@ async function clock() {
   check("書き出した HTML でも、右クリック・ホイールクリック・ホイールが届く。回しすぎても 10 まで", all.join("|") === "2,3,4|10|contextmenu：使う,wheel：使う", all);
   check("強さを 0 にしたものは、ブラウザに任せる", none.join("|") === "2,1,1|0|contextmenu：任せる,wheel：任せる", none);
   check("触るページで、エラーが無い", errors.length === 0, errors);
+
+  // 叩いたキーの場所（ADR 0051）。キーならキーボードの中の場所、画面を押したら、押した所
+  const spots = async (code, kind) => {
+    await page.goto((await write("キーの場所", named("キーの場所", kind === "js" ? { nodes: [{ ...of("落雷").nodes[0], code }, of("落雷").nodes[1]], wires: of("落雷").wires } : code))).url);
+    for (const k of ["KeyQ", "Numpad3", "ArrowLeft", "F2"]) { await page.keyboard.press(k); await wait(120); }
+    await page.mouse.click(200, 90);
+    await wait(120);
+    return page.evaluate(() => [...new Set(window.spots)]);
+  };
+  const got = await spots("function draw(ctx, w, h, keyPlace) { (window.spots ??= []).push([keyPlace.x / w, keyPlace.y / h].map((n) => n.toFixed(2)).join()); ctx.fillRect(0, 0, w, h); }", "js");
+  check("書き出した HTML でも、叩いたキーの場所が届く", got.join("|") === "0.04,0.25|0.67,0.75|0.00,0.50|0.50,0.50|0.25,0.20", got);
 
   // 箱1つだけを渡すページ（ADR 0031）。絵そのものは、上の比べ方で確かめてある
   for (const id of ["glow", "wave", "rainbow", "gauge", "letters"]) {
