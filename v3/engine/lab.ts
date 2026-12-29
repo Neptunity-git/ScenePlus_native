@@ -73,7 +73,7 @@ class Lab {
     } else if (m.t === "release") {
       for (const p of this.presses) if (p.key === m.key && p.until === Infinity) p.until = now;
       if (!this.held) this.turn?.release(now);
-    } else if (m.t === "tiles") this.tiles.push(...m.list);
+    } else if (m.t === "tiles") this.tiles.unshift(...m.list); // あとから頼まれたもの（いま見ている種類）を、先に作る
     else {
       this.hover?.net.close();
       const show = m.tile && this.look(m.tile);
