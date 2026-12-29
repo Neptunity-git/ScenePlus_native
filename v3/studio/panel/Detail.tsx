@@ -66,7 +66,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
         {plays.length > 0 && <p>遊び方：{plays.join("／")}</p>}
-        {caught.length > 0 && <p>出ている間の{caught.map((c) => CATCHES[c.by]).join("・")}は、エフェクトが受け取ります（下のアプリには届きません）。スライドは、矢印キーでめくれます。</p>}
+        {caught.length > 0 && <p>出ている間の{caught.map((c) => CATCHES[c.by]).join("・")}は、エフェクトが受け取ります（下のアプリには届きません。このパネルの上では、パネルの操作もできます）。スライドは、矢印キーでめくれます。</p>}
         <ExportMenu className="big" onlyHtml={!!effect.html} onHtml={() => onExport(chosen.id)} onFrames={() => onFrames(chosen.id)} onUnity={() => onUnity(chosen.id)} onSky={() => onSky(chosen.id)} />
         {isMine(effect) && <>
           {folders.list.length > 0 && <label className="place">フォルダ

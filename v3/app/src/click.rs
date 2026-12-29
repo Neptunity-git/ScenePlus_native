@@ -1,5 +1,6 @@
 // マウスのフック（WH_MOUSE_LL）。クリックやホイールを使うエフェクトが出ている間だけ付けて、使うものだけをエフェクトに渡す（ADR 0049 判断2・ADR 0050）。
-// エフェクトになったものは、下のアプリに届かないように止める。使わないものと、マウスの動きは、止めない。
+// エフェクトになったものは、下のアプリに届かないように止める。ScenePlus+ のパネルの上だけは、止めずに両方に届ける（ADR 0050 判断4）。
+// 使わないものと、マウスの動きは、止めない。
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, Ordering::Relaxed};
@@ -23,25 +24,46 @@ impl Catches {
         [self.left, self.right, self.middle, self.wheel].iter().enumerate().map(|(i, on)| (*on as u8) << i).sum()
     }
 }
+/// 押したことや回したことの、届け先
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum To {
+    App,
+    Effect,
+    /// パネルの上。パネルの操作もできて、エフェクトも反応する
+    Both,
+}
+impl To {
+    fn effect(self) -> bool {
+        self != To::App
+    }
+    /// 下のアプリに届かないように止めるか
+    fn stop(self) -> bool {
+        self == To::Effect
+    }
+}
 /// ボタン1つ。押したときに止めたら、離したことも止める（片方だけ届くと、アプリには押しっぱなしに見える）
 struct Button {
-    /// エフェクトのものとして、いま押している
+    /// エフェクトに届けて、いま押している
     ours: AtomicBool,
+    /// 押したことを、下のアプリに届かないように止めた
+    stopped: AtomicBool,
     /// 前に look で見てから、押された
     tapped: AtomicBool,
 }
 impl Button {
     const fn new() -> Self {
-        Self { ours: AtomicBool::new(false), tapped: AtomicBool::new(false) }
+        Self { ours: AtomicBool::new(false), stopped: AtomicBool::new(false), tapped: AtomicBool::new(false) }
     }
-    /// take：エフェクトのものにするか。down と up の戻り値：下のアプリに届かないように止めるか
-    fn down(&self, take: bool) -> bool {
-        self.ours.store(take, Relaxed);
-        self.tapped.fetch_or(take, Relaxed);
-        take
+    /// down と up の戻り値：下のアプリに届かないように止めるか
+    fn down(&self, to: To) -> bool {
+        self.ours.store(to.effect(), Relaxed);
+        self.tapped.fetch_or(to.effect(), Relaxed);
+        self.stopped.store(to.stop(), Relaxed);
+        to.stop()
     }
     fn up(&self) -> bool {
-        self.ours.swap(false, Relaxed)
+        self.ours.store(false, Relaxed);
+        self.stopped.swap(false, Relaxed)
     }
     /// 押しているか。見ていない間に、押して離した分も、1回は「押している」と答える
     fn look(&self) -> bool {
@@ -92,27 +114,32 @@ fn on_panel(p: POINT) -> bool {
     unsafe { GetWindowThreadProcessId(WindowFromPoint(p), Some(&mut pid)) };
     pid == std::process::id() || pid == BROWSER.load(Relaxed)
 }
-/// ここで押したり回したりしたら、エフェクトのものにするか。1つでも欠けたら、ふつうにアプリに届く
-fn takes(what: usize, p: POINT) -> bool {
+/// ここで押したり回したりしたら、どこに届けるか。1つでも欠けたら、ふつうにアプリに届く
+fn goes(what: usize, p: POINT) -> To {
     let silent = unsafe { GetTickCount() }.wrapping_sub(ASKED_AT.load(Relaxed)) > SILENT;
-    WANT.load(Relaxed) & (1 << what) != 0 && !silent && crate::engine::touchable() && crate::fit::holds(p) && !on_panel(p)
+    let touches = WANT.load(Relaxed) & (1 << what) != 0 && !silent && crate::engine::touchable() && crate::fit::holds(p);
+    match touches {
+        false => To::App,
+        true if on_panel(p) => To::Both,
+        true => To::Effect,
+    }
 }
 fn up(what: usize) -> bool {
-    let ours = BUTTONS[what].up();
-    if ours && WANT.load(Relaxed) == 0 {
+    let stop = BUTTONS[what].up();
+    if WANT.load(Relaxed) == 0 {
         wake(); // 押している間にエフェクトが消えていた。離すのを待っていたフックを外す
     }
-    ours
+    stop
 }
 /// data の上半分が、回した量（上へ回すと +）
-fn turn(take: bool, data: u32) -> bool {
-    if take {
+fn turn(to: To, data: u32) -> bool {
+    if to.effect() {
         TURNED.fetch_add((data >> 16) as i16 as i32, Relaxed);
     }
-    take
+    to.stop()
 }
 unsafe extern "system" fn hook_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let down = |what: usize| BUTTONS[what].down(takes(what, (*(l.0 as *const MSLLHOOKSTRUCT)).pt));
+    let down = |what: usize| BUTTONS[what].down(goes(what, (*(l.0 as *const MSLLHOOKSTRUCT)).pt));
     let stop = code == HC_ACTION as i32
         && match w.0 as u32 {
             WM_LBUTTONDOWN => down(LEFT),
@@ -123,7 +150,7 @@ unsafe extern "system" fn hook_proc(code: i32, w: WPARAM, l: LPARAM) -> LRESULT 
             WM_MBUTTONUP => up(MIDDLE),
             WM_MOUSEWHEEL => {
                 let at = &*(l.0 as *const MSLLHOOKSTRUCT);
-                turn(takes(WHEEL, at.pt), at.mouseData)
+                turn(goes(WHEEL, at.pt), at.mouseData)
             }
             _ => false,
         };
@@ -173,21 +200,30 @@ mod tests {
     #[test]
     fn a_click_goes_to_one_side_only() {
         let left = Button::new();
-        assert!(left.down(true) && left.up(), "エフェクトのものにしたら、離したことも止める");
-        assert!(!left.down(false) && !left.up(), "アプリのものなら、離したことも通す");
+        assert!(left.down(To::Effect) && left.up(), "エフェクトのものにしたら、離したことも止める");
+        assert!(!left.down(To::App) && !left.up(), "アプリのものなら、離したことも通す");
         assert!(!left.up(), "押したことを知らないうちに離されたら、通す");
+    }
+    #[test]
+    fn on_the_panel_both_get_it() {
+        let left = Button::new();
+        assert!(!left.down(To::Both) && left.look() && left.look(), "パネルにも届き、エフェクトも、押している間ずっと反応する");
+        assert!(!left.up() && !left.look(), "離したことも、両方に届く");
+        left.down(To::Effect);
+        left.up();
+        assert!(!left.down(To::Both) && !left.up(), "前に止めたことを、引きずらない");
     }
     #[test]
     fn a_quick_click_is_not_lost() {
         let left = Button::new();
-        left.down(true);
+        left.down(To::Effect);
         left.up();
         assert!(left.look(), "見ていない間に押して離しても、1回は届く");
         assert!(!left.look());
-        left.down(true);
+        left.down(To::Effect);
         assert!(left.look() && left.look(), "押している間は、ずっと");
         left.up();
-        left.down(false);
+        left.down(To::App);
         assert!(!left.look(), "アプリのクリックは、エフェクトに届かない");
     }
     #[test]
@@ -199,9 +235,11 @@ mod tests {
     #[test]
     fn the_wheel_is_counted_in_notches() {
         let down_one = (-120i32 as u32) << 16; // 下へ1目盛り
-        assert!(turn(true, 120 << 16) && turn(true, 120 << 16) && turn(true, down_one) && turn(true, 60 << 16), "エフェクトのものにしたら、止める");
-        assert!(!turn(false, 120 << 16), "アプリのものなら、通して、数えない");
+        assert!(turn(To::Effect, 120 << 16) && turn(To::Effect, 120 << 16) && turn(To::Effect, down_one) && turn(To::Effect, 60 << 16), "エフェクトのものにしたら、止める");
+        assert!(!turn(To::App, 120 << 16), "アプリのものなら、通して、数えない");
         assert_eq!((turned(), turned()), (1.5, 0.0));
+        assert!(!turn(To::Both, 120 << 16), "パネルの上なら、通して、数える");
+        assert_eq!(turned(), 1.0);
     }
     /// 本物のフックを付けて、外す。マウスは動かさない。画面の無い所では付けられないので、手元でだけ：cargo test hook_goes -- --ignored
     #[test]
@@ -213,7 +251,7 @@ mod tests {
             refit(&mut hook);
             assert!(hook.is_some());
             WANT.store(0, Relaxed);
-            BUTTONS[MIDDLE].down(true);
+            BUTTONS[MIDDLE].down(To::Effect);
             refit(&mut hook);
             assert!(hook.is_some(), "押している間は、外さない");
             BUTTONS[MIDDLE].up();
