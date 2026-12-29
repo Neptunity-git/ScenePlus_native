@@ -151,6 +151,8 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; pad
 .tip { position: fixed; z-index: 60; padding: 10px 13px; background: #071416; border: 1px solid var(--cyan); box-shadow: 0 8px 30px #000; pointer-events: none; font-size: 14px; line-height: 1.5; } .tip b { font-size: 15px; } .tip p { margin: 4px 0 0; color: #b9d0d2; }
 .value { margin-bottom: 14px; } .value .head { display: flex; align-items: baseline; gap: 10px; min-height: 28px; } .value .head b { flex: none; } .value .head span { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; line-height: 1.3; } .value .head button { flex: none; margin-left: auto; padding: 0 8px; }
 .value input { display: block; width: 100%; } .value input[type=color] { height: 32px; padding: 2px; background: #04110f; border: 1px solid var(--line); cursor: pointer; }
+/* 色は、名前と同じ行に置く。AI の素材は色が3〜5つあり、縦に積むと、数のつまみが見えなくなる（ADR 0045） */
+.value:has(> input[type=color]) { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; } .value:has(> input[type=color]) + .value:not(:has(> input[type=color])) { margin-top: 14px; } .value > .head:has(+ input[type=color]) { flex: 1; min-width: 0; } .value > input[type=color] { flex: none; width: 96px; }
 .slider { display: flex; align-items: center; gap: 12px; } .slider input { flex: 1; min-width: 0; accent-color: var(--cyan); cursor: pointer; } .slider output { width: 3.6em; text-align: right; font: 13px var(--cyber); }
 .layers + .big { margin-top: 10px; }
 .place { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; } .place select { flex: 1; min-width: 0; }

@@ -28,14 +28,15 @@ export const SCENES: Scene[] = lf(sceneText).split(/^# /m).slice(1).map((s) => {
   const words = (key: string) => s.match(new RegExp(`^${key}: (.+)$`, "m"))?.[1]!.split(" ") ?? [];
   return { name: s.slice(0, s.indexOf("\n")), words: words("言葉"), not: words("除く"), needs: words("ともに"), instead: words("代わり"), usual: words("迷ったら").length > 0, tools: words("道具").map((n) => TOOLS.find((t) => t.name === n)!), rule: s.trimEnd().split("\n").at(-1)! };
 });
-/** お願いの言葉か、いまのコードに合う組。いっしょに要る組（ともに）も足す。代わりになる組（代わり）は、その組も合うときだけ、入れ替える。お願いがまだ無いときは、いろいろなお題に使える組（迷ったら: 渡す）にする */
+/** お願いの言葉か、いまのコードに合う組。いっしょに要る組（ともに）も足す。代わりになる組（代わり）は、その組も合うときと、いっしょに要る組がもう使われているときだけ、入れ替える。お願いがまだ無いときは、いろいろなお題に使える組（迷ったら: 渡す）にする */
 export function scenesFor(want: string, code = ""): Scene[] {
-  const used = (s: Scene) => s.tools.some((t) => calls(code, t.name));
+  // 素材が自分で作った、同じ名前の関数（beam など）は、道具に数えない
+  const own = code ? boxOf({ kind: "hlsl", code }).functions : [], used = (s: Scene) => s.tools.some((t) => !own.includes(t.name) && calls(code, t.name)), has = (list: Scene[], names: string[]) => names.every((n) => list.some((s) => s.name === n));
   const hit = SCENES.filter((s) => {
     if (!want.trim() && s.usual) return true;
     const w = s.not.reduce((t, x) => t.replaceAll(x, "　"), want.toLowerCase());
     return s.words.some((x) => w.includes(x)) || used(s);
-  }).filter((s, _, hit) => used(s) || s.instead.every((n) => hit.some((h) => h.name === n)));
+  }).filter((s, _, hit) => used(s) || has(hit, s.instead) || (s.needs.length > 0 && has(hit, s.needs)));
   return SCENES.filter((s) => (hit.includes(s) || hit.some((h) => h.needs.includes(s.name))) && !hit.some((h) => h.instead.includes(s.name)));
 }
 const BASIC = tell(TOOLS.filter((t) => !t.say.startsWith("（中で使う）") && !SCENES.some((s) => s.tools.includes(t))));

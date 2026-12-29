@@ -453,6 +453,52 @@ float3 swell(float2 q, float t, float n, float far) {
   }
   return s / sum;
 }
+//@ float rune(float2 p)：見たことのない国の文字。1文字が1ますで、場所ごとに字が変わる。線の上が 1。看板・画面の文字の列・呪文・機械の表示に使う
+float rune(float2 p) {
+  float2 c = floor(p), q = frac(p) - 0.5, s = abs(q);
+  float a = dice(c + 3.0), b = dice(c + 11.0), e = dice(c + 23.0);
+  // 横の線を1〜3本、縦の線を1〜2本、ななめの線を0〜1本。どの字も、横と縦がつながる
+  float d = s.x > 0.36 ? 9.0 : min(abs(q.y - 0.30), min(a > 0.45 ? abs(q.y) : 9.0, b > 0.5 ? abs(q.y + 0.34) : 9.0));
+  float2 up = float2(a > 0.7 ? q.x : s.x - 0.28, b < 0.4 ? q.x : e > 0.6 ? q.x - 0.28 : q.x + 0.28);
+  d = min(d, s.y > 0.36 ? 9.0 : abs(e < 0.5 || q.y < 0.0 ? up.y : up.x));
+  d = min(d, e > 0.35 && s.y < 0.34 && q.y < 0.1 ? abs(q.x * (a > 0.5 ? 1.0 : -1.0) - q.y * 0.8 - 0.05) : 9.0);
+  return smoothstep(0.085, 0.045, d);
+}
+//@ float4 wall(float2 p, float4 g, float wide, float many, float kind, float tall, float t)：ビルの壁に付いた看板の、中の場所。.xy は真ん中が 0、上下は -1〜1、左右は -wide〜wide。.z は看板ごとのでたらめな数（0〜1）。many は看板の付く壁の多さ（0.0〜0.36）、kind は種類の番号（0.0・1.0・2.0。種類ごとに、違う壁に付く）
+float4 wall(float2 p, float4 g, float wide, float many, float kind, float tall, float t) {
+  float code = floor(g.w / 100.0), far = g.w - 100.0 * code, tier = floor((code - 0.5) / 5.0), face = code - 5.0 * tier;
+  if (code < 0.5 || face < 2.5 || tier > 1.5) return float4(9.0, 9.0, 0.0, 0.0);
+  float3 r = skyDir(p + float2(0.25, 0.0), 0.2 * tall), u = float3(g.x, g.y, g.z + skyEye(0.0, t * 0.15).z);
+  float2 c = floor(u.xz);
+  float flank = step(face, 3.5), way = flank > 0.5 ? (r.x < 0.0 ? 1.0 : -1.0) : (r.z < 0.0 ? -1.0 : 1.0), h = cityHigh(c);
+  float3 box = cityBox(c, tier, h);
+  float x = (flank > 0.5 ? u.z - c.y - 0.5 : u.x - c.x - 0.5) * way, w = flank > 0.5 ? box.y : box.x;
+  float low = tier > 0.5 ? cityBox(c, 0.0, h).z : 0.12, room = box.z - low;
+  float2 seed = c * 3.0 + float2(flank * 7.0 + way * 2.0, tier * 5.0);
+  float tallest = min(0.86 * w / wide, 0.44 * room) * (0.65 + 0.35 * dice(seed + kind + 5.0));
+  if (tallest < 0.035 || frac(dice(seed) + kind * 0.37) > many) return float4(9.0, 9.0, 0.0, 0.0);
+  float2 m = float2((w - tallest * wide) * 0.9 * (2.0 * dice(seed + kind + 1.0) - 1.0), low + 1.1 * tallest + (room - 2.2 * tallest) * lerp(0.3, 1.0, dice(seed + kind + 2.0)));
+  float2 q = (float2(x, u.y) - m) / tallest, e = max(abs(q) - float2(wide, 1.0), 0.0);
+  // 遠くて細かい絵が見分けられないほど、ならす。もやにも溶ける
+  float soft = floor(100.0 * smoothstep(25.0, 90.0, far / tallest)), fade = 0.99 * exp(-far * 0.030 - far * far * 0.0010), off = length(e);
+  return float4(clamp(q, float2(-wide, -1.0), float2(wide, 1.0)), dice(seed + kind + 3.0), 2.0 * soft + (off > 0.0 ? 0.6 * fade * exp(-off * 2.6) : 1.0 + fade));
+}
+//@ float3 wallLit(float3 c, float4 q, float3 col, float3 glow)：街の色 c に、wall の看板の絵の色 col を付けた色。glow は、看板とまわりの壁を照らす光の色
+float3 wallLit(float3 c, float4 q, float3 col, float3 glow) {
+  float soft = floor(q.w / 2.0), k = q.w - 2.0 * soft;
+  if (k < 1.0) return c + glow * k * 0.55;
+  float3 lit = lerp(col * (0.86 + 0.14 * sin(q.y * 160.0)), glow * 0.60, soft * 0.01) + glow * 0.10;
+  return lerp(c, lit * 1.5, k - 1.0);
+}
+//@ float3 beam(float2 p, float4 g, float3 a, float3 b, float tall)：街の中の点 a から点 b へ伸びる、立体の線。a と b は、cityAt の .xyz と同じ数え方（横・高さ・奥へ）。.x は線のどこか（a が 0、b が 1）、.y は線までの距離、.z は見えている量（ビルに隠れると 0）。c += 色 * neon(q.y, 0.004) * q.z のように使う
+float3 beam(float2 p, float4 g, float3 a, float3 b, float tall) {
+  float3 o = skyEye(0.5 + 0.8 * tall, 0.0), r = skyDir(p + float2(0.25, 0.0), 0.2 * tall), d = b - a, w = o - a;
+  float far = g.w - 100.0 * floor(g.w / 100.0), m = dot(r, d);
+  float s = saturate((dot(d, w) - m * dot(r, w)) / max(dot(d, d) - m * m, 0.00001));
+  float3 e = a + d * s - o;
+  float k = dot(e, r);
+  return float3(s, length(e - r * max(k, 0.0)), step(0.05, k) * saturate((far - k) * 8.0 + 0.5) * exp(-max(k, 0.0) * 0.04));
+}
 //@ float4 sea(float2 p, float level, float high, float rough, float t)：見わたす海・湖・港の水面。色ではなく、水面に映る場所を返すので、どんな空や街も映せる。空を関数 back(p, 色…) に書き、float4 w = sea(uv, level, 1.5, rough, time); float3 c = water(back(w.xy, …), w, deep); とするだけで、空と、波にゆれる映りこみの両方になる（波・光の道・泡を自分で足さない）。level は水平線の高さで、つまみにする。back の空も level から上に描く。high は見る高さ（1.5 は船の上、5 はがけの上）、rough は荒さ（0.1 は湖、0.3 は港、0.5 は海、1 は嵐）。昼や夕方の空に星は出さない。夜空の星は、水面で白いごみに見えるので、back に入れず、w.z が 0.0 の所（空）だけに足す。夜の街を映すなら、back(w.xy, …) を city(w.xy, …, 0.6, 番号) にして、level は 0.12
 float4 sea(float2 p, float level, float high, float rough, float t) {
   float3 r = skyDir(p, level);

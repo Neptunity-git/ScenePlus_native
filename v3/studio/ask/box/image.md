@@ -23,10 +23,14 @@ float4 candy(
   float3 tint,    // 色 = #ff3d7f：あめの色
   float3 stripe,  // しまの色 = #fff1c9：うず巻きのしまの色
   float size,     // 大きさ 0.1..1.0 = 0.5：大きいほど、画面いっぱいに近づく
-  float twist     // ねじれ 0.0..8.0 = 4.0：大きいほど、しまが強く巻く
+  float twist,    // ねじれ 0.0..8.0 = 4.0：大きいほど、しまが強く巻く
+  float fine,     // しまの細かさ 1.0..8.0 = 3.0：大きいほど、しまが細くなる
+  float spin,     // 回る速さ -3.0..3.0 = 0.4：マイナスにすると、逆に回る
+  float hop,      // はずみ 0.0..1.0 = 1.0：大きいほど、叩いたときに大きくはずむ
+  float shine     // つや 0.0..1.0 = 0.6：大きいほど、つやつや光る
 ) {
   // 動き：飛び出して、はずんで止まる
-  float r = size * (1.001 - exp(-keyTime * 6.0) * cos(keyTime * 14.0));
+  float r = size * (1.001 - exp(-keyTime * 6.0) * lerp(1.0, cos(keyTime * 14.0), hop));
   float2 q = uv / r;
   float d = length(q);
   // 形：なめらかなふちと、外がわの濃いふち
@@ -34,12 +38,12 @@ float4 candy(
   float body = 1.0 - smoothstep(1.0 - soft, 1.0 + soft, d);
   float a = 1.0 - smoothstep(1.07 - soft, 1.07 + soft, d);
   // 模様：うず巻きのしま。細かいむらで、砂糖のざらつきを足す
-  float2 p = turn(q, time * 0.4);
-  float band = smoothstep(-0.12, 0.12, sin(atan2(p.y, p.x) * 6.0 + d * twist));
+  float2 p = turn(q, time * spin);
+  float band = smoothstep(-0.12, 0.12, sin(atan2(p.y, p.x) * 2.0 * floor(fine) + d * twist));
   float3 base = lerp(tint, stripe, band) * (0.85 + 0.3 * noise(p * 40.0));
   // 厚み：丸い面の向きを作って、光を当てる
   float3 n = normalize(float3(q, sqrt(max(1.0 - d * d, 0.02))));
-  float3 col = lerp(tint * 0.2, light(n, base, 0.6), body);
+  float3 col = lerp(tint * 0.2, light(n, base, shine), body);
   return float4(film(col) * a, a);
 }
 ```
@@ -53,23 +57,27 @@ let last = 0;
 function draw(
   ctx, w, h, dt, keyCount, mouse,
   tint,  // 色 = #ff9ec4：花びらの色
-  many   // 枚数 5..60 = 24：叩くたびに出る数
+  many,  // 枚数 5..60 = 24：叩くたびに出る数
+  size,  // 大きさ 4..40 = 18：花びらの大きさ
+  rise,  // 飛び上がる強さ 0..1500 = 600：大きいほど、高く舞い上がる
+  sway,  // ゆれ 0..300 = 90：大きいほど、左右に大きくゆれる
+  fall   // 落ちる速さ 40..600 = 180：大きいほど、早く落ちる
 ) {
   if (keyCount !== last) {
     last = keyCount;
-    for (let i = 0; i < many; i++) petals.push({ x: mouse.x, y: mouse.y, vx: (Math.random() - 0.5) * 700, vy: -300 - Math.random() * 600, turn: Math.random() * 6.28, size: 10 + Math.random() * 16, age: 0 });
+    for (let i = 0; i < many; i++) petals.push({ x: mouse.x, y: mouse.y, vx: (Math.random() - 0.5) * 700, vy: -rise * (0.5 + Math.random()), turn: Math.random() * 6.28, big: 0.6 + Math.random() * 0.8, age: 0 });
   }
   for (const p of petals) {
     p.age += dt;
     p.vx *= 1 - 1.5 * dt;
-    p.vy += (180 - p.vy) * 2 * dt;
-    p.x += (p.vx + Math.sin(p.age * 3 + p.turn) * 90) * dt;
+    p.vy += (fall - p.vy) * 2 * dt;
+    p.x += (p.vx + Math.sin(p.age * 3 + p.turn) * sway) * dt;
     p.y += p.vy * dt;
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(p.turn + p.age * 1.5);
     ctx.beginPath();
-    ctx.ellipse(0, 0, p.size, p.size * (0.25 + 0.35 * Math.abs(Math.sin(p.age * 2 + p.turn))), 0, 0, 6.29);
+    ctx.ellipse(0, 0, p.big * size, p.big * size * (0.25 + 0.35 * Math.abs(Math.sin(p.age * 2 + p.turn))), 0, 0, 6.29);
     ctx.fillStyle = tint;
     ctx.fill();
     ctx.strokeStyle = "#0004";

@@ -61,7 +61,7 @@ npm run test:app:html    本体で、HTML のエフェクトを確かめる（�
 
 - 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く。失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
 - CI でだけ失敗するのは、たいてい、GitHub の PC に GPU が無くて遅いため。手元でまねる方法は `test/edge.mjs` の初めに書いてある
-- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`
+- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`。つまみが本当に効くかは、`node test/compare/knobs.mjs 素材.hlsl` で測る
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す
 

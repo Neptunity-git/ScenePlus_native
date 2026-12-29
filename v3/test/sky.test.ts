@@ -20,7 +20,7 @@ const ok = (r: ReturnType<typeof toUnity>) => {
 
 const LAND = make("// 山：昼\nfloat4 hill(\n  float2 uv,\n  float low // 高さ -0.5..0.5 = -0.3\n) {\n  float2 sun = float2(-1.0, 1.0);\n  float3 one = float3(0.4, 0.4, 0.4);\n  return float4(ground(one, land(uv, low, 0.3, 1.0, 1.0, 0.3, sun, time * 0.2), one, one, one, one, 1.0), 1.0);\n}");
 test("向きの道具の中身が、背景用に差し替わる（道具の文を変えたら、sky.ts の表も変える）", () => {
-  for (const name of ["skyDir", "skySun", "skySpot", "skyEye", "cityAt", "cityLit", "citySpot", "holo", "cityGlow"]) {
+  for (const name of ["skyDir", "skySun", "skySpot", "skyEye", "cityAt", "cityLit", "citySpot", "holo", "cityGlow", "wall", "beam"]) {
     const g = single("x", TOOLS.find((t) => t.name === name)!.code, "", "hlsl");
     expect(roundOf(g).nodes[0]!.code, name).not.toBe(g.nodes[0]!.code);
   }

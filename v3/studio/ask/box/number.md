@@ -14,11 +14,13 @@
 void jiggle(
   float stop,      // 止まる早さ 1.0..8.0 = 2.5：大きいほど、すぐに止まる
   float quick,     // ゆれの細かさ 8.0..40.0 = 20.0：大きいほど、小きざみにゆれる
-  out float tall,  // のび：0 でつぶれ、1 でのびる。止まると 0.5。高さや大きさにつなぐ
+  float deep,      // つぶれる深さ 0.0..1.0 = 1.0：大きいほど、叩いたときに深くつぶれる
+  float rest,      // 止まる所 0.2..0.8 = 0.5：止まったときの、のびの数
+  out float tall,  // のび：0 でつぶれ、1 でのびる。止まると「止まる所」の数。高さや大きさにつなぐ
   out float hit    // ゆれの強さ：叩いた瞬間に 1 で、止まると 0。明るさや影につなぐ
 ) {
   hit = exp(-keyTime * stop);
-  tall = 0.5 - 0.5 * hit * cos(keyTime * quick);
+  tall = saturate(rest - min(rest, 1.0 - rest) * deep * hit * cos(keyTime * quick));
 }
 ```
 

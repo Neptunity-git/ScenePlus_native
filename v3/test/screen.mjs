@@ -948,7 +948,7 @@ async function askMaterial() {
   check("頼む文に入る、場面を描く道具が、書いたことに合わせて変わる（ADR 0040）", told[0].includes("夜の街・空と雲・水面") && told[1].includes("（炎と煙）") && !told[1].includes("夜の街"), told);
   const fresh = await copy();
   check("お願いに合う組の道具だけが、頼む文に入る", fresh.includes("- float fire(float2 p") && !fresh.includes("- float3 city("));
-  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 8000 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
+  check("一から頼む文は、短くて、道具とお願いが入る", fresh.length < 8700 && fresh.includes("- float3 cells(float2 p)") && !fresh.includes("- 波紋：") && fresh.trimEnd().endsWith("赤く光る溶岩"), [fresh.length, fresh.slice(-60)]);
   await page.getByLabel("作り方").selectOption({ label: "「水底の光」を土台に、作り変える" });
   const based = await copy();
   check("土台を選ぶと、そのコードが入る", based.includes("## 土台の素材\n```\n// ") && based.trimEnd().endsWith("作り変えてください：赤く光る溶岩"), based.slice(-300));
@@ -971,6 +971,8 @@ async function askMaterial() {
   check("作ってもらった素材が、選ばれた状態で開いて動く", (await text(".node.picked .head b")) === "溶岩" && (await page.getByLabel("エフェクトの名前").inputValue()) === "溶岩" && (await painted()) > 0.3 && (await page.locator(".trouble").count()) === 0, [await painted(), await text(".trouble")]);
   check("使った道具が足され、書き方の違いは、コードのほうが直っている", now.includes("float3 cells(float2 p) {") && now.includes("float3 base = float3(") && now.includes("float3 q = frac(float3(") && now.includes("float i = float(i_n);") && now.includes("= #ff5a08：") && !now.includes("float stars("), now);
   await shot("44-material");
+  const row = await page.locator(".value:has(> input[type=color])").first().evaluate((r) => { const [a, b] = [r.querySelector("b").getBoundingClientRect(), r.querySelector("input").getBoundingClientRect()]; return [b.top < a.bottom && a.top < b.bottom, a.right <= b.left, r.getBoundingClientRect().height]; });
+  check("色のつまみは、名前と同じ行に並ぶ（ADR 0045）", row[0] && row[1] && row[2] < 44, row);
   const [d] = await Promise.all([page.waitForEvent("download"), (async () => { await open("書き出す"); await page.getByRole("menuitem", { name: "HTML に書き出す", exact: true }).click(); })()]);
   const file = path.join(out, "44-material.html");
   await d.saveAs(file);
