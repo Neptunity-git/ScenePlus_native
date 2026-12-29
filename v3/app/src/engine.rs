@@ -77,15 +77,25 @@ impl Engine {
         };
         EngineState { on: why == Why::Ready, why }
     }
+    /// クリックやホイールを、エフェクトに届けてよいか。作る画面にいる間や、出してみたものが残っている間は、
+    /// キーはパネルが受け取るが、エフェクトは画面に出ているので、パネルの外なら触れる
+    fn touchable(&self) -> bool {
+        matches!(self.state().why, Why::Ready | Why::Making)
+    }
 }
 
 static ON: AtomicBool = AtomicBool::new(false);
+static TOUCHABLE: AtomicBool = AtomicBool::new(false);
 static ENGINE: Mutex<Engine> = Mutex::new(Engine::new());
 static SENT: Mutex<Option<EngineState>> = Mutex::new(None);
 
 /// キーのフックが見る、いまの答え
 pub fn on() -> bool {
     ON.load(Relaxed)
+}
+/// マウスのフックが見る、いまの答え
+pub fn touchable() -> bool {
+    TOUCHABLE.load(Relaxed)
 }
 pub fn look<T>(f: impl FnOnce(&Engine) -> T) -> T {
     f(&ENGINE.lock().unwrap())
@@ -97,6 +107,7 @@ pub fn update(app: &AppHandle, change: impl FnOnce(&mut Engine)) {
         change(&mut e);
         let s = e.state();
         ON.store(s.on, Relaxed);
+        TOUCHABLE.store(e.touchable(), Relaxed);
         s
     };
     let mut sent = SENT.lock().unwrap();
@@ -127,6 +138,19 @@ mod tests {
         assert!(e.state().on);
         e.busy = Busy::Picking;
         assert_eq!(e.state().why, Why::Picking);
+    }
+    #[test]
+    fn what_was_tried_from_the_panel_can_be_touched() {
+        let mut e = Engine { front: Front::Panel, busy: Busy::Making, ..Engine::new() };
+        assert!(!e.state().on && e.touchable(), "キーはパネルが受け取り、クリックはエフェクトに届く");
+        e.busy = Busy::Typing;
+        assert!(!e.touchable());
+        e.busy = Busy::Making;
+        e.front = Front::App(Verdict::Typing);
+        assert!(!e.touchable(), "ほかのアプリで文字を打つ間は、クリックもアプリのもの");
+        e.front = Front::Panel;
+        e.stopped = true;
+        assert!(!e.touchable());
     }
     #[test]
     fn the_lever_beats_everything() {

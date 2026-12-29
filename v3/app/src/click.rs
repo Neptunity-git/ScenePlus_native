@@ -95,7 +95,7 @@ fn on_panel(p: POINT) -> bool {
 /// ここで押したり回したりしたら、エフェクトのものにするか。1つでも欠けたら、ふつうにアプリに届く
 fn takes(what: usize, p: POINT) -> bool {
     let silent = unsafe { GetTickCount() }.wrapping_sub(ASKED_AT.load(Relaxed)) > SILENT;
-    WANT.load(Relaxed) & (1 << what) != 0 && !silent && crate::engine::on() && crate::fit::holds(p) && !on_panel(p)
+    WANT.load(Relaxed) & (1 << what) != 0 && !silent && crate::engine::touchable() && crate::fit::holds(p) && !on_panel(p)
 }
 fn up(what: usize) -> bool {
     let ours = BUTTONS[what].up();

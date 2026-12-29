@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{image::Image, AppHandle, Manager, WebviewWindow};
 use windows::Win32::Foundation::HWND;
-use windows::Win32::UI::WindowsAndMessaging::{IsWindow, SetForegroundWindow};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, IsWindow, SetForegroundWindow};
 
 #[derive(Serialize, Deserialize, Type, Clone, Copy, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -17,10 +17,15 @@ pub enum PanelAct {
 pub fn window(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window("panel")
 }
+/// いま手前にある窓か。Tauri の is_focused は使わない：起動してから、ほかの窓が一度手前に出るまでは、
+/// パネルが手前にあっても「違う」と答えるので、Ctrl の2回押しで隠せなかった
+fn in_front(w: &WebviewWindow) -> bool {
+    w.hwnd().is_ok_and(|h| unsafe { GetForegroundWindow() }.0 as isize == h.0 as isize)
+}
 /// 手前にあれば隠し、そうでなければ手前に出す
 pub fn toggle(app: &AppHandle) {
     let Some(w) = window(app) else { return };
-    if w.is_minimized().unwrap_or(false) || !w.is_focused().unwrap_or(false) {
+    if w.is_minimized().unwrap_or(false) || !in_front(&w) {
         show(app)
     } else {
         hide(app)
