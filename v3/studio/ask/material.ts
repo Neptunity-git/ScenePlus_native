@@ -39,9 +39,11 @@ export function scenesFor(want: string, code = ""): Scene[] {
   }).filter((s, _, hit) => used(s) || has(hit, s.instead) || (s.needs.length > 0 && has(hit, s.needs)));
   return SCENES.filter((s) => (hit.includes(s) || hit.some((h) => h.needs.includes(s.name))) && !hit.some((h) => h.instead.includes(s.name)));
 }
-const BASIC = tell(TOOLS.filter((t) => !t.say.startsWith("（中で使う）") && !SCENES.some((s) => s.tools.includes(t))));
+/** 輪郭のある形を、立体に見せる道具（ADR 0048）。素材は画面いっぱいに敷くので、教えない */
+export const SHAPING = ["taper", "fuse", "plump", "gel", "jello"];
+const BASIC = tell(TOOLS.filter((t) => !t.say.startsWith("（中で使う）") && !SHAPING.includes(t.name) && !SCENES.some((s) => s.tools.includes(t))));
 /** 形や絵の箱で呼んでもらう道具。ほかの絵と重ねて使うので、場面をまるごと描くもの（city・sea など）は教えない。それは素材で頼む */
-const HANDY = ["dice", "noise", "cloud", "flow", "cells", "turn", "stroke", "neon", "rainbow", "film", "tilt", "light", "blend3"];
+const HANDY = ["dice", "noise", "cloud", "flow", "cells", "turn", "stroke", "neon", "rainbow", "film", "tilt", "light", "blend3", ...SHAPING];
 export const HANDY_TEXT = tell(TOOLS.filter((t) => HANDY.includes(t.name))).trimEnd();
 /** 街の番号（どんな街並みになるか）。AI に選ばせると、いつも同じ番号になるので、お願いの言葉から決めて渡す */
 const townOf = (want: string) => [...want].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 499, 7);

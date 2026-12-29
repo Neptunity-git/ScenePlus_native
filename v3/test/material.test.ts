@@ -7,7 +7,7 @@ import { mendCode, MENDS } from "../engine/shader";
 import { toUnity } from "../engine/unity";
 import { setValue } from "../studio/editor/edit";
 import example from "../studio/ask/material/example.hlsl?raw";
-import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, TOOLS, withoutTools, withTools } from "../studio/ask/material";
+import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, SHAPING, TOOLS, withoutTools, withTools } from "../studio/ask/material";
 
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
 /** 一から頼む文の、長さの上限。長いと、貼るのも読まれるのも遅くなる（ADR 0035・0045・0046） */
@@ -33,7 +33,7 @@ test("頼む文は短く、道具・手本・お願いが入る", () => {
   const scenic = new Set(SCENES.flatMap((s) => s.tools));
   for (const s of [fresh, based, askChangeText("青く", waterBox)]) {
     expect(s).not.toContain("{{");
-    for (const t of TOOLS) if (!scenic.has(t)) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）"));
+    for (const t of TOOLS) if (!scenic.has(t)) expect(s.includes(t.say), t.name).toBe(!t.say.startsWith("（中で使う）") && !SHAPING.includes(t.name));
   }
   expect(fresh.length).toBeLessThan(LONGEST);
   expect(fresh).toMatch(/## お願い\n次の素材の、HLSL のコードを書いてください：ほしいもの\n\n## 答えの形\n/);

@@ -100,6 +100,54 @@ float3 light(float3 n, float3 base, float gloss) {
   float room = studio(reflect(float3(0.0, 0.0, -1.0), n)) * gloss;
   return c * (1.0 - 0.4 * gloss) + shine + room * (0.25 + 0.75 * base);
 }
+//@ float taper(float2 p, float2 a, float2 b, float ra, float rb)：点 a から点 b へ、太さ（半径）が ra から rb に変わる、先の丸い棒の、ふちまでの距離（中がマイナス）。しずく・角・手足・しっぽ・炎に。ハートは、左右の上から、下の先へ細くなる2本
+float taper(float2 p, float2 a, float2 b, float ra, float rb) {
+  p -= a;
+  b -= a;
+  // 棒を、大きさの変わる円の並びと見て、いちばん近い円（場所 b * t、半径 r）を選ぶ
+  float h = max(dot(b, b), 0.0001), k = ra - rb, side = abs(dot(p, float2(b.y, -b.x))) / h;
+  float t = saturate(dot(p, b) / h - side * k / sqrt(max(h - k * k, 0.0001))), r = max(ra - k * t, 0.001), d = length(p - b * t);
+  // ふちの近くは d - r と同じで、真ん中だけなめらかにする。そのままだと、棒の軸の上で、面が折れて見える
+  return 1.1662 * (sqrt(d * d + 0.36 * r * r) - 1.1662 * r);
+}
+//@ float fuse(float a, float b, float k)：2つの形の、ふちまでの距離を、とろけたようになめらかにつないだ距離。k はとろけ具合（0.15〜0.3。小さいと、つなぎ目が折れて見える）。床で平らに切るなら -fuse(-d, p.y, 0.12)
+float fuse(float a, float b, float k) {
+  float h = max(k - abs(a - b), 0.0) / k;
+  return min(a, b) - h * h * k * 0.25;
+}
+//@ float3 plump(float2 p, float d, float fat)：ふちまでの距離 d（中がマイナス）の形を、ぷっくりふくらませた面の向き。どんな形にも使える。p は d を作るのに使った場所、fat はふちの丸みの幅（0.1 でクッキー、0.4 でまんじゅう。いちばん小さい出っぱりの半径より大きくすると、そこが角ばる）
+float3 plump(float2 p, float d, float fat) {
+  // d がいちばん増える向き。p が回っていても、裏返っていても合うように、p の変わり方で割り戻す
+  float2 px = ddx(p), py = ddy(p);
+  float area = px.x * py.y - px.y * py.x;
+  float2 g = float2(ddx(d) * py.y - ddy(d) * px.y, ddy(d) * px.x - ddx(d) * py.x) / (abs(area) < 0.0000000001 ? 0.0000000001 : area);
+  // 奥ほど早く平らにする。まっすぐ増やすと、両側から来た面が真ん中でぶつかって、折れ目が見える。つなぎ目の、d がほとんど増えない所も、平らにする
+  float slope = length(g), s = 0.98 * pow(saturate(1.0 + d / fat), 1.7) * smoothstep(0.0, 0.7, slope);
+  return float3(g / max(slope, 0.0001) * s, sqrt(1.0 - s * s));
+}
+//@ float3 gel(float3 n, float3 base, float clear)：光が中を通りぬけるもの（スライム・ゼリー・グミ・あめ・水玉）の色。light の代わりに使う。つやも付く。clear は透きとおり（0 で餅、1 で水あめ）
+float3 gel(float3 n, float3 base, float clear) {
+  float lit = dot(n, normalize(float3(-0.5, 0.65, 0.6))), side = length(n.xy), away = dot(n.xy, float2(0.5, -0.8));
+  float3 deep = base * lerp(float3(0.75, 0.75, 0.75), base, 0.85);
+  // 餅のような、やわらかい影 → 光が通りぬけて、光の反対側のふちが明るくなる
+  float3 soft = lerp(deep * 0.7, base * 1.15, smoothstep(-0.5, 0.9, lit));
+  float3 glow = lerp(deep * 0.5, base * 1.7 + 0.05, smoothstep(-0.65, 0.95, away)) + base * 0.35 * smoothstep(0.8, 0.0, side);
+  float3 c = lerp(soft, glow, clear) * (1.0 - 0.45 * smoothstep(0.75, 0.97, side) * smoothstep(0.6, -0.2, away));
+  // つや：大きな窓の光と、その横の小さな光と、反対側のふちの照り返し。ふちは、面の変わり方に合わせてぼかす
+  float blur = 0.05 + 1.5 * length(fwidth(n.xy));
+  float2 w = turn(n.xy - float2(-0.36, 0.60), 0.55) * float2(0.55, 1.0), v = turn(n.xy - float2(-0.70, 0.18), 1.3) * float2(0.6, 1.0);
+  float shine = smoothstep(0.12 + blur, 0.12 - blur, length(w)) + 0.55 * smoothstep(0.045 + blur, 0.045 - blur, length(v));
+  shine += 0.4 * smoothstep(0.70, 0.90, side) * smoothstep(0.98, 0.92, side) * smoothstep(0.5, 0.9, away);
+  return c + shine * lerp(0.35, 0.95, clear);
+}
+//@ float2 jello(float2 p, float power, float quick)：場所 p を、プリンのようにぷるぷるゆらした場所。叩くとつぶれて、のびて、上のほうほど遅れてゆれる。形を描く前に p = jello(p, ゆれ, 18.0) のように使う。p の (0,0) は、床に付いた所にする。power はゆれの強さ（叩いた瞬間に 1 で、止まると 0 の数）、quick は速さ
+float2 jello(float2 p, float power, float quick) {
+  float up = saturate(p.y * 0.7), t = max(keyTime * quick - 1.6 * up, 0.0);
+  float tall = 1.0 - 0.42 * power * sin(t) + 0.015 * sin(time * 2.6 - 2.0 * up);
+  p.x -= up * (0.22 * power * sin(t * 0.62) * (frac(keyCount * 0.5) < 0.25 ? 1.0 : -1.0) + 0.012 * sin(time * 1.7));
+  p.x += 0.025 * power * sin(p.y * 11.0 - keyTime * quick * 1.4) * up;
+  return float2(p.x * sqrt(tall), p.y / tall);
+}
 //@ float3 blend3(float3 a, float3 b, float3 c, float x)：x が 0 で a、0.5 で b、1 で c になる、なめらかな3色の移り変わり
 float3 blend3(float3 a, float3 b, float3 c, float x) {
   x = saturate(x);

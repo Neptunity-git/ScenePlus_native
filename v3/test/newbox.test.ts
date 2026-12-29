@@ -20,7 +20,7 @@ test("頼む文は短く、頼んだ種類の書き方と、お願いだけが�
     const s = askNewBox("ほしい箱", type);
     expect(s).not.toContain("{{");
     expect(s).toMatch(/## お願い\n次の箱の、HLSL のコードを書いてください：ほしい箱\n\n## 答えの形\n/);
-    expect(s.length, type).toBeLessThan(type === "image" ? 6500 : 3500);
+    expect(s.length, type).toBeLessThan(type === "image" ? 7500 : 3500);
     for (const [other, text] of SAMPLES) expect(s.includes(text.split(/\r?\n/)[0]!), `${type} ${other}`).toBe(text === own);
   }
   expect(askNewBox("", "color")).toMatch(/## お願い\n作りたい箱は、次に伝えます。\n\n## 答えの形\n/);

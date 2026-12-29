@@ -70,7 +70,8 @@ export function toDraft(g: Drawn): string {
 
 // ───── 答えを読む ─────
 /** notes：読めなかったところと、つなぎ直したところ。あっても、読めたところだけで動かす */
-export type Draft = { name: string; graph: Graph; show: Show; notes: string[] };
+/** mended：書いてあることから1つに決まるので、アプリが直したところ。気になるところには数えない（ADR 0048） */
+export type Draft = { name: string; graph: Graph; show: Show; notes: string[]; mended: string[] };
 
 /** 見出しの行。AI は、先頭の「//」を抜いて答えることがある */
 const HEAD = /^(?:\/\/\s*)?(名前|箱|つなぐ|値|出し方)\s*[:：]\s*(.+?)\s*$/;
@@ -144,11 +145,15 @@ export function stale(n: Pick<Node, "kind" | "code">): string | null {
 }
 /** 作品の中で、いつも同じものしか出さない箱なら、その理由。AI は、中身を仮の式のまま返したり、入口につなぎ忘れたりする（2026-12-17 の5回目の答えは、両方だった） */
 function stuck(g: Graph, n: Node): string | null {
-  const { inputs, problem } = boxOf(n), code = stripComments(n.code), type = mainType(n), why = stale(n);
-  if (n.kind === "screen" || problem || type === "image") return null;
+  if (n.kind === "screen" || boxOf(n).problem || mainType(n) === "image") return null;
+  const why = stale(n);
   if (why) return `「${n.name}」${why}`;
-  const ports = inputs.filter((a) => a.port), alone = ports.length > 0 && !liveWires(g).some((w) => w.to === n.id);
-  return alone && !/\b(time|mouse|key\w+|endTime|dt|random)\b/.test(code) ? `「${n.name}」は、入口に何もつながっていないので、ずっと同じ${type === "color" ? "色" : "数"}のままです` : null;
+  return waiting(g, n) ? `「${n.name}」は、入口に何もつながっていないので、ずっと同じ${mainType(n) === "color" ? "色" : "数"}のままです` : null;
+}
+/** 数や色の箱が、入口に線が来るのを待っているだけで、自分では動かない */
+function waiting(g: Graph, n: Node): boolean {
+  const { inputs, problem } = boxOf(n);
+  return n.kind !== "screen" && !problem && mainType(n) !== "image" && inputs.some((a) => a.port) && !liveWires(g).some((w) => w.to === n.id) && !/\b(time|mouse|key\w+|endTime|dt|random)\b/.test(stripComments(n.code));
 }
 const quote = (list: Node[]) => list.map((n) => `「${n.name}」`).join("");
 
@@ -166,17 +171,20 @@ function splitCode(code: string): string[] {
   return found;
 }
 type Written = { name: string; base: string; code: string[] };
+const written = (b: Written) => stripComments(b.code.join("\n")).trim();
+/** 見出しを先に全部並べてから、もう一度、コードを付けて書いた答え（2026-12-29 の haiku）。同じ名前の箱は、コードのあるほうだけを使う。どちらにもコードが無ければ、初めの1つ */
+const once = (boxes: Written[]) => boxes.filter((b, i) => written(b) || !boxes.some((x, k) => k !== i && x.name === b.name && (written(x) || k < i)));
 /** 見出しを先に全部並べて、コードをあとにまとめて書いた答え（2026-12-17 の確認で、軽いモデルがそうした）を、書いた順に箱へ分ける。数が合わなければ、そのまま */
 function spread(boxes: Written[], known: (b: Written) => boolean): Written[] {
-  const text = (b: Written) => stripComments(b.code.join("\n")).trim(), full = boxes.filter(text), need = boxes.filter((b) => !known(b));
-  if (full.length !== 1 || !need.some((b) => !text(b))) return boxes;
+  const full = boxes.filter(written), need = boxes.filter((b) => !known(b));
+  if (full.length !== 1 || !need.some((b) => !written(b))) return boxes;
   const codes = splitCode(full[0]!.code.join("\n"));
   return codes.length === need.length ? boxes.map((b) => ({ ...b, code: known(b) ? [] : [codes[need.indexOf(b)]!] })) : boxes;
 }
 
 /** 答えを読む。箱が1つも見つからなければ null。mine：頼む文で教えた、自分の箱。now：変えてもらう前の箱 */
 export function readDraft(text: string, mine: Part[] = [], now: Pick<Node, "name" | "code">[] = []): Draft | null {
-  const lines = bodyOf(text).split("\n"), notes: string[] = [];
+  const lines = bodyOf(text).split("\n"), notes: string[] = [], mended: string[] = [];
   const boxes: Written[] = [], links: [string, string][] = [], values: [string, string][] = [];
   let name = "", show: Show = {}, open: Written | null = null;
   for (const raw of lines) {
@@ -199,12 +207,12 @@ export function readDraft(text: string, mine: Part[] = [], now: Pick<Node, "name
     if (problem) notes.push(`箱「AIの箱」：${problem}`);
     const out = outputs.find((o) => o.type === "image");
     graph.wires = out ? [{ ...graph.wires[0]!, out: out.name }] : [];
-    return { name, graph, show, notes };
+    return { name, graph, show, notes, mended };
   }
 
   const end: Node = { ...single("", "").nodes[1]!, id: boxes.length + 1 }, ids = new Map<string, number>([["画面", end.id]]);
   const partFor = (b: { base: string }) => [...PARTS, ...mine].find((p) => toWord(p.name) === toWord(b.base));
-  const nodes = spread(boxes, (b) => !!partFor(b)).map(({ name, base, code: list }, i): Node => {
+  const nodes = spread(once(boxes), (b) => !!partFor(b)).map(({ name, base, code: list }, i): Node => {
     const part = partFor({ base }), own = list.join("\n").trim(), made = stripComments(own).trim() ? own : part?.code ?? "";
     const kind: Kind = made === part?.code ? part.kind : /\bfunction\s+draw\s*\(/.test(made) ? "js" : "hlsl", code = !made || made === part?.code ? made : finished({ kind, code: made }, now.find((n) => plainName(n.name) === plainName(name))?.code, name), { problem } = boxOf({ kind, code });
     if (!code) notes.push(`箱「${name}」は、用意された箱ではなく、コードもありません`);
@@ -216,16 +224,45 @@ export function readDraft(text: string, mine: Part[] = [], now: Pick<Node, "name
   let g: Graph = { nodes: [...nodes, end], wires: [] };
   for (const n of nodes) g = setNode(g, n.id, { name: freeName(n.name, [...g.nodes.filter((x) => x.id < n.id).map((x) => x.name), "画面"], "") });
 
-  /** 「箱.口」を探す。口は、日本語の名前でも、コードの中の名前でもよい */
-  const find = (ref: string): { node?: Node; port: string } => {
-    const s = ref.replace(/[「」`■●◆]/g, "").trim(), whole = ids.get(s), cut = Math.max(s.lastIndexOf("."), s.lastIndexOf("．"));
-    return whole !== undefined ? { node: nodeOf(g, whole), port: "" } : { node: nodeOf(g, ids.get(s.slice(0, cut).trim()) ?? -1), port: s.slice(cut + 1).trim() };
+  /** 「箱.口」を、箱の名前と口の名前に分ける */
+  const split = (ref: string): { box: string; port: string } => {
+    const s = ref.replace(/[「」`■●◆]/g, "").trim(), cut = Math.max(s.lastIndexOf("."), s.lastIndexOf("．"));
+    return ids.has(s) || cut < 0 ? { box: s, port: "" } : { box: s.slice(0, cut).trim(), port: s.slice(cut + 1).trim() };
   };
+  /** 「箱.口」を探す。口は、日本語の名前でも、コードの中の名前でもよい */
+  const find = (ref: string): { node?: Node; port: string } => { const { box, port } = split(ref); return { node: nodeOf(g, ids.get(box) ?? -1), port }; };
+  // 見出しは「ぷるぷる本体」なのに、線では「スライム」と呼ぶ答えがある（2026-12-29 の ChatGPT）。だれも呼んでいない箱のうち、口の名前が全部合うものが1つだけなら、その箱のこととして読む
+  const called = new Set<number>(), strange = new Map<string, { ins: string[]; outs: string[] }>();
+  const meet = (ref: string, side: "ins" | "outs") => {
+    const { box, port } = split(ref), id = ids.get(box);
+    if (id !== undefined) return void called.add(id);
+    if (!strange.has(box)) strange.set(box, { ins: [], outs: [] });
+    if (port) strange.get(box)![side].push(port);
+  };
+  for (const [a, b] of links) { meet(a, "outs"); meet(b, "ins"); }
+  for (const [ref] of values) meet(ref, "ins");
+  for (const [box, { ins, outs }] of strange) {
+    const idle = g.nodes.filter((n) => n.kind !== "screen" && !called.has(n.id)), fit = idle.filter((n) => { const b = boxOf(n); return b.outputs.length > 0 && ins.every((p) => named(b.inputs, p)) && outs.every((p) => named(b.outputs, p)); });
+    // 口の名前という手がかりが無ければ、余っている箱が、それ1つだけのときに限る
+    if (fit.length !== 1 || (!ins.length && !outs.length && idle.length > 1)) {
+      // 用意された箱の名前そのものなら、見出しを書き忘れただけなので、足す（2026-12-29 の haiku が、「ふちと影」の見出しを忘れた）
+      const part = partFor({ base: box });
+      if (!part) continue;
+      const made = addPart(g, part, { x: 0, y: 0 });
+      g = made.next;
+      ids.set(box, made.id);
+      mended.push(`「${box}」の見出しが無かったので、用意された箱から足しました`);
+      continue;
+    }
+    ids.set(box, fit[0]!.id);
+    called.add(fit[0]!.id);
+    mended.push(`「${box}」という箱が無いので、口の名前が合う「${fit[0]!.name}」のことだと読みました`);
+  }
   const shown: Source[] = []; // 「画面」につながれた絵。書いた順
   const queue: [string, string, boolean?][] = [...links], list = (all: { label: string }[]) => all.map((x) => `「${x.label}」`).join("");
   for (const [a, b, again] of queue) {
     const from = find(a), to = find(b), bad = (why: string) => void notes.push(`線「${a} -> ${b}」：${why}`);
-    if (!from.node || !to.node) { bad(`「${from.node ? b : a}」という箱がありません`); continue; }
+    if (!from.node || !to.node) { bad(`「${split(from.node ? b : a).box}」という箱がありません`); continue; }
     const outs = boxOf(from.node).outputs, ins = boxOf(to.node).inputs, isEnd = to.node === nodeOf(g, end.id);
     let out = from.port ? named(outs, from.port) : outs.find((o) => isEnd && o.type === "image") ?? outs[0];
     // 出口が1つだけなら、名前が違っても、そこから出す。AI は、出口の名前を知らずに、入口の名前を書くことがある（2026-12-18 の ChatGPT の答え）
@@ -253,7 +290,11 @@ export function readDraft(text: string, mine: Part[] = [], now: Pick<Node, "name
   }
   for (const [ref, s] of values) {
     const { node, port } = find(ref), a = node && named(boxOf(node).inputs, port), bad = (why: string) => void notes.push(`値「${ref} = ${s}」：${why}`);
-    if (!a) { bad("その名前の値がありません"); continue; }
+    if (!a) {
+      // 名前は違っても、初めの色と同じ色を書いただけなら、することは無い
+      if (!node || !boxOf(node).inputs.some((x) => x.type === "color" && x.def === s.match(/#[0-9a-f]{6}/i)?.[0].toLowerCase())) bad("その名前の値がありません");
+      continue;
+    }
     if (a.type === "number") {
       const ends = s.split(/\s*(?:\.\.|〜|～)\s*/).map(parseFloat).slice(0, 2);
       if (!ends.every(Number.isFinite)) { bad("数が読めません"); continue; }
@@ -269,6 +310,23 @@ export function readDraft(text: string, mine: Part[] = [], now: Pick<Node, "name
       if (c) g = setValue(g, node!.id, a, c);
       else bad('"#ff00ff" のような色を書いてください');
     } else if (a.type === "text") g = setValue(g, node!.id, a, s.replace(/^["'「]|["'」]$/g, ""));
+  }
+  // 線をつないだ数に、「// 値:」の幅が書いてないとき。0〜1 の入口なら、来た数をそのまま渡す。初めの値が最大の入口（「消え 0..1 = 1」）は、そのままだと、逆さまに動く（2026-12-29 の haiku の答えで、ハートが消えていた）
+  for (const w of liveWires(g)) {
+    const n = nodeOf(g, w.to)!, a = boxOf(n).inputs.find((x) => x.name === w.slot);
+    if (a?.type !== "number" || a.name in n.values || a.name in n.to || !((a.min === 0 && a.max === 1) || Number(a.def) >= a.max) || (valueOf(n, a) === a.min && toOf(n, a) === a.max)) continue;
+    g = setTo(setValue(g, n.id, a, a.min), n.id, a.name, a.max);
+  }
+  // 入口に何もつないでいなくて動かない箱に、同じ名前の出口が1つだけあれば、そこからつなぐ（「スライムの色」の「揺れ」に、「ぷるん」の「揺れ」）
+  for (const n of g.nodes) {
+    if (!waiting(g, n)) continue;
+    for (const a of boxOf(n).inputs.filter((a) => a.port && !(a.name in n.values))) {
+      const from = g.nodes.flatMap((x) => (x.id === n.id || x.kind === "screen" || stale(x) ? [] : boxOf(x).outputs.filter((o) => o.type === a.type && o.label === a.label && o.label !== TYPE_NAME[o.type]).map((o) => ({ x, o }))));
+      const next = from.length === 1 ? connect(g, { from: from[0]!.x.id, out: from[0]!.o.name, to: n.id, slot: a.name }) : "";
+      if (typeof next === "string") continue;
+      g = next;
+      mended.push(`「${n.name}」の「${a.label}」に線が無かったので、同じ名前の「${from[0]!.x.name}.${from[0]!.o.label}」からつなぎました`);
+    }
   }
   // 画面に出る絵を決める。AI は、箱を作っただけで、つなぎ忘れることがある（2026-12-17 の2回の答えは、どちらもそうだった）
   const image = (n: Node) => boxOf(n).outputs.find((o) => o.type === "image")?.name, loose = (n: Node) => n.kind !== "screen" && !boxOf(n).problem && !!image(n) && !g.wires.some((w) => w.from === n.id);
@@ -292,5 +350,5 @@ export function readDraft(text: string, mine: Part[] = [], now: Pick<Node, "name
     if (idle.length) notes.push(`${quote(idle)}は、画面に届いていないので、何も起きません`);
   }
   for (const n of g.nodes) { const why = stuck(g, n); if (why) notes.push(why); }
-  return { name, graph: { ...g, nodes: arrange(g) }, show, notes };
+  return { name, graph: { ...g, nodes: arrange(g) }, show, notes, mended };
 }

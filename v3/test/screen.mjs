@@ -1043,7 +1043,7 @@ async function askNewBox() {
   await open("数を出す箱");
   check("選びなおすと、コピーし直すように戻る", (await text(".ask .step [role=status]")).includes("が付きます"), await text(".ask .step"));
   const number = await copy();
-  check("頼む文は短くて、選んだ種類の書き方だけが入る", image.length < 6500 && number.length < 3500 && image.includes("## 作る箱：絵を出す") && !image.includes("## 作る箱：数を出す") && number.includes("## 作る箱：数を出す") && number.includes("書いてください：叩くと咲く花\n\n## 答えの形\n"), [image.length, number.length]);
+  check("頼む文は短くて、選んだ種類の書き方だけが入る", image.length < 7500 && number.length < 3500 && image.includes("## 作る箱：絵を出す") && !image.includes("## 作る箱：数を出す") && number.includes("## 作る箱：数を出す") && number.includes("書いてください：叩くと咲く花\n\n## 答えの形\n"), [image.length, number.length]);
   await answer.fill("作れません");
   check("読めない答えでは、置けない", (await use.isDisabled()) && (await page.locator(".ask .trouble").count()) === 1);
   await answer.fill(flower);

@@ -95,7 +95,9 @@ export function AskAi({ now, box: picked, only, alone, troubles, shelf, effects,
         {read && <p>箱 {read.graph.nodes.length - 1}つ・線 {read.graph.wires.length}本 が読めました。{read.notes.length > 0 && "次のところが気になります。このまま始めて自分で直すことも、AI に直してもらうこともできます。"}</p>}
         {part && <p>箱「{box!.name}」の新しいコードが読めました（{part.code.split("\n").length}行）。ほかの箱は、そのままです。{part.notes.length > 0 && "ただし："}</p>}
         {notes.length > 0 && <ul>{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>}
-        {read && read.notes.length > 0 && <FixStep key={answer} text={() => askAgainText(want, answer, read.notes, mine)} />}
+        {read && read.notes.length > 0 && <FixStep key={answer} text={() => askAgainText(want, answer, [...read.mended, ...read.notes], mine)} />}
+        {read && read.mended.length > 0 && <p>次のところは、アプリが直しました（そのまま始められます）。</p>}
+        {read && read.mended.length > 0 && <ul>{read.mended.map((n, i) => <li key={i}>{n}</li>)}</ul>}
         {wrong.length > 0 && <FixStep key={answer} text={() => askChangeText("", single("", tested!.code, "", "hlsl").nodes[0]!, wrong)} />}
         {!got && !read && !part && !page && answer.trim() && <p className="trouble">{html ? "HTML が見つかりません。" : material ? "素材1つ分のコードが見つかりません。" : box ? `箱「${box.name}」のコードが見つかりません。` : "箱のコードが見つかりません。"}AI の答えを、まるごとコピーしてください。</p>}
       </div>
