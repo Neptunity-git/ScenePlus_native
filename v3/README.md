@@ -1,4 +1,4 @@
-# ScenePlus+ v3（作っている途中。テスト版 3.0.0-beta.1）
+# ScenePlus+ v3（作っている途中。テスト版 3.0.0-beta.2）
 
 使う人向けの説明書は [GUIDE.md](GUIDE.md)。ここは、作る人向け。
 
