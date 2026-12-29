@@ -51,6 +51,8 @@ test("画面の速さが違っても、同じ回数だけ進む。速く動か�
   expect(second!.touch.touchLine).toEqual([1280 / 720, -1, 1280 / 720, -1]);
   pace.laps(clock(4 / 60, { touch: 0 }), 1280, 720);
   expect(pace.laps(clock(5 / 60, { mouse: [0.5, 0.5] }), 1280, 720)[0]!.touch.touchLine, "離したあとは、前の場所とつながらない").toEqual([0, 0, 0, 0]);
+  pace.lift();
+  expect(pace.laps(clock(6 / 60, { mouse: [1, 0.5] }), 1280, 720)[0]!.touch.touchLine, "1コマの間に離して触り直しても、つながない").toEqual([1280 / 720, 0, 1280 / 720, 0]);
   expect(pace.laps(clock(60), 1280, 720).length, "長く止まっていたあとも、まとめて進めすぎない").toBe(15);
   pace.restart();
   expect(pace.laps(clock(1 / 60), 1280, 720).length).toBe(1);

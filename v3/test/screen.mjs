@@ -1142,7 +1142,8 @@ const onKey = (code) => key(code).getAttribute("title"), undo = page.locator(".t
 const exportAs = async (way) => { await open("書き出す"); await page.getByRole("menuitem", { name: `${way} に書き出す`, exact: true }).click(); };
 async function begin() {
   await page.goto(`http://127.0.0.1:${port}/`);
-  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 15, null, { timeout: 20000 });
+  // マウスで触る素材の3枚は、なぞり終わるまでの180コマを計算する。GPU の無い PC では、1枚に5秒ほどかかる
+  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 15, null, { timeout: 60000 });
 }
 /** 自分のエフェクトを作っておく：「F」のキーを変えた「やったー」 */
 async function mineOne() {

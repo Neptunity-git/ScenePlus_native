@@ -55,9 +55,14 @@ const byHand = () => {
   window.requestAnimationFrame = (f) => waiting.push(f);
   // hands：コマごとの、お手本の指。アプリの中の絵と同じ道をなぞる
   window.playTo = (at, hands) => {
+    // 触るものは、最後のコマだけ画面に描く。途中のコマも素材まで描くと、GPU の無い PC では順番待ちが詰まる。覚える絵への描き込みは、毎コマする
+    const { prototype: gl } = WebGL2RenderingContext, draw = gl.drawArrays;
+    let last = false;
+    if (hands) gl.drawArrays = function (...how) { if (last || this.getParameter(this.FRAMEBUFFER_BINDING)) draw.apply(this, how); };
     dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA" }));
     for (let t = 0, i = 0; t <= at; t += 1 / 60, i++) {
       now = t * 1000;
+      last = t + 1 / 60 > at;
       const h = hands?.[i];
       if (h?.touch) dispatchEvent(new PointerEvent("pointermove", { clientX: h.mouse[0] * innerWidth, clientY: h.mouse[1] * innerHeight }));
       else if (h) document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));

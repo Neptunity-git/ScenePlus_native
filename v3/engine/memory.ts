@@ -20,6 +20,10 @@ export class Pace {
   restart() {
     [this.ticks, this.hand] = [0, null];
   }
+  /** 指が離れた。次に触った所を、前の場所とつながない。1コマの間に離して触り直すこともあるので、コマを待たずに受け取る */
+  lift() {
+    this.hand = null;
+  }
   /** 前のコマからの時間を、決まった刻みに分ける */
   laps(clock: Clock, width: number, height: number): Lap[] {
     const to = Math.floor(clock.time * RATE + 0.001), from = Math.max(Math.min(this.ticks, to), to - MOST);

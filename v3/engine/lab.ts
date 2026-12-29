@@ -45,7 +45,10 @@ class Lab {
   hear(m: ToLab) {
     const now = performance.now();
     if (m.t === "open") this.open(m.effect);
-    else if (m.t === "mouse") [this.mouse, this.touch] = [m.mouse, m.touch];
+    else if (m.t === "mouse") {
+      [this.mouse, this.touch] = [m.mouse, m.touch];
+      if (!m.touch) this.net?.lift();
+    }
     else if (m.t === "press") {
       this.mouse = m.mouse;
       if (this.recheck) this.troubles.run.clear();

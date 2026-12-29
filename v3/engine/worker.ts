@@ -24,6 +24,12 @@ interface Picture {
   restart(): void;
   tune(effect: Effect): void;
   paint(clock: Clock, opacity: number): void;
+  /** 覚えているものだけを1コマ進めて、画面には描かない。途中のコマを見せないときに使う（素材を毎コマ描くと、GPU の無い PC では間に合わない） */
+  skip(clock: Clock): void;
+  /** 頼んだ分を、GPU が描き終えるまで待つ */
+  settle(): void;
+  /** 触っていた指が離れた */
+  lift(): void;
   /** コードが close() を呼んだ */
   readonly closed: boolean;
   /** シェーダーで、画面の点を1つずつ計算する。重いときは、細かさを落とせる */
@@ -70,6 +76,12 @@ class Solo implements Picture {
     ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   }
+  /** 絵を描くコードが、覚えているものも進めるので、描くしかない */
+  skip(clock: Clock) {
+    this.paint(clock, 1);
+  }
+  settle() {}
+  lift() {}
 }
 
 /** 箱をつないだもの。シェーダーで描く */
@@ -77,8 +89,9 @@ class Mixed implements Picture {
   readonly heavy = true;
   private net: Net;
   private program: Program;
+  private gl: Gl;
   constructor(effect: Effect, from: ReturnType<typeof liveWires>[number], private canvas: OffscreenCanvas) {
-    const gl = new Gl(canvas);
+    const gl = (this.gl = new Gl(canvas));
     this.net = new Net(gl, effect);
     this.check(this.net.open([from.from]));
     const made = gl.compile(effect.sky ? skyShader(effect, from, effect.sky) : screenShader(effect, from));
@@ -107,14 +120,23 @@ class Mixed implements Picture {
   tune(effect: Effect) {
     this.net.tune(effect);
   }
+  settle() {
+    this.gl.settle();
+  }
+  lift() {
+    this.net.lift();
+  }
+  skip(clock: Clock) {
+    this.check(this.net.step(clock, this.canvas.width, this.canvas.height));
+  }
   paint(clock: Clock, opacity: number) {
     const { width, height } = this.canvas;
-    this.check(this.net.step(clock, width, height));
+    this.skip(clock);
     this.net.draw(this.program, clock, width, height, { opacity });
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false, heavy: false, free: true, touchable: false };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, closed: false, heavy: false, free: true, touchable: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -190,13 +212,22 @@ function fixRandom() {
 }
 /** 触る人がいない所での、マウスの場所 */
 const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 });
+/** 小さな絵を作っている途中で、進んでいることを知らせる間（コマ） */
+const SIGN = 20;
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
 async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   fixRandom();
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
-  for (let t = 0; t <= at; t += 1 / 60) if (!p.free || t + 1 / 60 > at) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, ...handOf(p, t) }, 1);
+  for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
+    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, ...handOf(p, t) };
+    if (t + 1 / 60 > at) p.paint(clock, 1);
+    else if (!p.free) p.skip(clock);
+    if (p.free || i % SIGN) continue;
+    p.settle();
+    tell({ t: "pong" });
+  }
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
 }
@@ -232,8 +263,12 @@ async function film(effect: Effect) {
       if (turn.press(now) !== "end") count++;
     }
     const at = turn.tick(now), kept = s % (steps / fps) === 0;
-    // 前のコマに頼らない絵は、残すコマだけを描く
-    if (at && (kept || !p.free)) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, ...handOf(p, t) }, at.opacity);
+    // 描くのは、残すコマだけ。前のコマに頼る絵は、間のコマも進めておく
+    if (at) {
+      const clock: Clock = { ...at, keyCount: count, keyHeld: held ? 1 : 0, ...handOf(p, t) };
+      if (kept) p.paint(clock, at.opacity);
+      else if (!p.free) p.skip(clock);
+    }
     if (!at || p.closed) {
       cut = false;
       break;
@@ -306,6 +341,7 @@ function hear(m: ToWorker) {
       return turn?.release(performance.now());
     case "mouse":
       [mouse, touch] = [m.mouse, m.touch];
+      if (!touch) picture?.lift();
       return;
     case "hurry":
       return turn?.hurry(performance.now());

@@ -192,6 +192,10 @@ export class Gl {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
   }
+  /** 頼んだ分を GPU が描き終えるまで待つ。1点だけ読み戻すと、そこまでが済む */
+  settle() {
+    this.gl.readPixels(0, 0, 1, 1, this.gl.RGBA, this.gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
   /** シェーダーの中で計算した数や色を、count 個ぶん読み戻す */
   read(program: Program, count: number, give: (name: string) => Given): Float32Array {
     const { gl } = this;

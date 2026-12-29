@@ -32,6 +32,7 @@ const 消しておく = (箱) => {
 };
 
 let 進んだ = 0, 前の指 = null, 刻んだ = null, 刻み = [];
+document.documentElement.addEventListener("pointerleave", () => { 前の指 = null; });   // 1コマの間に離して触り直しても、前の場所とつながない
 const 忘れる = (箱) => { 進んだ = 0; 前の指 = null; 消しておく(箱); };
 /** 前のコマからの時間を、1/60 秒ずつに分ける。指は、速く動かしても途切れないように、前の場所からの線にする */
 const 刻む = (今) => {
