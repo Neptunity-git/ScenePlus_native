@@ -67,7 +67,7 @@ const maker = (name: string, code: string) => `const ${name} = () => {   // 出�
 function callOf(e: Effect, n: Node, solo: boolean) {
   const wires = liveWires(e).filter((w) => w.to === n.id), read = wires.filter((w) => nodeOf(e, w.from)!.kind !== "js");
   const args = boxOf(n).args.map((a) => {
-    if (a.role === "given") return a.name === "ctx" ? "ctx" : `今.${a.name}`;
+    if (a.role === "given") return a.name === "ctx" ? "ctx" : /^window/.test(a.name) ? `足もと(今).${a.name}` : `今.${a.name}`;
     const w = wires.find((x) => x.slot === a.name), value = `${VALUES}.${valueName(n, a, solo)}`;
     if (!w) return value;
     const k = read.indexOf(w), got = k < 0 ? `出た.v${w.from}_${w.out}` : `届いた[${k}]`;
@@ -103,12 +103,13 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
   const screen = screenOf(e), last = screen && liveWires(e).find((w) => w.to === screen.id);
   if (!last) return { problem: "「画面」に、■ 絵 がつながっていません。つないでから書き出してください" };
 
+  const windows = usesWindows(e) ? WINDOWS.replace('"DEMO"', JSON.stringify(DEMO)).replaceAll("COUNT", String(LEDGES)).replaceAll("ROUND", String(ROUND)) : "";
   const used = onScreen(e), solo = soloOf(e), touch = touchable(e), shaders: string[] = [], parts: string[] = [
     `// ───── 変えて遊べる値。書き換えて保存し、ブラウザで開き直すと変わる ─────\n${table(VALUES, valueRows(e, used, !!solo))}`,
     `// ───── いつ出て、いつ消えるか ─────\n${table(HOW, howRows(e))}`,
   ];
   const shader = (id: string, about: string, text: string) => shaders.push(`<!-- ${about} -->\n<script type="x-shader" id="shader-${id}">${readable(e, text)}\n</script>`);
-  if (solo) parts.push(`// ───── エフェクトのコード。ScenePlus+ で書いたものと同じ ─────\n${maker("作る", solo.code)}`, SOLO.replace("CALL", () => callOf(e, solo, true).call));
+  if (solo) parts.push(`// ───── エフェクトのコード。ScenePlus+ で書いたものと同じ ─────\n${maker("作る", solo.code)}`, SOLO.replace("CALL", () => callOf(e, solo, true).call), ...(windows ? [windows] : []));
   else {
     shader("screen", "箱のコードをつないだもの。GPU が、画面の点ごとに色を計算する", screenShader(e, last));
     const list = used.filter((n) => n.kind === "js" || keeps(n)).map((n) => {
@@ -122,7 +123,7 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
       return `  { 番号: ${n.id}, 絵: ${boxOf(n).outputs.some((o) => o.type === "image")}, 線の数: ${read.length}, 返す: {${gives.length ? ` ${gives.join(", ")} ` : ""}}, 作る: 作る_${n.id},\n    呼ぶ: (draw, ctx, 今, 届いた) => ${call} },`;
     });
     parts.push(`// ───── ${touch ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
-    parts.push(usesWindows(e) ? WINDOWS.replace('"DEMO"', JSON.stringify(DEMO)).replaceAll("COUNT", String(LEDGES)).replaceAll("ROUND", String(ROUND)) : "const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;  // ウィンドウの場所（windowTop）を使う箱があるときだけ、ここに見本のウィンドウが入る");
+    parts.push(windows || "const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;  // ウィンドウの場所（windowTop）を使う箱があるときだけ、ここに見本のウィンドウが入る");
     if (touch) {
       shader("near", "覚えた絵の、どこに何かあるかの粗い地図を作る", NEAR);
       shader("copy", "覚えた絵を、ほかの箱がなめらかに読める形に写す", COPY);

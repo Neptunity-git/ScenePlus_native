@@ -6,7 +6,7 @@ import { Memory, Pace } from "./memory";
 import type { At } from "./messages";
 import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
 import type { Hand } from "./touch";
-import { floorOf, ledgesOf, usesWindows, type Rect } from "./windows";
+import { floorOf, footing, ledgesOf, readsWindows, usesWindows, type Rect } from "./windows";
 
 /** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1。touch は、触った所を覚える箱だけが使う */
 /** keyPlace：最後に叩いたキーの場所（keyplace.ts） */
@@ -47,6 +47,8 @@ const wrongValue = (o: Out, v: unknown) =>
 export class JsBox {
   private draw: Draw | null = null;
   private last = 0;
+  /** 前のコマの、ウィンドウの場所 */
+  private rects: readonly Rect[] | null = null;
   closed = false;
   /** 最後に返した数と色。色は [赤, 緑, 青] */
   values: Record<string, number | number[]> = {};
@@ -68,7 +70,7 @@ export class JsBox {
     this.draw = null;
     this.clear();
     this.draw = new Function(`"use strict";\n${this.node.code}\nreturn draw;`)() as Draw;
-    [this.last, this.closed] = [0, false];
+    [this.last, this.closed, this.rects] = [0, false, null];
   }
   /** wired：線で受け取った値 / size：画面の点の数 */
   paint(clock: Clock, wired: Record<string, Value> = {}, size: { width: number; height: number } = this.ctx!.canvas) {
@@ -78,9 +80,11 @@ export class JsBox {
     if (ctx) (ctx as { lang?: string }).lang = "ja";
     if (!this.draw) return;
     ctx?.scale(scale, scale);
+    const rects = clock.windows ?? [], ground = readsWindows(node.code) ? footing(this.rects ?? rects, rects, w, h) : {};
+    this.rects = rects;
     const given: Record<string, unknown> = {
       ctx, w, h, time: clock.time, dt: Math.min(Math.max(clock.time - this.last, 0), 0.1), keyTime: clock.keyTime, keyCount: clock.keyCount, keyHeld: clock.keyHeld,
-      mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, keyPlace: { x: clock.keyPlace[0] * w, y: clock.keyPlace[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; },
+      mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, keyPlace: { x: clock.keyPlace[0] * w, y: clock.keyPlace[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; }, ...ground,
     };
     this.last = clock.time;
     this.take(this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : wired[a.name] ?? valueOf(node, a)))));

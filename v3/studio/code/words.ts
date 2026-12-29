@@ -20,6 +20,8 @@ export const GIVEN_TIPS: Record<string, string> = {
   keyPlace: "最後に叩いたキーの、キーボードの中での場所。keyPlace.x が横、keyPlace.y が縦。数え方は mouse と同じ",
   mouse: "マウスの場所。mouse.x が横、mouse.y が縦",
   mouseWheel: "エフェクトが出てから、ホイールを回した目盛りの数。上へ回すと増え、下へ回すと減る。-10〜10",
+  windowTop: "windowTop(x, y) は、その場所の真下にある、開いているウィンドウの上のふちまで、あと何点か。ウィンドウが無ければ、画面の下まで",
+  windowMove: "windowMove(x, y) は、その場所がウィンドウの上のふちに立っているとき、そのウィンドウが前のコマから動いた分。.x が横、.y が縦。足すと、一緒に動く",
   endTime: "終わり始めてからの秒。まだなら 0。終わりの動きを作るのに使う",
   close: "close() と呼ぶと、エフェクトが自分で終わる",
 };

@@ -12,7 +12,7 @@ if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pi
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { usesWindows } = await load("engine/windows.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts"), { TOUCHES } = await load("engine/samples/index.ts");
+const { ALL, named } = await load("test/cases.ts"), { usesWindows } = await load("engine/windows.ts"), { boxOf } = await load("engine/graph.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts"), { TOUCHES } = await load("engine/samples/index.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
 const browser = await edge("--lang=en-US");
 
@@ -225,6 +225,35 @@ async function clock() {
   };
   const got = await spots("function draw(ctx, w, h, keyPlace) { (window.spots ??= []).push([keyPlace.x / w, keyPlace.y / h].map((n) => n.toFixed(2)).join()); ctx.fillRect(0, 0, w, h); }", "js");
   check("書き出した HTML でも、叩いたキーの場所が届く", got.join("|") === "0.04,0.25|0.67,0.75|0.00,0.50|0.50,0.50|0.25,0.20", got);
+
+  // JavaScript の箱に届く、ウィンドウの場所（ADR 0052 判断8）。見本のウィンドウに着地し、つかんで動かすと、一緒に動く
+  const stand = `const p = { x: 0, y: -20, vy: 0 };
+function draw(ctx, w, h, dt, windowTop, windowMove) {
+  if (!p.x) p.x = w * 0.3;
+  const m = windowMove(p.x, p.y);
+  p.x += m.x; p.y += m.y; p.vy += 1800 * dt;
+  const far = windowTop(p.x, p.y), fall = p.vy * dt;
+  if (fall >= far) { p.y += far; p.vy = 0; } else p.y += fall;
+  window.spot = [p.x / w, p.y / h].map((n) => n.toFixed(2)).join();
+  ctx.fillStyle = "#ffcc00"; ctx.fillRect(p.x - 20, p.y - 40, 40, 40);
+}`;
+  const rain = of("落雷"), alone = { ...rain, nodes: rain.nodes.map((n) => (n.kind === "js" ? { ...n, code: stand } : n)), show: { mode: "toggle" } }, ring = PARTS.find((p) => p.id === "box:glow");
+  const js = alone.nodes.find((n) => n.kind === "js"), end = alone.nodes.find((n) => n.kind === "screen"), pic = boxOf(ring).inputs.find((a) => a.type === "image").name, out1 = boxOf(ring).outputs[0].name;
+  const two = { ...alone, nodes: [...alone.nodes, { ...js, id: 90, name: ring.name, base: ring.id, kind: ring.kind, code: ring.code, values: {}, to: {} }], wires: [{ ...alone.wires[0], from: js.id, to: 90, slot: pic }, { ...alone.wires[0], from: 90, out: out1, to: end.id }] };
+  for (const [how, made] of [["箱1つ", alone], ["光らせる箱とつないだもの", two]]) {
+    await page.goto((await write(`ウィンドウに立つ_${how}`, named("ウィンドウに立つ", made))).url);
+    await page.keyboard.press("KeyA");
+    await wait(1500);
+    const { width, height } = page.viewportSize(), first = await page.evaluate(() => window.spot);
+    await page.mouse.move(width * 0.2, height * 0.52);
+    await page.mouse.down();
+    await page.mouse.move(width * 0.4, height * 0.32, { steps: 12 });
+    await wait(200);
+    const carried = await page.evaluate(() => window.spot);
+    await page.mouse.up();
+    await page.screenshot({ path: path.join(out, "stand.png") });
+    check(`書き出した HTML でも、JavaScript の箱が、見本のウィンドウに立ち、一緒に動く（${how}）`, first === "0.30,0.50" && carried === "0.50,0.30" && errors.length === 0, [first, carried, errors]);
+  }
 
   // 箱1つだけを渡すページ（ADR 0031）。絵そのものは、上の比べ方で確かめてある
   for (const id of ["glow", "wave", "rainbow", "gauge", "letters"]) {

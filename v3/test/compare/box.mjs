@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/out/box/";
 const topics = {
   flower: ["image", "咲く花"], fire: ["image", "炎"], slime: ["image", "ぷるぷるのスライム"], text: ["image", "「おめでとう」の文字が、1文字ずつはずんで出てくる"], water: ["image", "水の中にいるみたいに、絵をゆらす"], heart: ["image", "どきどきするハート"], ghost: ["image", "おばけ"],
+  cat: ["image", "ウィンドウの上を歩くネコ"], grass: ["image", "ウィンドウの上に生える草"], balls: ["image", "ウィンドウにはねかえる、色とりどりのボール"],
   bounce: ["number", "ボールがはずむ感じ"], gauge: ["number", "連打するとたまって、放っておくと減る"], dusk: ["color", "夕焼けから夜になる色"], neon: ["color", "叩くたびに変わる、ネオンみたいな色"],
 };
 fs.mkdirSync(OUT, { recursive: true });

@@ -8,7 +8,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/out/works/";
 const topics = { slime: "ぷるぷるのスライム", ice: "氷の玉が、叩くとひび割れる", lava: "溶岩のかたまりが、叩くと脈打つ", heart: "どきどきするハート",
-  window: "くもったガラスを、指でなぞると、外が見える", wall: "石の壁を、こすると、金が出てくる", snow: "雪の積もった地面を、なぞると、草が生えてくる" };
+  window: "くもったガラスを、指でなぞると、外が見える", wall: "石の壁を、こすると、金が出てくる", snow: "雪の積もった地面を、なぞると、草が生えてくる",
+  leaves: "開いているウィンドウの上に、落ち葉が積もる", frog: "ウィンドウの上を、カエルが跳ねる" };
 const args = process.argv.slice(2);
 if (args[0] === "prompts") {
   const dir = `${OUT}${args[1] ?? "after"}/`, { askText } = (await runnerImport(V3 + "studio/ask/draft.ts", { root: V3, configFile: V3 + "vite.config.ts", logLevel: "warn" })).module;

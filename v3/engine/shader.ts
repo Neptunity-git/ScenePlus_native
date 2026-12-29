@@ -191,7 +191,7 @@ float windowTopWas(vec2 uv, out vec2 move, out vec4 speed) {
 const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
 const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0) => {
   const wires = liveWires(g);
-  const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => readsWindows(n.code));
+  const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => n.kind === "hlsl" && readsWindows(n.code));
   return [...(windows ? [WINDOWS] : []), ...list.map((n) => part(n, wires, past, unity, own))];
 };
 /** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る */
