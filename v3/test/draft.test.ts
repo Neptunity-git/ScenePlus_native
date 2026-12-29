@@ -6,7 +6,7 @@ import { SAMPLES } from "../engine/samples";
 import { readCode, toCode } from "../studio/code/code";
 import { CODE_FIRST, CODE_LAST } from "../studio/ask/answer";
 import { askChangeHtml, askNewHtml } from "../studio/ask/html";
-import { askChangeText, askNewText } from "../studio/ask/material";
+import { askChangeText, askNewText, withoutTools } from "../studio/ask/material";
 import { askFixBox, askNewBox } from "../studio/ask/newbox";
 import { askAgainText, askBoxText, askText, fixText, GUIDE, lostWires, onlyCode, readBox, readDraft, toDraft } from "../studio/ask/draft";
 import { setCode, setValue } from "../studio/editor/edit";
@@ -271,15 +271,17 @@ test("気になるところを、AI に直してもらう文", () => {
 });
 test("説明書の例は、どれも、そのまま動く", () => {
   const all = [...GUIDE.matchAll(/^### 例.*\n([\s\S]*?)(?=\n##)/gm)].map((m) => readDraft(m[1]!)!);
-  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["ぷるぷるゼリー", []], ["われる風船", []]]);
+  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["はずむ苔玉", []], ["われる風船", []]]);
 });
 test("AI に渡す書き方にして、読み直しても、同じもの", () => {
   const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));
   for (const g of [wave, own, ...SAMPLES, ...PARTS.map((p) => demoOf(p))].map((g) => ({ name: "ため し", show: {}, ...g }))) {
-    const text = toDraft(g), d = readDraft("```\n" + text + "\n```")!;
+    const text = toDraft(g), d = readDraft("```\n" + text + "\n```", [], g.nodes)!;
     if (!g.nodes.some((n) => n.kind === "screen")) { expect(d.notes.filter((n) => !n.includes("画面に")), text).toEqual([]); continue; }
     expect(d.notes, text).toEqual([]);
-    expect(boxes(d.graph).map((b) => ({ ...b, to: 0 })), text).toEqual(boxes(g).map((b) => ({ ...b, to: 0 })));
+    // 読み直すと、質感の道具の中身は、いつも初めに並ぶ。順番のほかは同じ
+    const same = (x: Graph) => boxes(x).map((b) => ({ ...b, to: 0, code: b.kind === "hlsl" ? withoutTools(b.code) : b.code, has: b.kind === "hlsl" ? [...boxOf(b).functions].sort() : [] }));
+    expect(same(d.graph), text).toEqual(same(g));
     expect(wires(d.graph), text).toEqual(wires(g));
     expect(howOf(d.graph, d.show), text).toMatchObject({ mode: howOf(g, g.show).mode, seconds: howOf(g, g.show).seconds });
     expect(d.name).toBe(g.name);
@@ -291,6 +293,25 @@ test("頼む文には、箱の一覧・点滅の注意・お願いが入る", ()
   expect(GUIDE).toContain("点滅させない");
   expect(askText("ハートがほしい")).toContain("# お願い\n次のエフェクトの、箱とつながりのコードを書いてください：ハートがほしい\n\n" + CODE_LAST);
   expect(askText("ゆっくり", { name: "あ", ...starter() })).toContain("# いまのエフェクト\n```\n// 名前: あ\n// 箱: ゆらぎ");
+});
+test("箱の答えが呼んでいる質感の道具は、中身を足す。頼む文には、中身を抜いて渡す（ADR 0047）", () => {
+  const text = "```\n// 箱: 岩\n// ごつごつした岩の絵\nfloat4 rock(\n  float2 uv,\n  float fine // 細かさ 1..9 = 3：細かくなる\n) {\n  float h = cloud(uv * fine);\n  return float4(film(float3(h, h, h)), 1.0);\n}\n// 箱: 数\nfloat pulse(\n  float quick // 速さ 1..9 = 3：速くなる\n) {\n  return noise(float2(time * quick, 0.0));\n}\n// つなぐ: 数 -> 岩.細かさ\n// つなぐ: 岩 -> 画面\n```", d = readDraft(text)!, [rock, num] = d.graph.nodes as [Graph["nodes"][number], Graph["nodes"][number]];
+  expect(d.notes).toEqual([]);
+  for (const name of ["float cloud(", "float noise(", "float dice(", "float3 film("]) expect(rock.code.split(name).length, name).toBe(2);
+  expect(rock.code.startsWith("// ごつごつした岩の絵\n")).toBe(true);
+  expect([num.code.startsWith("// 数\n"), num.code.includes("float noise("), num.code.includes("float cloud(")]).toEqual([true, true, false]);
+  const again = askText("青く", { ...d.graph, name: "あ" });
+  for (const s of [again, askBoxText("青く", { ...d.graph, name: "あ" }, rock), fixText(rock, [{ line: 1, text: "だめ", raw: "" }])]) expect(s).not.toContain("float cloud(float2 p) {");
+  expect(readBox("```\n" + withoutTools(rock.code) + "\n```", "岩", rock.code)?.code).toBe(rock.code);
+  // 自分で書いた、道具と同じ名前の関数は、変えてもらっても残る
+  const mine = "// 岩\nfloat noise(float2 p) {\n  return 0.5;\n}\nfloat4 rock(float2 uv) {\n  return float4(1.0, 1.0, 1.0, 1.0) * noise(uv);\n}";
+  expect(readBox("```\n" + mine + "\n```", "岩", mine)?.code).toBe(mine);
+});
+test("「たまってから始まる動き」の説明は、お願いに関係があるときだけ入る（ADR 0047）", () => {
+  const has = (s: string) => [s.includes("## たまってから始まる動き"), s.includes("### 例4：")];
+  for (const w of ["", "連打すると割れる風船", "10回叩いたら爆発", "いっぱいになったら光る", "ためて放つビーム"]) expect(has(askText(w)), w).toEqual([true, true]);
+  for (const w of ["ハートがほしい", "溶岩のかたまり", "たまごが割れる"]) expect(has(askText(w)), w).toEqual([false, false]);
+  for (const s of [askText(""), askText("ハート")]) expect(s).not.toMatch(/\{\{|\}\}/);
 });
 test("どの頼む文も、コードの注文で始まり、コードの注文で終わる（絵の言葉で終わると、画像が返ってくる。ADR 0046）", () => {
   const g = { name: "あ", ...starter() }, n = g.nodes.find((x) => x.name === "波紋")!, bad = [{ line: 1, text: "だめ", raw: "" }], page = { ...g, html: { name: "あ", text: "<html></html>" } } as unknown as Parameters<typeof askChangeHtml>[1];
@@ -304,7 +325,7 @@ test("どの頼む文も、コードの注文で始まり、コードの注文�
 test("箱1つだけを頼むとき、答えがどの形でも、その箱のコードだけを取り出す", () => {
   const g = { name: "あ", ...starter() }, ripple = g.nodes.find((n) => n.name === "波紋")!, code = "float4 f(float2 uv) {\n  return 0.0;\n}";
   const ask = askBoxText("ゆっくり", g, ripple, [{ line: 3, text: "だめ", raw: "bad" }]);
-  for (const part of ["# いまのエフェクト", "箱「波紋」だけを", "ゆっくり", ripple.code.trim(), "- 3行目：だめ（bad）"]) expect(ask).toContain(part);
+  for (const part of ["# いまのエフェクト", "箱「波紋」だけを", "ゆっくり", ripple.code.trim(), "」の行：だめ（bad）"]) expect(ask).toContain(part);
   expect(askBoxText("", g, ripple)).not.toContain("うまく動かないところ");
   expect(readBox("はい。\n```hlsl\n" + code + "\n```", "波紋")).toEqual({ kind: "hlsl", code });
   // 頼んだのと違って、エフェクトの全部が返ってきたとき

@@ -8,13 +8,11 @@ import image from "./box/image.md?raw";
 import number from "./box/number.md?raw";
 import rules from "./box/rules.md?raw";
 import { stale } from "./draft";
-import { finishCode, TOOLS, withoutTools, wrongText } from "./material";
+import { finishCode, HANDY_TEXT, withoutTools, wrongText } from "./material";
 import { catOf } from "../editor/shelf";
 
 const lf = (s: string) => s.replace(/\r/g, "");
-/** 絵の箱で呼んでもらう道具。ほかの絵と重ねて使うので、場面をまるごと描くもの（city・sea など）は教えない。それは素材で頼む */
-const HANDY = ["dice", "noise", "cloud", "flow", "cells", "turn", "stroke", "neon", "rainbow", "film", "tilt", "light", "blend3"];
-const KINDS: Record<PortType, string> = { image: lf(image).replace("{{TOOLS}}", () => TOOLS.filter((t) => HANDY.includes(t.name)).map((t) => `- ${t.say}`).join("\n")), number: lf(number), color: lf(color) };
+const KINDS: Record<PortType, string> = { image: lf(image).replace("{{TOOLS}}", () => HANDY_TEXT), number: lf(number), color: lf(color) };
 const ruleOf = (type: PortType) => lf(rules).replace("{{KIND}}", () => KINDS[type]).trimEnd();
 
 /** 新しい箱を頼む文。type：出してほしいもの */

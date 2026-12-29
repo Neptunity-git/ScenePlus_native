@@ -40,6 +40,9 @@ export function scenesFor(want: string, code = ""): Scene[] {
   return SCENES.filter((s) => (hit.includes(s) || hit.some((h) => h.needs.includes(s.name))) && !hit.some((h) => h.instead.includes(s.name)));
 }
 const BASIC = tell(TOOLS.filter((t) => !t.say.startsWith("（中で使う）") && !SCENES.some((s) => s.tools.includes(t))));
+/** 形や絵の箱で呼んでもらう道具。ほかの絵と重ねて使うので、場面をまるごと描くもの（city・sea など）は教えない。それは素材で頼む */
+const HANDY = ["dice", "noise", "cloud", "flow", "cells", "turn", "stroke", "neon", "rainbow", "film", "tilt", "light", "blend3"];
+export const HANDY_TEXT = tell(TOOLS.filter((t) => HANDY.includes(t.name))).trimEnd();
 /** 街の番号（どんな街並みになるか）。AI に選ばせると、いつも同じ番号になるので、お願いの言葉から決めて渡す */
 const townOf = (want: string) => [...want].reduce((n, c) => (n * 31 + c.codePointAt(0)!) % 499, 7);
 const craftOf = (scenes: Scene[], want: string) => lf(rules) + lf(craft).replace("{{TOOLS}}\n", () => BASIC).replace("{{EXAMPLE}}", () => lf(example).trim())

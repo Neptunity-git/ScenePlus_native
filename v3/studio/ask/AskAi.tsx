@@ -44,14 +44,14 @@ export function AskAi({ now, box: picked, only, alone, troubles, shelf, effects,
   const setOne = (o: boolean, h = false) => { setOneNow(o); setIsHtml(h); };
   const material = one && (!now || (alone && !!picked && isMaterial(picked))), box = now && one && !material ? picked : undefined;
   const bases = useMemo(() => effects.flatMap((e) => { const node = materialOf(e); return node ? [{ id: e.id, name: e.name, node }] : []; }), [effects]), base = bases.find((b) => b.id === from);
-  const mine = useMemo(() => forAi(shelf), [shelf]), read = useMemo(() => (answer.trim() && !one && !html ? readDraft(answer, mine) : null), [answer, one, html, mine]);
+  const mine = useMemo(() => forAi(shelf), [shelf]), read = useMemo(() => (answer.trim() && !one && !html ? readDraft(answer, mine, now?.nodes) : null), [answer, one, html, mine, now]);
   const page = useMemo(() => (html && answer.trim() ? readHtml(answer) : null), [html, answer]), cutOff = !!page && isCut(page.text);
   const got = useMemo(() => (answer.trim() && material ? readMaterial(answer, now ? picked!.code : base?.node.code) : null), [answer, material, base]);
   /** 組み立ててみた結果。まちがいがあれば、入れる前に、この画面で直してもらえる */
   const tested = useTested(got && !got.problem ? got.code : null, onCheck);
   const wrong = got ? tested?.troubles ?? [] : [];
   const part = useMemo(() => {
-    const got = answer.trim() && box && now ? readBox(answer, box.name) : null;
+    const got = answer.trim() && box && now ? readBox(answer, box.name, box.code) : null;
     if (!got) return null;
     const next = setCode(now!, box!.id, got.code, got.kind), { problem } = boxOf(nodeOf(next, box!.id)!);
     return { ...got, notes: [...(problem ? [problem] : []), ...lostWires(now!, next)] };
