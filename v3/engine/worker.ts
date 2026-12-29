@@ -212,26 +212,21 @@ function fixRandom() {
 }
 /** 触る人がいない所での、マウスの場所 */
 const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 });
-/** 小さな絵を作っている途中で、描き終えるのを待って、進んでいることを知らせる間（コマ）。長くすると、その間、出ているエフェクトが止まる */
-const SIGN = 4;
-/** SIGN コマに、これより長くかかったら（ミリ秒）、その2倍だけ休んで、出ているエフェクトに順番を譲る。GPU の無い PC では、譲らないと、叩いたエフェクトがカクつく */
-const HEAVY = 16;
+/** 小さな絵を作っている途中で、進んでいることを知らせる間（コマ） */
+const SIGN = 20;
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
 async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   fixRandom();
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
-  for (let t = 0, i = 1, from = performance.now(); t <= at; t += 1 / 60, i++) {
+  for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
     const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, ...handOf(p, t) };
     if (t + 1 / 60 > at) p.paint(clock, 1);
     else if (!p.free) p.skip(clock);
     if (p.free || i % SIGN) continue;
     p.settle();
     tell({ t: "pong" });
-    const took = performance.now() - from;
-    if (took > HEAVY) await new Promise((ok) => setTimeout(ok, Math.min(took * 2, 500)));
-    from = performance.now();
   }
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
