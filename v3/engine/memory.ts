@@ -3,11 +3,12 @@ import { logicalSize } from "./effect";
 import type { Given, Gl, Program, Sheet } from "./gl";
 import type { Clock } from "./net";
 import { COPY } from "./shader";
+import type { Touch } from "./touch";
 
 /** 1秒に進める回数。画面の速さが違っても、同じ速さで消えるように、いつもこの刻みで進める */
 export const RATE = 60;
-/** 1コマで進める、いちばん多い回数。長く止まっていたあとに、まとめて進めて重くならないように */
-const MOST = 15;
+/** 1コマで進める、いちばん多い回数。1秒15コマまでなら、本当の速さで進む。それより遅い PC では、ゆっくり進める（取り戻そうとすると、もっと遅くなる） */
+const MOST = 4;
 /** 縦の点の数（画面の縦の長さが 2 のとき）。大きな画面でも、覚える計算の重さは変わらない */
 const TALL = 360;
 
@@ -17,23 +18,28 @@ export type Lap = { clock: Clock; touch: Record<string, Given> };
 export class Pace {
   private ticks = 0;
   private hand: number[] | null = null;
+  /** 前に進めてから今までで、いちばん強い触り方 */
+  private most: Touch = 0;
   restart() {
-    [this.ticks, this.hand] = [0, null];
+    [this.ticks, this.hand, this.most] = [0, null, 0];
   }
-  /** 指が離れた。次に触った所を、前の場所とつながない。1コマの間に離して触り直すこともあるので、コマを待たずに受け取る */
-  lift() {
-    this.hand = null;
+  /** 触り方が変わるたびに、コマを待たずに受け取る。1コマの間に、離して触り直したり、押して離したりしても、取りこぼさない */
+  feel(touch: Touch) {
+    if (!touch) [this.hand, this.most] = [null, 0]; // 次に触った所を、前の場所とつながない
+    else if (touch > this.most) this.most = touch;
   }
   /** 前のコマからの時間を、決まった刻みに分ける */
   laps(clock: Clock, width: number, height: number): Lap[] {
+    this.feel(clock.touch);
     const to = Math.floor(clock.time * RATE + 0.001), from = Math.max(Math.min(this.ticks, to), to - MOST);
     this.ticks = to;
     if (from === to) return [];
-    const { w, h } = logicalSize(width, height), at = [(clock.mouse[0] * 2 - 1) * (w / 720), (1 - clock.mouse[1] * 2) * (h / 720)], was = this.hand ?? at;
+    const { most } = this, { w, h } = logicalSize(width, height), at = [(clock.mouse[0] * 2 - 1) * (w / 720), (1 - clock.mouse[1] * 2) * (h / 720)], was = this.hand ?? at;
     this.hand = clock.touch ? at : null;
+    this.most = 0;
     return Array.from({ length: to - from }, (_, i) => {
       const time = (from + i + 1) / RATE;
-      return { clock: { ...clock, time, keyTime: Math.max(clock.keyTime - (clock.time - time), 0) }, touch: { touchLine: [...(i ? at : was), ...at], touchHow: [clock.touch ? 1 : 0, clock.touch === 2 ? 1 : 0] } };
+      return { clock: { ...clock, time, keyTime: Math.max(clock.keyTime - (clock.time - time), 0) }, touch: { touchLine: [...(i ? at : was), ...at], touchHow: [most ? 1 : 0, most === 2 ? 1 : 0] } };
     });
   }
 }

@@ -24,7 +24,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 | `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。前のコマを覚える箱（「触った跡」。[ADR 0049](../docs/decisions/0049-touch-trace-box.md)）を進めるのは `memory.ts`、触り方の形とお手本の指は `touch.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`（`memory.ts` を直したら、同じ計算の `page/memory.js` も直す。`npm run test:page` が、絵の違いを見つける）、鍵を抜くのは `secrets.ts` |
 | `studio/` | コントロールパネル（React）。中は、下の表 |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
-| `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
+| `app/` | Rust の本体。キー（`hook.rs`）・クリック（`click.rs`。押すと反応するエフェクトが出ている間だけ受け取る。[ADR 0049](../docs/decisions/0049-touch-trace-box.md) 判断2）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
 | `release/` | 人に配るもの：一緒に入れる文（`readme.txt`）・公開の文（`notes.md`）・部品の使用条件を集める `notices.mjs`・まとめて作る `pack.mjs` |
 
 ### `studio/` の中

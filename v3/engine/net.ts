@@ -179,9 +179,9 @@ export class Net {
       try { box.restart(); } catch { /* 書き間違いは、open が知らせている */ }
     }
   }
-  /** 指が離れた */
-  lift() {
-    this.pace.lift();
+  /** 触り方が変わった */
+  feel(touch: Touch) {
+    this.pace.feel(touch);
   }
   /** JavaScript の箱が close() を呼んだ */
   get closed() {

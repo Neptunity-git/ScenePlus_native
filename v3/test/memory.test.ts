@@ -1,12 +1,12 @@
 // 前のコマを覚える箱（ADR 0049）：読み取り・シェーダーの組み立て・進める刻み・書き出し。
 import { expect, test } from "vitest";
-import { shotOf, touchable, type Effect } from "../engine/effect";
+import { clickable, shotOf, touchable, type Effect } from "../engine/effect";
 import { boxOf, costOf, keeps, liveWires, nodeOf, portsOf, single, soloOf } from "../engine/graph";
 import { Pace } from "../engine/memory";
 import type { Clock } from "../engine/net";
 import { toHtml } from "../engine/page";
 import { PARTS } from "../engine/parts";
-import { stuffOf, TOUCHES } from "../engine/samples";
+import { SAMPLES, stuffOf, TOUCHES } from "../engine/samples";
 import { faceShader, memoryShader, screenShader, tryShader } from "../engine/shader";
 import { guide } from "../engine/touch";
 
@@ -51,11 +51,26 @@ test("画面の速さが違っても、同じ回数だけ進む。速く動か�
   expect(second!.touch.touchLine).toEqual([1280 / 720, -1, 1280 / 720, -1]);
   pace.laps(clock(4 / 60, { touch: 0 }), 1280, 720);
   expect(pace.laps(clock(5 / 60, { mouse: [0.5, 0.5] }), 1280, 720)[0]!.touch.touchLine, "離したあとは、前の場所とつながらない").toEqual([0, 0, 0, 0]);
-  pace.lift();
+  pace.feel(0);
+  pace.feel(1);
   expect(pace.laps(clock(6 / 60, { mouse: [1, 0.5] }), 1280, 720)[0]!.touch.touchLine, "1コマの間に離して触り直しても、つながない").toEqual([1280 / 720, 0, 1280 / 720, 0]);
-  expect(pace.laps(clock(60), 1280, 720).length, "長く止まっていたあとも、まとめて進めすぎない").toBe(15);
+  pace.feel(2);
+  expect(pace.laps(clock(6 / 60 + 0.001), 1280, 720), "まだ進める時刻ではない").toEqual([]);
+  expect(pace.laps(clock(7 / 60), 1280, 720)[0]!.touch.touchHow, "1コマの間に押して離しても、押したことが届く").toEqual([1, 1]);
+  expect(pace.laps(clock(8 / 60), 1280, 720)[0]!.touch.touchHow).toEqual([1, 0]);
+  expect(pace.laps(clock(60), 1280, 720).length, "長く止まっていたあとも、まとめて進めすぎない").toBe(4);
   pace.restart();
   expect(pace.laps(clock(1 / 60), 1280, 720).length).toBe(1);
+});
+test("押すと反応するのは、「押す強さ」が 0 でない跡の箱が、画面につながっているときだけ", () => {
+  const set = (push: number): Effect => ({ ...frost, nodes: frost.nodes.map((n) => (n === finger ? { ...n, values: { ...n.values, push } } : n)) });
+  expect(TOUCHES.map(clickable)).toEqual([true, true, true]);
+  expect([clickable(set(0.2)), clickable(set(0))]).toEqual([true, false]);
+  expect(clickable({ ...set(0), wires: [...frost.wires, { from: 1, out: "out", to: finger.id, slot: "push" }] }), "線で受け取る").toBe(true);
+  expect(clickable({ ...frost, wires: [] }), "画面につながっていない").toBe(false);
+  const own = (body: string): Effect => ({ id: "x", name: "自分の箱", ...single("自分の箱", `float4 a(float2 uv, sampler2D lastFrame) { return tex2D(lastFrame, uv)${body}; }`, "", "hlsl") });
+  expect([clickable(own(" + touch(uv, 0.1).y")), clickable(own(" * 0.9"))]).toEqual([true, false]);
+  expect(SAMPLES.filter(clickable).length).toBe(3);
 });
 test("お手本の指は、画面の中を1回なぞる。一覧の絵は、なぞり終わったころに撮る", () => {
   const path = Array.from({ length: 300 }, (_, i) => guide(i / 60)), on = path.filter((h) => h.touch);

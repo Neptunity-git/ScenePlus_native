@@ -1,5 +1,5 @@
 // エフェクト1つの形と、出し方（ADR 0012 判断1）。
-import { boxOf, keeps, onScreen, shapeOf, stripComments, type Graph } from "./graph";
+import { boxOf, keeps, onScreen, shapeOf, stripComments, valueOf, type Graph } from "./graph";
 import type { Sky } from "./sky";
 
 /** 出し方。once：数秒で消える / hold：押している間 / toggle：もう一度叩くまで / self：コードが close() で自分で終わる */
@@ -33,6 +33,14 @@ export function howOf(g: Graph & { html?: Html | null }, show: Show = {}): How {
 
 /** 触って遊べる：触った所を覚える箱が、画面につながっている（ADR 0049） */
 export const touchable = (g: Graph & { html?: Html | null }) => !g.html && onScreen(g).some(keeps);
+
+/** 押すと反応する：触った所を覚える箱の「押す強さ」（push）が、0 でない。push の無い、自分で書いた箱は、touch を使っていれば、反応するとみる。
+ * 出ている間の左クリックは、下のアプリに届かせず、エフェクトが受け取る（ADR 0049 判断2） */
+export const clickable = (g: Graph & { html?: Html | null }) => touchable(g) && onScreen(g).filter(keeps).some((n) => {
+  const push = boxOf(n).inputs.find((a) => a.name === "push");
+  if (!push) return /\btouch\s*\(/.test(stripComments(n.code));
+  return g.wires.some((w) => w.to === n.id && w.slot === "push") || Number(valueOf(n, push)) > 0;
+});
 
 /** 一覧の小さな絵にする時刻（秒）。触って遊ぶものは、お手本の指（touch.ts）が、なぞり終わったころ */
 export const shotOf = (e: Effect) => e.shot ?? (touchable(e) ? 3 : 0.5);

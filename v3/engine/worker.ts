@@ -28,8 +28,8 @@ interface Picture {
   skip(clock: Clock): void;
   /** 頼んだ分を、GPU が描き終えるまで待つ */
   settle(): void;
-  /** 触っていた指が離れた */
-  lift(): void;
+  /** 触り方が変わった */
+  feel(touch: Touch): void;
   /** コードが close() を呼んだ */
   readonly closed: boolean;
   /** シェーダーで、画面の点を1つずつ計算する。重いときは、細かさを落とせる */
@@ -81,7 +81,7 @@ class Solo implements Picture {
     this.paint(clock, 1);
   }
   settle() {}
-  lift() {}
+  feel() {}
 }
 
 /** 箱をつないだもの。シェーダーで描く */
@@ -123,8 +123,8 @@ class Mixed implements Picture {
   settle() {
     this.gl.settle();
   }
-  lift() {
-    this.net.lift();
+  feel(touch: Touch) {
+    this.net.feel(touch);
   }
   skip(clock: Clock) {
     this.check(this.net.step(clock, this.canvas.width, this.canvas.height));
@@ -136,7 +136,7 @@ class Mixed implements Picture {
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, closed: false, heavy: false, free: true, touchable: false };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, feel() {}, closed: false, heavy: false, free: true, touchable: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -341,7 +341,7 @@ function hear(m: ToWorker) {
       return turn?.release(performance.now());
     case "mouse":
       [mouse, touch] = [m.mouse, m.touch];
-      if (!touch) picture?.lift();
+      picture?.feel(touch);
       return;
     case "hurry":
       return turn?.hurry(performance.now());

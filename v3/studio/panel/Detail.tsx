@@ -1,5 +1,6 @@
 // 右下の欄：選んだキー、または選んだエフェクトについて、できること。
 import { useContext } from "react";
+import { clickable } from "../../engine/effect";
 import type { Chosen } from "../App";
 import type { Board, Folders } from "../backend";
 import { effectsOn, keysOf, layersOn } from "./board";
@@ -63,6 +64,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onAskKey(chosen.id)}>キーに割り当てる</button>
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
+        {clickable(effect) && <p>出ている間の左クリックは、エフェクトが受け取ります（下のアプリには届きません）。スライドは、矢印キーでめくれます。</p>}
         <ExportMenu className="big" onlyHtml={!!effect.html} onHtml={() => onExport(chosen.id)} onFrames={() => onFrames(chosen.id)} onUnity={() => onUnity(chosen.id)} onSky={() => onSky(chosen.id)} />
         {isMine(effect) && <>
           {folders.list.length > 0 && <label className="place">フォルダ

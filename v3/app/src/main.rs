@@ -8,6 +8,7 @@
 
 mod board;
 mod boxes;
+mod click;
 mod effects;
 mod engine;
 mod export;
@@ -93,6 +94,8 @@ struct KeyHit {
 struct MouseMoved {
     #[specta(type = (specta_typescript::Number, specta_typescript::Number))]
     mouse: [f64; 2],
+    /// 0：画面の外 / 1：なぞっている / 2：押しながらなぞっている（engine/touch.ts の Touch）
+    touch: u8,
 }
 /// 使うエフェクトが変わった。先に用意しておく
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
@@ -374,16 +377,29 @@ fn set_on_screen(app: AppHandle, effects: Vec<String>) {
     MOVING.store(!effects.is_empty(), Relaxed);
     let _ = OnScreen { effects }.emit(&app);
 }
+/// 押すと反応するエフェクトが出ているか。出ている間は、変わらなくても1秒ごとに言ってくる
+#[tauri::command]
+fn catch_clicks(saved: State<Saved>, on: bool) {
+    if click::want(on) {
+        saved.note(&serde_json::json!({ "catch": on }));
+    }
+}
 fn start_mouse(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut last = [f64::NAN; 2];
+        let mut last = None;
         loop {
             let moving = MOVING.load(Relaxed);
             std::thread::sleep(Duration::from_millis(if moving { 8 } else { 40 }));
-            let mouse = if moving { fit::mouse() } else { continue };
-            if mouse != last {
-                last = mouse;
-                let _ = MouseMoved { mouse }.emit(&app);
+            let (mouse, held) = (fit::mouse(), click::held());
+            if !moving {
+                last = None;
+                continue;
+            }
+            let inside = mouse.iter().all(|v| (0.0..1.0).contains(v));
+            let touch = if !inside { 0 } else if held { 2 } else { 1 };
+            // 出たときに置いてあっただけのマウスは、動かすか押すまで、触ったことにしない
+            if last.replace((mouse, touch)).is_some_and(|l| l != (mouse, touch)) {
+                let _ = MouseMoved { mouse, touch }.emit(&app);
             }
         }
     });
@@ -435,6 +451,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             take_down,
             start_overlay,
             set_on_screen,
+            catch_clicks,
             report_problem,
             perf_note
         ])
@@ -481,7 +498,13 @@ fn open_panel(app: &tauri::App, args: &str, web: &Option<PathBuf>, full: bool, f
         .disable_drag_drop_handler() // 付けたままだと、画面の中の引っぱる操作が動かない
         .focused(focus)
         .build()?;
-    w.with_webview(|w| guard::guard(w, true))?;
+    w.with_webview(|w| {
+        let mut pid = 0;
+        if unsafe { w.controller().CoreWebView2().and_then(|v| v.BrowserProcessId(&mut pid)) }.is_ok() {
+            click::set_browser(pid);
+        }
+        guard::guard(w, true)
+    })?;
     Ok(w.hwnd()?.0 as isize)
 }
 
@@ -518,6 +541,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
         run_demo(h);
     } else {
         hook::start(h);
+        click::start();
     }
     Ok(())
 }

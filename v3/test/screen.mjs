@@ -1177,8 +1177,9 @@ async function panelPart() {
   for (const [i, name] of (await text(".card .name")).split("|").entries()) {
     await page.locator(".card").nth(i).click();
     await page.waitForTimeout(550);
-    const on = await painted();
-    check(`${name}が、MONITOR に出る`, on > 0.004, on);
+    let on = 0;
+    // GPU の無い PC では、初めて出すときに、シェーダーを作るのに時間がかかる
+    check(`${name}が、MONITOR に出る`, await eventually(async () => (on = await painted()) > 0.004), on);
   }
   const ids = await hits(); // 一覧の順：溶けた金属・墨流し・歌う砂・折り紙の回廊…
   // 触って遊ぶものは、もう一度叩くまで消えない。ほかのものを選ぶと、消える
@@ -1324,7 +1325,7 @@ async function panelPart() {
   await open("中身を変える");
   await page.waitForTimeout(400);
   await shot("7-make");
-  check("作る画面で、素材が動く", (await painted()) > 0.02, await painted());
+  check("作る画面で、素材が動く", await eventually(async () => (await painted()) > 0.02), await painted());
   check("どのキーでも、開いているものが出ると分かる", await until(() => document.querySelector(".status").textContent.includes("どのキーを叩いても")), await text(".status"));
   check("変える前は、もとの素材のまま", (await text(".saving")).startsWith("初めから入っている素材です") && (await page.getByRole("button", { name: "戻す", exact: true }).isDisabled()), await text(".saving"));
   await open("パネル");
@@ -1345,7 +1346,7 @@ async function panelPart() {
   check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 15 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
   await shot("7-wide");
   await kind("絵を出す");
-  const vanished = () => eventually(async () => (await painted()) < 0.008, null, 8); // 消えて、また出るまでの間。上の境目の線が、0.006 ほど写る
+  const vanished = () => eventually(async () => (await painted()) < 0.008, null, 30); // 消えて、また出るまでの間（0.6秒。遅い PC では、撮り逃して何周か待つ）。上の境目の線が、0.006 ほど写る
   check("消えている間がある", await vanished(), await painted());
   await page.keyboard.press("KeyQ");
   await page.waitForTimeout(350);

@@ -112,6 +112,12 @@ pub fn mouse() -> [f64; 2] {
     [part(p.x, r.left, r.right), part(p.y, r.top, r.bottom)]
 }
 
+/// 透明な画面の中か
+pub fn holds(p: POINT) -> bool {
+    let r = now_rect();
+    (r.left..r.right).contains(&p.x) && (r.top..r.bottom).contains(&p.y)
+}
+
 unsafe extern "system" fn watch(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usize, _: usize) -> LRESULT {
     match msg {
         WM_DISPLAYCHANGE | WM_DPICHANGED | WM_DEVICECHANGE | WM_SETTINGCHANGE => changed(),

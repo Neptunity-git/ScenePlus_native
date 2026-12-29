@@ -10,10 +10,14 @@ import { guide, type Touch } from "./touch";
 import { Turn } from "./turn";
 
 type Tell = (m: FromLab, move: Transferable[]) => void;
+/** 見本1つ。warming：止まっている絵の時刻まで、動かしている途中 */
+type Show = { key: string; net: Net; program: Program | null; node: Node; warming: Generator<void> | null; shot?: number };
 type Press = { key: string; at: number; until: number };
 const W = 352, H = 416, WIDE = [320, 180] as const;
 /** 1コマに描く、箱の絵の数 */
 const PER_FRAME = 3;
+/** 1コマのうち、見本を初めから動かしておくのに使う時間（ミリ秒）。触る素材は200回ほど計算するので、一気にすると、遅い PC ではほかの絵が止まる */
+const WARM_MS = 8;
 
 /** 箱の絵の大きさ（点の数）。画面での大きさの2倍（studio/editor/layout.ts の faceHeight と合わせる） */
 const faceSize = (n: Node): readonly [number, number] =>
@@ -33,7 +37,9 @@ class Lab {
   private next = 0;
   private odd = false;
   private tiles: Tile[] = [];
-  private hover: { key: string; net: Net; program: Program; node: Node; from: number; shot?: number } | null = null;
+  private tile: Show | null = null;
+  /** from：見せ始めた時刻 */
+  private hover: (Show & { from: number }) | null = null;
   /** うまく動かないところ。run（動かしている途中のもの）は、キーを押している間だけ起きることもあるので、箱ごとに初めの1つを、コードが変わるまで覚えておく */
   private troubles = { build: new Map<number, Trouble[]>(), run: new Map<number, Trouble>(), open: new Map<number, Trouble>(), told: "" };
   /** コードのほか（値やつなぎ方）が変わった。それで直ったかもしれないので、次に叩いたときに、run を確かめ直す */
@@ -47,7 +53,7 @@ class Lab {
     if (m.t === "open") this.open(m.effect);
     else if (m.t === "mouse") {
       [this.mouse, this.touch] = [m.mouse, m.touch];
-      if (!m.touch) this.net?.lift();
+      this.net?.feel(m.touch);
     }
     else if (m.t === "press") {
       this.mouse = m.mouse;
@@ -64,9 +70,9 @@ class Lab {
     } else if (m.t === "tiles") this.tiles.push(...m.list);
     else {
       this.hover?.net.close();
-      const t = m.tile, made = t && this.look(t);
-      if (made?.program) warm(made.net, t!.shot);
-      this.hover = t && made?.program ? { key: t.key, net: made.net, program: made.program, node: nodeOf(t.graph, t.node)!, from: now, shot: t.shot } : null;
+      const show = m.tile && this.look(m.tile);
+      if (show && !show.program) show.net.close();
+      this.hover = show?.program ? { ...show, from: 0 } : null;
     }
   }
   private get held() {
@@ -121,10 +127,10 @@ class Lab {
     if (this.odd) return; // 小さな絵なので、1秒に30回で足りる
     const now = performance.now(), todo = [...this.faces].find(([, f]) => f.dirty);
     if (todo) this.build(todo[0]);
-    else if (this.tiles.length) this.paintTile(this.tiles.shift()!);
+    else if (this.tile || this.tiles.length) this.paintTile((this.tile ??= this.look(this.tiles.shift()!)));
     if (this.net) this.run(now);
-    if (this.hover) {
-      const { key, net, program, node, from, shot } = this.hover, clock = tileClock(net, shot, (now - from) / 1000); // 止まっている絵の続きから動く
+    if (this.hover && this.warmed(this.hover)) {
+      const { key, net, program, node, shot } = this.hover, clock = tileClock(net, shot, (now - (this.hover.from ||= now)) / 1000); // 止まっている絵の続きから動く
       net.step(clock, ...WIDE);
       this.paint(net, program, node, clock, (face) => this.tell({ t: "tile", key, face }, [face]));
     }
@@ -156,18 +162,27 @@ class Lab {
     void createImageBitmap(this.gl.canvas, 0, H - h, w, h).then(done);
   }
 
-  private look({ graph, node }: Tile) {
-    const net = new Net(this.gl, graph, true);
+  private look({ key, graph, node, shot }: Tile): Show {
+    const net = new Net(this.gl, graph, true), n = nodeOf(graph, node)!;
     net.open([node]);
-    const made = this.gl.compile(faceShader(graph, nodeOf(graph, node)!));
-    return { net, program: Array.isArray(made) ? null : made };
+    const made = this.gl.compile(faceShader(graph, n));
+    return { key, net, program: Array.isArray(made) ? null : made, node: n, warming: warm(net, shot), shot };
   }
-  private paintTile(t: Tile) {
-    const { net, program } = this.look(t), clock = tileClock(net, t.shot, 0);
-    warm(net, t.shot);
+  /** 見本を、決めた時間だけ動かす。止まっている絵の時刻まで済んだか */
+  private warmed(s: Show): boolean {
+    for (const until = performance.now() + WARM_MS; s.warming && performance.now() < until; ) {
+      if (s.warming.next().done) s.warming = null;
+      else if (s.net.touchable) this.gl.settle(); // 頼んだだけでは時間が分からないので、描き終えるのを待つ
+    }
+    return !s.warming;
+  }
+  private paintTile(s: Show) {
+    if (!this.warmed(s)) return;
+    const { key, net } = s, clock = tileClock(net, s.shot, 0);
     net.step(clock, ...WIDE);
-    this.paint(net, program, nodeOf(t.graph, t.node)!, clock, (face) => this.tell({ t: "tile", key: t.key, face }, [face]));
+    this.paint(net, s.program, s.node, clock, (face) => this.tell({ t: "tile", key, face }, [face]));
     net.close();
+    this.tile = null;
   }
 }
 /** 見本用の時計で、キーを叩く間隔（秒）と、止まっている絵にする時刻 */
@@ -184,8 +199,8 @@ function tileClock(net: Net, shot: number | undefined, past: number): Clock {
   return { time, keyTime: time, keyCount: 1 + Math.floor((shot + past) / 4.4), keyHeld: 0, endTime: 0, ...(net.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 }) };
 }
 /** 見本用：覚えておく箱を、初めから、止まっている絵の時刻まで動かして、いまの絵や値とグラフを作る */
-function warm(net: Net, shot?: number) {
-  if (net.remembers) for (let t = 0; t < (shot ?? STILL); t += 1 / 30) net.step(shot === undefined ? demoClock(t) : tileClock(net, 0, t), ...WIDE);
+function* warm(net: Net, shot?: number): Generator<void> {
+  if (net.remembers) for (let t = 0; t < (shot ?? STILL); t += 1 / 30) yield void net.step(shot === undefined ? demoClock(t) : tileClock(net, 0, t), ...WIDE);
 }
 
 let lab: Lab | null = null;
