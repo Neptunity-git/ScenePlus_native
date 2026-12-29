@@ -244,8 +244,9 @@ async function folders() {
   check("フォルダが無いうちは、右の欄に、フォルダを選ぶ所が出ない", (await page.locator(".place").count()) === 0);
   await open("コピーを作る");
   check("コピーを作ると、番号の付いた名前で並び、そのまま選ばれる", (await cards()).split("|").includes("やったー 2") && (await text(".detail h1 .name")) === "やったー 2" && (await toast()).includes("「やったー 2」を作りました"), [await cards(), await toast()]);
-  await page.waitForTimeout(700);
-  check("コピーにも、小さな絵が付く", (await card("やったー 2").locator(".face").getAttribute("style"))?.includes("blob"));
+  let copyFace = "";
+  for (let i = 0; i < 50 && !copyFace.includes("blob"); i++) { await page.waitForTimeout(200); copyFace = (await card("やったー 2").locator(".face").getAttribute("style")) ?? ""; } // GPU の無い PC では、時間がかかる
+  check("コピーにも、小さな絵が付く", copyFace.includes("blob"), copyFace);
   await undo();
   check("コピーを、元に戻す", await until(() => !document.querySelector(".cards.mine").innerText.includes("やったー 2")) && (await cards()) === first && (await text(".detail h1 .name")) === "やったー", await cards());
   await open("コピーを作る");
@@ -270,7 +271,7 @@ async function folders() {
   await undo();
   check("移したのを、元に戻す", (await tabs()).includes("配信用1"), await tabs());
   await tab("配信用").click();
-  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 15 && (await page.locator(".card .where").count()) === 0, await cards());
+  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 17 && (await page.locator(".card .where").count()) === 0, await cards());
   await card("やったー").click();
   await open("コピーを作る");
   check("コピーは、もとと同じフォルダに入る", (await cards()).split("|").sort().join("|") === "やったー|やったー 3", await cards());
@@ -399,8 +400,9 @@ async function myBoxes() {
   await slide("輪の数", 12);
   await open("＋ 道具箱に入れる");
   check("自分の箱を入れると、道具箱が「わたしの箱」に切り替わる", (await mine()) === "波紋" && (await text(".toolbox h2")) === "わたしの箱" && (await text(".keepbox")).includes("入っています"), [await mine(), await text(".toolbox h2"), await text(".keepbox")]);
-  await page.waitForTimeout(900);
-  check("自分の箱にも、小さな絵ができる", (await face(first.locator("canvas"))) > 0.02, await face(first.locator("canvas")));
+  let mineFace = 0;
+  for (let i = 0; i < 100 && (mineFace = await face(first.locator("canvas"))) <= 0.02; i++) await page.waitForTimeout(200); // GPU の無い PC では、時間がかかる
+  check("自分の箱にも、小さな絵ができる", mineFace > 0.02, mineFace);
   await slide("輪の数", 3);
   check("変えると、入れ替えるか、別に入れるかを選べる", (await text(".keepbox button")) === "道具箱の「波紋」を、これに替える|別の箱として入れる", await text(".keepbox button"));
   await open("別の箱として入れる");
@@ -640,7 +642,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の44種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 44, [bad, count]);
+  check("道具箱の45種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 45, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -1174,8 +1176,8 @@ const onKey = (code) => key(code).getAttribute("title"), undo = page.locator(".t
 const exportAs = async (way) => { await open("書き出す"); await page.getByRole("menuitem", { name: `${way} に書き出す`, exact: true }).click(); };
 async function begin() {
   await page.goto(`http://127.0.0.1:${port}/`);
-  // マウスで触る素材の3枚は、なぞり終わるまでの180コマを計算する。GPU の無い PC では、1枚に5秒ほどかかる
-  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 15, null, { timeout: 60000 });
+  // 前のコマを覚える素材の5枚は、200〜300コマを計算する。GPU の無い PC では、1枚に5秒ほどかかる。全部できるまで待たないと、あとの操作と取り合う
+  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 60000 });
 }
 /** 自分のエフェクトを作っておく：「F」のキーを変えた「やったー」 */
 async function mineOne() {
@@ -1195,7 +1197,7 @@ async function mineTwo() {
 }
 
 async function panelPart() {
-  check("素材15個の小さな絵ができる", true);
+  check("素材17個の小さな絵ができる", true);
   check("初めの割り当て", (await text(".k:not(.empty)")).replace(/\s+/g, " ") === "Q 溶けた金属|W 墨流し|E 歌う砂|R 折り紙の回廊|T 三色刷り|Y 水底の光|U 魔法陣|I ブラウン管|A 稲妻|S 燃えるふち|D ひび割れ|F 紙吹雪", await text(".k:not(.empty)"));
   check("キーは68個", (await page.locator(".k").count()) === 68, await page.locator(".k").count());
   await shot("1-first");
@@ -1373,9 +1375,9 @@ async function panelPart() {
   check("アプリが選んでおいた箱は、Delete を押しても消えない", (await page.locator(".node").count()) === 2 && (await text(".saving")).startsWith("初めから"), await text(".node .head"));
 
   await kind("素材");
-  await until(() => document.querySelectorAll(".toolbox .tile").length === 15);
+  await until(() => document.querySelectorAll(".toolbox .tile").length === 17);
   const firstFace = await eventually(async () => (await face(page.locator(".toolbox .tile canvas").first())) > 0.3);
-  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 15 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
+  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 17 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
   await shot("7-wide");
   await kind("絵を出す");
   const vanished = () => eventually(async () => (await painted()) < 0.008, null, 30); // 消えて、また出るまでの間（0.6秒。遅い PC では、撮り逃して何周か待つ）。上の境目の線が、0.006 ほど写る
@@ -1416,8 +1418,13 @@ async function panelPart() {
   await open("パネル");
   await page.waitForTimeout(400);
   check("開いたキーが、変えたほうに替わる", (await onKey("KeyF")) === "やったー" && (await key("KeyF").evaluate((k) => k.style.backgroundImage.includes("blob:"))), await onKey("KeyF"));
-  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 15, await text(".cards .name"));
+  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 17, await text(".cards .name"));
   await shot("10-mine");
+  const pile = page.locator(".cards.samples .card", { hasText: "積もる雪" });
+  await pile.locator(".face").click();
+  check("積もる素材を選ぶと、MONITOR に、見本のウィンドウと、読み取るものの説明が出る", (await page.locator(".monitor .window").count()) === 2 && (await text(".detail")).includes("ウィンドウの場所と大きさだけ"), [await page.locator(".monitor .window").count(), await text(".detail")]);
+  check("絵にカーソルを乗せても、大きさは変わらない", (await pile.locator(".face").evaluate((b) => getComputedStyle(b).backgroundSize)) === "cover");
+  await shot("11-pile");
 
 }
 /** 本物の画面に出してみて、キーで消す（ADR 0039）。本物の画面は無いので、頼んだことだけを見る。出ているという知らせは、ここから渡す */

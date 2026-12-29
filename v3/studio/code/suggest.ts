@@ -27,7 +27,8 @@ export type Suggest = (text: string, at: number, asked: boolean) => Found | null
 
 /** 道具箱の箱を先に、見本を後に */
 const ALL = [...KINDS].sort(([, a], [, b]) => Number(!partOf(a.base)) - Number(!partOf(b.base)));
-const MOST = 60;
+/** 出す候補の数。箱と素材の全部より多くしておく */
+const MOST = 100;
 /** カタカナとひらがな、大文字と小文字を、同じものとして比べる */
 const plain = (s: string) => s.toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96));
 /** 打ちかけの言葉に合うものを、よく合う順に並べる */

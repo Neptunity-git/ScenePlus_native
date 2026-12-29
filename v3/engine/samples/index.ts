@@ -3,6 +3,7 @@
 // 足すときの決まり：白い画面の上でも見えるようにする・全画面を速く点滅させない・Unity でも動く書き方にする
 import type { Effect } from "../effect";
 import { single, type Node, type Value } from "../graph";
+import pile from "../parts/pile.hlsl?raw";
 import trace from "../parts/trace.hlsl?raw";
 import burning from "./burning.hlsl?raw";
 import chrome from "./chrome.hlsl?raw";
@@ -14,8 +15,10 @@ import frost from "./frost.hlsl?raw";
 import glass from "./glass.hlsl?raw";
 import marble from "./marble.hlsl?raw";
 import moss from "./moss.hlsl?raw";
+import petals from "./petals.hlsl?raw";
 import riso from "./riso.hlsl?raw";
 import sand from "./sand.hlsl?raw";
+import snow from "./snow.hlsl?raw";
 import thunder from "./thunder.hlsl?raw";
 import tube from "./tube.hlsl?raw";
 import water from "./water.hlsl?raw";
@@ -41,18 +44,25 @@ export const CLEARS: Effect[] = [
   of("glass", "ひび割れ", glass, 0.6),
   of("confetti", "紙吹雪", confetti, 0.7),
 ];
-/** values は「触った跡」の箱の値。遊んでいる途中で消えないように、もう一度叩くまで出しておく */
-const touched = (id: string, name: string, code: string, values: Record<string, Value>): Effect => {
-  const { nodes: [stuff, screen], wires, ...rest } = of(id, name, code, 3.6);
-  const finger = { ...stuff!, id: 3, name: "触った跡", base: "box:trace", code: trace.replace(/\r/g, "").trimEnd(), values };
-  return { ...rest, nodes: [finger, { ...stuff!, x: 228 }, { ...screen!, x: 456 }], wires: [{ from: 3, out: "out", to: 1, slot: "trace" }, ...wires], show: { mode: "toggle" } };
+/** 前のコマを覚える箱を、素材につないだもの。values は、その箱の値。遊んでいる途中で消えないように、もう一度叩くまで出しておく */
+const fed = (box: { id: string; name: string; code: string }, id: string, name: string, code: string, shot: number, values: Record<string, Value>): Effect => {
+  const { nodes: [stuff, screen], wires, ...rest } = of(id, name, code, shot);
+  const first = { ...stuff!, id: 3, name: box.name, base: box.id, code: box.code.replace(/\r/g, "").trimEnd(), values };
+  return { ...rest, nodes: [first, { ...stuff!, x: 228 }, { ...screen!, x: 456 }], wires: [{ from: 3, out: "out", to: 1, slot: "trace" }, ...wires], show: { mode: "toggle" } };
 };
+const touched = (id: string, name: string, code: string, values: Record<string, Value>) => fed({ id: "box:trace", name: "触った跡", code: trace }, id, name, code, 3.6, values);
+const piled = (id: string, name: string, code: string, values: Record<string, Value>) => fed({ id: "box:pile", name: "積もる", code: pile }, id, name, code, 1.8, values);
 /** 触って遊ぶもの */
 export const TOUCHES: Effect[] = [
   touched("frost", "霜のついた窓", frost, { size: 0.14, blur: 0.06, drip: 0.5 }),
   touched("moss", "コケの生えた石", moss, { size: 0.24, back: 18, blur: 0.3 }),
   touched("forge", "焼ける鉄板", forge, { back: 12, blur: 0.3, drip: 0.25 }),
 ];
-export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES];
+/** 開いているウィンドウに積もるもの（ADR 0052） */
+export const PILES: Effect[] = [
+  piled("snow", "積もる雪", snow, {}),
+  piled("petals", "積もる花びら", petals, { flutter: 1 }),
+];
+export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES, ...PILES];
 /** 素材の箱。触って遊ぶものには、ほかの箱もつながっている */
 export const stuffOf = (e: Effect): Node => e.nodes.find((n) => n.base === e.id)!;

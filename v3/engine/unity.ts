@@ -42,6 +42,7 @@ const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bkeyPlace\b/, () => "叩いたキーの場所（keyPlace）は、いつも真ん中"],
   [/\bmouse\b/, () => "マウスの位置（mouse）は、いつも真ん中"],
   [/\bmouseWheel\b/, () => "回したホイール（mouseWheel）は、いつも 0（回していない）"],
+  [/\bwindowTop\b/, () => "ウィンドウのふち（windowTop）は、いつも画面の下だけ"],
 ];
 
 /** 平らな板の .shader と、背景の .shader の、どちらにも入れる計算 */
@@ -53,6 +54,7 @@ const COMMON = `      // 画面（ブラウザ）の書き方で書かれてい�
       #define mat3 float3x3
       #define mix lerp
       #define fract frac
+      float windowTop(float2 p) { return p.y + screenEdge.y; }
       float4 emptyImage(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }
       // 色の値は、画面の色（sRGB）に戻してから箱に渡す
       float3 SP_Color(float4 c)

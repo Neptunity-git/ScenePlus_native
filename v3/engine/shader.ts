@@ -2,6 +2,7 @@
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
 import { boxOf, keeps, liveWires, nodeOf, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
 import { roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
+import { LEDGES, readsWindows } from "./windows";
 
 const GLSL: Record<PortType, string> = { image: "float4", number: "float", color: "float3" };
 
@@ -105,10 +106,13 @@ vec4 box${i}_out(vec2 uv) {
   vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 1.0 + w1 / g0) / size, b = (i + 1.0 + w3 / g1) / size;
   return (texture(tex${i}, a) * g0.x + texture(tex${i}, vec2(b.x, a.y)) * g1.x) * g0.y + (texture(tex${i}, vec2(a.x, b.y)) * g0.x + texture(tex${i}, b) * g1.x) * g1.y;
 }`;
-/** 前のコマを覚える箱の中でだけ使えるもの：1コマ前の自分の絵と、触った所。touch は、.x がなぞった強さ、.y が左ボタンを押しながらなぞった強さ。touchRight は右ボタン、touchMiddle はホイールを押した強さ。
+/** 前のコマを覚える箱の中でだけ使えるもの：1コマ前の自分の絵と、触った所。touch は、.x がなぞった強さ、.y が左ボタンを押しながらなぞった強さ。touchMove は、なぞった強さだけ（クリックを受け取らない）。touchRight は右ボタン、touchMiddle はホイールを押した強さ。
+ * lastNear は、1コマ前の絵の、10点以内に何かありそうか（無ければ 0）。何も無い所の計算を飛ばすのに使う
  * 速く動かしても途切れないように、前の場所からの線で受け取る（touchLine の xy が前、zw がいま。touchHow は、なぞる・左・右・ホイールの順） */
 const memoryHead = (i: number) => `uniform highp sampler2D was${i};
 vec4 last${i}(vec2 p) { return texture(was${i}, p / screenEdge * 0.5 + 0.5); }
+uniform highp sampler2D nearMap;
+float lastNear(vec2 p) { return texelFetch(nearMap, ivec2((p / screenEdge * 0.5 + 0.5) * vec2(textureSize(was${i}, 0))) / 10, 0).a; }
 uniform vec4 touchLine;
 uniform vec4 touchHow;
 float touchNear(vec2 uv, float size) {
@@ -117,6 +121,7 @@ float touchNear(vec2 uv, float size) {
   return 1.0 - smoothstep(0.25, 1.0, d / max(size, 0.001));
 }
 vec2 touch(vec2 uv, float size) { return touchHow.xy * touchNear(uv, size); }
+float touchMove(vec2 uv, float size) { return touchHow.x * touchNear(uv, size); }
 float touchRight(vec2 uv, float size) { return touchHow.z * touchNear(uv, size); }
 float touchMiddle(vec2 uv, float size) { return touchHow.w * touchNear(uv, size); }`;
 /** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
@@ -155,11 +160,39 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): st
   for (const a of images) lines.push(`#undef pick_${a}`);
   return lines.join("\n");
 }
+/** ウィンドウの場所を使う箱があるときだけ入れる（ADR 0052）。windowTop は、真下にある、いちばん近い上のふち（無ければ、画面の下かタスクバー）までの距離。
+ * あとの2つは、前のコマを覚える箱のためのもの：windowMove は、そのふちが1回（1/60 秒）で動いた分。windowTopWas は、動く前のふちまでの距離で、動いた分と、速さ（xy が前の速さ、zw が変わり方。1回に動く点の数）も返す */
+const WINDOWS = `uniform vec4 windowLedge[${LEDGES}];
+uniform vec4 windowRide[${LEDGES}];
+uniform vec4 windowSpeed[${LEDGES}];
+uniform float windowFloor;
+float windowFind(vec2 uv, float was, out int which) {
+  float near = uv.y < windowFloor ? 99.0 : uv.y - windowFloor;
+  which = -1;
+  for (int i = 0; i < ${LEDGES}; i++) {
+    vec4 w = windowLedge[i];
+    if (w.y <= w.x) break;
+    vec2 p = uv + was * windowRide[i].xy;
+    float d = p.y - w.z;
+    if (p.x > w.x && p.x < w.y && d >= 0.0 && d < near) { near = d; which = i; }
+  }
+  return near;
+}
+float windowTop(vec2 uv) { int i; return windowFind(uv, 0.0, i); }
+vec2 windowMove(vec2 uv) { int i; windowFind(uv, 0.0, i); return i < 0 ? vec2(0.0) : windowRide[i].xy; }
+float windowTopWas(vec2 uv, out vec2 move, out vec4 speed) {
+  int i;
+  float d = windowFind(uv, 1.0, i);
+  move = i < 0 ? vec2(0.0) : windowRide[i].xy;
+  speed = i < 0 ? vec4(0.0) : windowSpeed[i];
+  return d;
+}`;
 /** ids の箱と、その上流を、関数の並びにする */
 const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
 const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0) => {
   const wires = liveWires(g);
-  return upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen").map((n) => part(n, wires, past, unity, own));
+  const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => readsWindows(n.code));
+  return [...(windows ? [WINDOWS] : []), ...list.map((n) => part(n, wires, past, unity, own))];
 };
 /** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る */
 export const unityParts = (g: Graph, id: number) => partsOf(g, [id], false, true).join("\n");
@@ -187,6 +220,24 @@ out vec4 outColor;
 void main() {
   outColor = texelFetch(was, ivec2(gl_FragCoord.xy), 0);
   outColor.a = min(outColor.a, 1.0);
+}`;
+
+/** 覚えた絵の、どこに何かあるかの粗い地図（lastNear）を作る。1回め（grow = 0）は 10×10 点を1つにまとめ、2回め（grow = 1）は、となりまで広げる */
+export const NEAR = `#version 300 es
+precision highp float;
+uniform highp sampler2D was;
+uniform float grow;
+out vec4 outColor;
+void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy), end = textureSize(was, 0);
+  bool wide = grow > 0.5;
+  outColor = vec4(0.0);
+  for (int i = 0; i < 100; i++) {
+    if (wide && i > 8) break;
+    ivec2 p = wide ? at + ivec2(i % 3, i / 3) - 1 : at * 10 + ivec2(i % 10, i / 10);
+    if (p.x < 0 || p.y < 0 || p.x >= end.x || p.y >= end.y) continue;
+    if (texelFetch(was, p, 0).a > 0.0) { outColor = vec4(1.0); break; }
+  }
 }`;
 
 /** ワールドの背景にしたときの見え方を、アプリの中で見回す（ADR 0035）。mouse は、見ている向き（横は1周で 1、縦は真上が 1・真下が 0） */

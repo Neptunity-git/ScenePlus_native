@@ -2,8 +2,8 @@
 import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Trouble } from "./shader";
 
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
-/** uniform に入れるもの：数・色や場所・数の並び・絵 */
-export type Given = number | number[] | Float32Array | WebGLTexture | undefined;
+/** uniform に入れるもの：数・色や場所・数の並び・4つ組の並び（four）・絵 */
+export type Given = number | number[] | Float32Array | { four: Float32Array } | WebGLTexture | undefined;
 /** 描き込める絵 */
 export type Sheet = { tex: WebGLTexture; frame: WebGLFramebuffer; width: number; height: number };
 
@@ -182,6 +182,7 @@ export class Gl {
       if (v === undefined) continue;
       if (typeof v === "number") gl.uniform1f(at, v);
       else if (v instanceof Float32Array) gl.uniform1fv(at, v);
+      else if (v && "four" in v) gl.uniform4fv(at, v.four);
       else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(at, v) : v.length === 4 ? gl.uniform4fv(at, v) : gl.uniform3fv(at, v);
       else {
         gl.activeTexture(gl.TEXTURE0 + unit);

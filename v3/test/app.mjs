@@ -39,7 +39,7 @@ try {
   check("パネルと透明な画面が開く", !!panel && !!overlay, pages().map((p) => p.url()));
   const errors = [];
   for (const p of [panel, overlay]) p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 30000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 19, null, { timeout: 30000 });
   check("素材と、しまってあったものの、小さな絵ができる", true);
   check("前の形のファイルも読める", (await panel.locator(".cards.mine .name").allInnerTexts()).join("|") === "光る波紋|前の形", await panel.locator(".cards.mine .name").allInnerTexts());
   const sample = (i) => panel.locator(".cards.samples .card").nth(i);

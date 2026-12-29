@@ -27,6 +27,7 @@ import move from "./move.hlsl?raw";
 import nextColor from "./nextColor.hlsl?raw";
 import outline from "./outline.hlsl?raw";
 import paint from "./paint.hlsl?raw";
+import pile from "./pile.hlsl?raw";
 import pointer from "./pointer.hlsl?raw";
 import push from "./push.hlsl?raw";
 import rainbow from "./rainbow.hlsl?raw";
@@ -49,7 +50,7 @@ import wheel from "./wheel.hlsl?raw";
 
 export type Cat = "make" | "change" | "mix" | "number" | "color" | "own";
 /** also：名前や説明には出てこない、さがすときに思いつきそうな言葉 / base・values：使う人が道具箱に入れた箱の、もとにした箱と、変えてある値 */
-export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string; base?: string; values?: Record<string, Value>; /** 素材：小さな絵にする時刻（叩いてからの秒） */ shot?: number };
+export type Part = { id: string; name: string; cat: Cat; kind: Kind; code: string; also: string; base?: string; values?: Record<string, Value>; /** 素材と、叩いた直後だけ見せ場のある箱：小さな絵にする時刻（叩いてからの秒） */ shot?: number };
 
 const of = (cat: Cat, id: string, name: string, code: string, also = "", kind: Kind = "hlsl"): Part => ({ id: "box:" + id, name, cat, kind, code: code.replace(/\r/g, "").trimEnd(), also });
 // 番号（box:…）は、しまったエフェクトの中に残る。あとから変えない
@@ -63,6 +64,7 @@ export const PARTS: Part[] = [
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
+  { ...of("make", "pile", "積もる", pile, "雪 花びら 落ち葉 ウィンドウ 窓 つもる 崩れる 払う 覚える"), shot: 1.4 },
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
   of("change", "toKey", "キーの所に出す", toKey, "場所 位置 キーボード 左 右 移動"),
   of("change", "distort", "ゆがみ", distort, "波"),
@@ -109,7 +111,7 @@ export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string }
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
 const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },

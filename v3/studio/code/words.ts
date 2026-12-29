@@ -58,6 +58,7 @@ export const HLSL_FUNCTIONS = read(`
   sqrt(x)                2回かけると x になる数
   mul(m, v)              行列を掛ける。回すときに使う
   tex2D(picture, uv)     つないだ絵の、その場所の色を取る
+  windowTop(uv)          真下にある、開いているウィンドウの上のふちまでの遠さ。ウィンドウが無ければ、画面の下まで
 `);
 export const HLSL_TYPES = read(`
   float     小数。1 は 1.0 と書く

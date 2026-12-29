@@ -67,7 +67,7 @@ fn target() -> Option<RECT> {
 fn window() -> HWND {
     HWND(WINDOW.load(Relaxed) as _)
 }
-fn now_rect() -> RECT {
+pub fn now_rect() -> RECT {
     let mut r = RECT::default();
     unsafe {
         let _ = GetWindowRect(window(), &mut r);
@@ -102,12 +102,16 @@ fn fit() {
         eprintln!("透明な画面を、画面の大きさに合わせられません");
     }
 }
-/// マウスの場所。透明な画面の左上が 0,0、右下が 1,1
-pub fn mouse() -> [f64; 2] {
-    let (mut p, r) = (POINT::default(), now_rect());
+pub fn cursor() -> POINT {
+    let mut p = POINT::default();
     unsafe {
         let _ = GetCursorPos(&mut p);
     }
+    p
+}
+/// マウスの場所。透明な画面の左上が 0,0、右下が 1,1
+pub fn mouse() -> [f64; 2] {
+    let (p, r) = (cursor(), now_rect());
     let part = |v: i32, from: i32, to: i32| (v - from) as f64 / (to - from).max(1) as f64;
     [part(p.x, r.left, r.right), part(p.y, r.top, r.bottom)]
 }

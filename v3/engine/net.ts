@@ -6,10 +6,11 @@ import { Memory, Pace } from "./memory";
 import type { At } from "./messages";
 import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
 import type { Hand } from "./touch";
+import { floorOf, ledgesOf, usesWindows, type Rect } from "./windows";
 
 /** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1。touch は、触った所を覚える箱だけが使う */
 /** keyPlace：最後に叩いたキーの場所（keyplace.ts） */
-export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number } & Hand;
+export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number; /** 開いているウィンドウ（windows.ts）。手前から順。無ければ、画面の下だけ */ windows?: readonly Rect[] } & Hand;
 
 type Draw = (...args: unknown[]) => unknown;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -197,6 +198,10 @@ export class Net {
   get touchable() {
     return this.memories.size > 0;
   }
+  /** 触る人がいない所で、お手本の指がなぞって見せる。ウィンドウに積もるものは、積もったところを見せたいので、なぞらない */
+  get guided() {
+    return this.touchable && !usesWindows(this.graph);
+  }
   /** 初めから動かさないと、いまの絵や値が決まらない（前のコマを覚える箱か、数や色を返す JavaScript の箱がある） */
   get remembers() {
     return this.touchable || [...this.js.values()].some((j) => returnsOf(j.box.node).length);
@@ -245,6 +250,8 @@ export class Net {
     const { w, h } = logicalSize(width, height);
     const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, screenEdge: [w / 720, h / 720] };
     return (name) => {
+      if (name === "windowLedge[0]") return { four: ledgesOf(clock.windows ?? [], w / 720, h / 720) };
+      if (name === "windowFloor") return floorOf(clock.windows ?? [], h / 720);
       const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);
       if (!own) return basic[name];
       const id = Number(own[2]), j = this.js.get(id);

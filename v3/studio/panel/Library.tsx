@@ -1,7 +1,7 @@
 // エフェクトの一覧：自分のもの（フォルダに分けられる。ADR 0027）と、初めから入っている素材（ADR 0034）。
 import { useState, type ReactNode } from "react";
 import type { Effect } from "../../engine/effect";
-import { CLEARS, COVERS, TOUCHES } from "../../engine/samples";
+import { CLEARS, COVERS, PILES, TOUCHES } from "../../engine/samples";
 import type { Folders, Mine } from "../backend";
 import { folderOf, found } from "./folders";
 import { OpenFile } from "../export/Files";
@@ -38,7 +38,7 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
     const where = folderOf(folders, e.id)?.name, box = q ? found(e, q, where) : "";
     return box === null ? [] : [card(e, q || !now ? where : undefined, box && `箱：${box}`)];
   };
-  const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit), touches = TOUCHES.flatMap(hit);
+  const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit), touches = TOUCHES.flatMap(hit), piles = PILES.flatMap(hit);
   return <>
     <section className="own-effects">
       <div className="listhead"><h2>わたしの素材と作品</h2><button className="small yellow" onClick={onNew}>＋ 箱をつないで、新しく作る</button><button className="small yellow" onClick={onAskAi}>AI に作ってもらう</button><OpenFile onFile={onFile} /></div>
@@ -57,6 +57,7 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
     {covers.length > 0 && <><h2>素材：画面をおおう</h2><div className="cards samples">{covers}</div></>}
     {clears.length > 0 && <><h2>素材：うしろが透ける</h2><div className="cards samples">{clears}</div></>}
     {touches.length > 0 && <><h2>素材：マウスでなぞって遊ぶ</h2><div className="cards samples">{touches}</div></>}
-    {q && !mine.length && !covers.length && !clears.length && !touches.length && <p className="none">見つかりませんでした</p>}
+    {piles.length > 0 && <><h2>素材：開いているウィンドウに積もる</h2><div className="cards samples">{piles}</div></>}
+    {q && !mine.length && !covers.length && !clears.length && !touches.length && !piles.length && <p className="none">見つかりませんでした</p>}
   </>;
 }

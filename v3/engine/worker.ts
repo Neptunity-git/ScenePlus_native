@@ -10,6 +10,7 @@ import { JsBox, Net, troubleOf, type Clock } from "./net";
 import { screenShader, skyShader, tryShader, type Trouble } from "./shader";
 import { guide, Mouse, type Hand } from "./touch";
 import { Turn } from "./turn";
+import { DEMO, type Rect } from "./windows";
 
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
 
@@ -37,15 +38,15 @@ interface Picture {
   readonly heavy: boolean;
   /** 前のコマに頼らない。好きな時刻の絵を、いきなり描ける */
   readonly free: boolean;
-  /** 触った所を覚える箱がある */
-  readonly touchable: boolean;
+  /** 触る人がいない所では、お手本の指がなぞる */
+  readonly guided: boolean;
 }
 
 /** JavaScript の箱1つだけのもの。シェーダーを通さずに、そのまま画面に描く */
 class Solo implements Picture {
   readonly heavy = false;
   readonly free = false;
-  readonly touchable = false;
+  readonly guided = false;
   private box: JsBox;
   constructor(node: Node, private ctx: OffscreenCanvasRenderingContext2D) {
     this.box = new JsBox(node, ctx);
@@ -112,8 +113,8 @@ class Mixed implements Picture {
   get free() {
     return !this.net.programs.length;
   }
-  get touchable() {
-    return this.net.touchable;
+  get guided() {
+    return this.net.guided;
   }
   restart() {
     this.net.restart();
@@ -137,7 +138,7 @@ class Mixed implements Picture {
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, closed: false, heavy: false, free: true, touchable: false };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, closed: false, heavy: false, free: true, guided: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -150,7 +151,7 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false;
+let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false, windows: Rect[] = [];
 const hand = new Mouse();
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
@@ -184,7 +185,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, ...hand.at(now) }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, windows, ...hand.at(now) }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -213,7 +214,7 @@ function fixRandom() {
   };
 }
 /** 触る人がいない所での、マウスの場所 */
-const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 });
+const handOf = (p: Picture, time: number): Hand => (p.guided ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 });
 /** 小さな絵を作っている途中で、進んでいることを知らせる間（コマ） */
 const SIGN = 20;
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
@@ -223,7 +224,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
   for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
-    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, keyPlace: MIDDLE, endTime: 0, ...handOf(p, t) };
+    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, keyPlace: MIDDLE, endTime: 0, windows: DEMO, ...handOf(p, t) };
     if (t + 1 / 60 > at) p.paint(clock, 1);
     else if (!p.free) p.skip(clock);
     if (p.free || i % SIGN) continue;
@@ -345,6 +346,9 @@ function hear(m: ToWorker) {
     case "mouse":
       hand.hear(m, performance.now());
       if (!m.touch) picture?.lift();
+      return;
+    case "windows":
+      windows = m.rects;
       return;
     case "hurry":
       return turn?.hurry(performance.now());

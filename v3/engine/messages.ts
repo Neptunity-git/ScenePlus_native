@@ -4,6 +4,7 @@ import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
 import type { Mended, Trouble } from "./shader";
 import type { Hand } from "./touch";
+import type { Rect } from "./windows";
 
 /** 画面の中の場所。左上が 0,0、右下が 1,1 */
 export type At = [x: number, y: number];
@@ -29,6 +30,9 @@ export type FromLab =
   /** うまく動かないところの、全部 */
   | { t: "troubles"; all: Trouble[] };
 
+/** 開いているウィンドウの場所が変わった */
+export type WindowsMoved = { t: "windows"; rects: Rect[] };
+
 /** Worker へ */
 export type ToWorker =
   | { t: "start"; effect: Effect; canvas: OffscreenCanvas }
@@ -44,6 +48,7 @@ export type ToWorker =
   | { t: "press"; mouse: At; /** 叩いたキーの場所 */ place: At; /** キーが押された時刻（1970年からのミリ秒）。速さを測るときだけ使う */ at: number }
   | { t: "release" }
   | Moved
+  | WindowsMoved
   | { t: "hurry" }
   | { t: "stop" }
   | { t: "ping" };
@@ -73,6 +78,7 @@ export type ToBoxes =
   | { t: "unfilm"; n: number }
   | { t: "lab"; m: ToLab | { t: "close" } }
   | Moved
+  | WindowsMoved
   | { t: "press"; id: string; mouse: At; place: At; at: number }
   | { t: "release" | "hurry" | "stop"; id: string };
 /** 小窓から */

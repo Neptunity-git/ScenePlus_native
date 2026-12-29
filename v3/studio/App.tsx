@@ -660,11 +660,11 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   });
 
   const makeThumbs = useCallback(async () => {
-    // 触るものの絵は、200コマほど計算するので、最後に作る。CPU だけで描く PC では、叩いたエフェクトと取り合って、どちらも進まなくなるので、画面から消えるのを待つ
+    // 触るものの絵は、200コマほど計算するので、最後に作る。CPU だけで描く PC では、叩いたエフェクトや、作る画面の絵と取り合って、どちらも進まなくなるので、画面から消えて、作る画面を閉じるのを待つ
     const all = [...SAMPLES, ...start.effects], wait = noGpu();
     for (const e of all.filter((e) => !touchable(e))) await makeThumb(e);
     for (const e of all.filter(touchable)) {
-      while (wait && playing.current) await new Promise((ok) => setTimeout(ok, 300));
+      while (wait && (playing.current || makingNow.current)) await new Promise((ok) => setTimeout(ok, 300));
       await makeThumb(e);
     }
   }, [makeThumb, start.effects]);

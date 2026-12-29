@@ -4,15 +4,17 @@ import { catchesOf, howOf, MODES, touchable, type Effect, type Mode } from "./ef
 import { boxOf, keeps, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, stripComments, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
 import { PLACES } from "./keyplace";
 import { KEY_MARK, missingKeys } from "./secrets";
-import { COPY, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
+import { COPY, NEAR, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
 import memoryJs from "./page/memory.js?raw";
 import mixedJs from "./page/mixed.js?raw";
 import needKeyJs from "./page/needkey.js?raw";
 import runJs from "./page/run.js?raw";
 import soloJs from "./page/solo.js?raw";
+import windowsJs from "./page/windows.js?raw";
+import { DEMO, LEDGES, ROUND, usesWindows } from "./windows";
 
 const lf = (s: string) => s.replace(/\r/g, "").trimEnd();
-const [MEMORY, MIXED, NEED_KEY, RUN, SOLO] = [memoryJs, mixedJs, needKeyJs, runJs, soloJs].map(lf) as [string, string, string, string, string];
+const [MEMORY, MIXED, NEED_KEY, RUN, SOLO, WINDOWS] = [memoryJs, mixedJs, needKeyJs, runJs, soloJs, windowsJs].map(lf) as [string, string, string, string, string, string];
 /** HTML の <script> の中に置いても、途中で終わらないようにする */
 const inScript = (s: string) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 const inShader = (s: string) => s.replace(/<\/(script)/gi, "< /$1").replace(/<!--/g, "< !--");
@@ -120,7 +122,9 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
       return `  { 番号: ${n.id}, 絵: ${boxOf(n).outputs.some((o) => o.type === "image")}, 線の数: ${read.length}, 返す: {${gives.length ? ` ${gives.join(", ")} ` : ""}}, 作る: 作る_${n.id},\n    呼ぶ: (draw, ctx, 今, 届いた) => ${call} },`;
     });
     parts.push(`// ───── ${touch ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
+    parts.push(usesWindows(e) ? WINDOWS.replace('"DEMO"', JSON.stringify(DEMO)).replaceAll("COUNT", String(LEDGES)).replaceAll("ROUND", String(ROUND)) : "const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;  // ウィンドウの場所（windowTop）を使う箱があるときだけ、ここに見本のウィンドウが入る");
     if (touch) {
+      shader("near", "覚えた絵の、どこに何かあるかの粗い地図を作る", NEAR);
       shader("copy", "覚えた絵を、ほかの箱がなめらかに読める形に写す", COPY);
       parts.push(MEMORY);
     }

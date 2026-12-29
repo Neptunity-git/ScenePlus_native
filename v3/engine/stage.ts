@@ -8,6 +8,7 @@ import type { PageNote } from "./page-messages";
 import { cardFace, MAX_WARM, Pages, type PageHost, type Visit } from "./pages";
 import type { Mended } from "./shader";
 import type { Touch } from "./touch";
+import type { Rect } from "./windows";
 
 /** 連番画像の部品を1つ受け取る。返した Promise が済むと、次を頼む */
 export type OnFilm = (part: FilmPart | { is: "fail"; text: string }) => Promise<void>;
@@ -173,6 +174,10 @@ export class Stage {
     if (!this.on.size) return;
     this.send({ t: "mouse", mouse, touch, wheel });
     this.pages.mouse(mouse);
+  }
+  /** 開いているウィンドウの場所。手前から順 */
+  windows(rects: Rect[]) {
+    this.send({ t: "windows", rects });
   }
   /** 出ているものを、すぐに消す。選ばなければ、全部 */
   clear(only?: string[]) {

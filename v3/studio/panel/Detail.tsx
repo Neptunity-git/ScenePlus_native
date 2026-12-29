@@ -1,6 +1,7 @@
 // 右下の欄：選んだキー、または選んだエフェクトについて、できること。
 import { useContext } from "react";
 import { CATCHES, catchesOf } from "../../engine/effect";
+import { usesWindows } from "../../engine/windows";
 import type { Chosen } from "../App";
 import type { Board, Folders } from "../backend";
 import { effectsOn, keysOf, layersOn } from "./board";
@@ -66,6 +67,7 @@ export function Detail({ board, thumbs, chosen, name, stopped, onTry, onAskKey, 
         <button className="yellow big" onClick={() => onMake(chosen.id, null)}>{isMine(effect) ? "中身を変える" : "中身を変えて、自分のものにする"}</button>
         {tryButton([chosen.id])}
         {plays.length > 0 && <p>遊び方：{plays.join("／")}</p>}
+        {usesWindows(effect) && <p>画面に出すと、開いているウィンドウの上に積もります。ウィンドウと一緒に動き、急に動かすと振り落とされます。マウスでなぞると払えます。読み取るのは、ウィンドウの場所と大きさだけです（題名や中身は読みません）。</p>}
         {caught.length > 0 && <p>出ている間の{caught.map((c) => CATCHES[c.by]).join("・")}は、エフェクトが受け取ります（下のアプリには届きません。このパネルの上では、パネルの操作もできます）。スライドは、矢印キーでめくれます。</p>}
         <ExportMenu className="big" onlyHtml={!!effect.html} onHtml={() => onExport(chosen.id)} onFrames={() => onFrames(chosen.id)} onUnity={() => onUnity(chosen.id)} onSky={() => onSky(chosen.id)} />
         {isMine(effect) && <>

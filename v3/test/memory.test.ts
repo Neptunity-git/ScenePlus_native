@@ -17,7 +17,7 @@ test("lastFrame という絵の入口があれば、覚える箱。線はつな�
   expect(keeps(trace)).toBe(true);
   expect(boxOf(trace).inputs.map((a) => a.name)).toEqual(["size", "stroke", "push", "undo", "burst", "scroll", "back", "blur", "drip"]);
   expect(portsOf(trace).map((a) => a.type)).not.toContain("image");
-  expect(PARTS.filter(keeps).map((p) => p.name)).toEqual(["触った跡"]);
+  expect(PARTS.filter(keeps).map((p) => p.name)).toEqual(["触った跡", "積もる"]);
   expect(keeps(hlsl("float4 a(float2 uv, sampler2D before) { return tex2D(before, uv); }"))).toBe(false);
   expect(boxOf(hlsl("float a(float2 uv, sampler2D lastFrame) { return tex2D(lastFrame, uv).a; }")).problem).toContain("絵1つだけ");
   expect(boxOf(hlsl("float4 a(float2 uv, sampler2D lastFrame, out float b) { b = 1.0; return tex2D(lastFrame, uv); }")).problem).toContain("絵1つだけ");
@@ -47,8 +47,8 @@ test("画面の速さが違っても、同じ回数だけ進む。速く動か�
   expect(pace.laps(clock(1 / 60, { mouse: [0, 0] }), 1280, 720)[0]!.touch.touchLine, "触り始めは、点").toEqual([-1280 / 720, 1, -1280 / 720, 1]);
   expect(pace.laps(clock(1 / 60 + 0.001, { mouse: [0.2, 0] }), 1280, 720), "まだ進める時刻ではない").toEqual([]);
   const [first, second] = pace.laps(clock(3 / 60, { mouse: [1, 1], touch: 2 }), 1280, 720);
-  expect(first!.touch).toEqual({ touchLine: [-1280 / 720, 1, 1280 / 720, -1], touchHow: [1, 1, 0, 0] });
-  expect(second!.touch.touchLine).toEqual([1280 / 720, -1, 1280 / 720, -1]);
+  expect(first!.touch).toEqual({ touchLine: [-1280 / 720, 1, 0, 0], touchHow: [1, 1, 0, 0] });
+  expect(second!.touch.touchLine).toEqual([0, 0, 1280 / 720, -1]);
   pace.laps(clock(4 / 60, { touch: 0 }), 1280, 720);
   expect(pace.laps(clock(5 / 60, { mouse: [0.5, 0.5] }), 1280, 720)[0]!.touch.touchLine, "離したあとは、前の場所とつながらない").toEqual([0, 0, 0, 0]);
   pace.lift();
