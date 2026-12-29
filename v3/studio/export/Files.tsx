@@ -67,15 +67,15 @@ export function TouchedDialog({ name, box, onTake, onPlain, onClose }: { name: s
   );
 }
 
-/** もらった箱と同じ名前で、中身の違う箱が、道具箱にあるとき（ADR 0031 判断3） */
-export function SameNameDialog({ name, onReplace, onBoth, onClose }: { name: string; onReplace: () => void; onBoth: () => void; onClose: () => void }) {
+/** 道具箱に入れたい箱と同じ名前で、中身の違う箱が、もうあるとき（ADR 0031 判断3・0044 判断2）。given：人にもらった箱 */
+export function SameNameDialog({ name, given, onReplace, onBoth, onClose }: { name: string; given: boolean; onReplace: () => void; onBoth: () => void; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { dialog.current!.showModal(); }, []);
   return (
     <dialog ref={dialog} aria-label="同じ名前の箱" onClose={onClose}>
       <h1>同じ名前の箱があります</h1>
       <p>道具箱に、中身の違う「{name}」がもうあります。どちらを選んでも、作ったエフェクトは変わりません。</p>
-      <div className="row"><button onClick={() => dialog.current!.close()}>やめる</button><span className="space" /><button onClick={onReplace}>もらった箱に替える</button><button className="yellow" onClick={onBoth}>別の箱として入れる</button></div>
+      <div className="row"><button onClick={() => dialog.current!.close()}>やめる</button><span className="space" /><button onClick={onReplace}>{given ? "もらった箱" : "いまの箱"}に替える</button><button className="yellow" onClick={onBoth}>別の箱として入れる</button></div>
     </dialog>
   );
 }

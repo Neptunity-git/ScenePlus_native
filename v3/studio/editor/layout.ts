@@ -85,10 +85,10 @@ const bounds = (g: Graph) => {
   const left = Math.min(...g.nodes.map((n) => n.x)), top = Math.min(...g.nodes.map((n) => n.y));
   return { left, top, width: Math.max(...g.nodes.map((n) => n.x)) + NODE_W - left, height: Math.max(...g.nodes.map((n) => n.y + heightOf(n))) - top };
 };
-/** 全部の箱が見えるようにする。大きくはしない */
+/** 全部の箱が見えるようにする。大きくはしない。上の案内と、左下のボタンの分を空ける（枠が低いときは、箱を小さくしすぎないように、空けない） */
 export function fit(g: Graph, width: number, height: number): View {
-  const b = bounds(g), zoom = Math.max(0.3, Math.min(1, (width - 48) / b.width, (height - 48) / b.height));
-  return { zoom, x: (width - b.width * zoom) / 2 - b.left * zoom, y: (height - b.height * zoom) / 2 - b.top * zoom };
+  const [top, low] = height > 260 ? [40, 54] : [24, 24], b = bounds(g), zoom = Math.max(0.3, Math.min(1, (width - 48) / b.width, (height - top - low) / b.height));
+  return { zoom, x: (width - b.width * zoom) / 2 - b.left * zoom, y: top + (height - top - low - b.height * zoom) / 2 - b.top * zoom };
 }
 export function allSeen(g: Graph, v: View, width: number, height: number): boolean {
   const b = bounds(g), x = b.left * v.zoom + v.x, y = b.top * v.zoom + v.y;

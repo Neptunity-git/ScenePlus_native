@@ -36,7 +36,7 @@ export function connect<G extends Graph>(g: G, w: Wire): G | string {
   if (costOf(next) > MAX_COST) return "「光らせる」のような重い箱が重なりすぎています。1つ減らしてください";
   return next;
 }
-/** 「画面」のほかに箱が1つだけで、それが画面につながっているなら、その箱。簡単な画面で開ける（ADR 0034 判断7）。
+/** 「画面」のほかに箱が1つだけで、それが画面につながっているなら、その箱（ADR 0044）。
  * コードを書いている途中で読めなくなっても変わらないように、つながっているかは、書いてある線だけで見る */
 export function loneOf(g: Graph): Node | null {
   const [n, ...more] = g.nodes.filter((n) => n.kind !== "screen");

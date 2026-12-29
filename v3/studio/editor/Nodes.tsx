@@ -1,19 +1,21 @@
 // ノードの画面：箱を線でつなぐ（ADR 0010 判断1）。変え方は edit.ts、置き場所の計算は layout.ts。
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { howOf } from "../../engine/effect";
 import { boxOf, liveWires, mainType, MARK, nodeOf, portsOf, typeOf, type Node, type PortType, type Wire } from "../../engine/graph";
 import { firstCodeOf, type Part } from "../../engine/parts";
 import type { Trouble } from "../../engine/shader";
 import type { Mine, MyBox } from "../backend";
 import { drag } from "../common/drag";
-import { addJoined, addPart, connect, cut, fits, joinOf, place, removeNode, sameWire, setNode, tidy, wireOf, type End } from "./edit";
+import { addJoined, addPart, connect, cut, fits, joinOf, loneOf, place, removeNode, sameWire, setNode, tidy, wireOf, type End } from "./edit";
 import { Join } from "./Join";
 import { Lab } from "../common/lab";
 import { allSeen, curve, faceHeight, fit, heightOf, inSpot, NODE_W, outSpot, pathOf, portY, wireCurve, wireUnder, type Spot, type View } from "./layout";
 import { BOX_DATA, dragging } from "./Tile";
 
 export type Views = Map<string, View & { size: string }>;
-export type Picked = { node: number } | { wire: Wire } | null;
+/** 選んでいるもの。auto：使う人ではなく、アプリが選んでおいた（Delete キーでは外さない） */
+export type Picked = { node: number; auto?: true } | { wire: Wire } | null;
 type Props = {
   effect: Mine;
   picked: Picked;
@@ -24,6 +26,10 @@ type Props = {
   mine: MyBox[];
   onKeep: (b: MyBox) => void;
   onPick: (p: Picked) => void;
+  /** 箱をつかんで動かしている。over：道具箱の上に来ている。放したら null */
+  onCarry: (n: Node | null, over: boolean) => void;
+  /** 箱を、道具箱の上で放した */
+  onShelve: (n: Node) => void;
   onChange: (next: Mine, mark: string) => void;
   onSay: (text: string) => void;
 };
@@ -33,11 +39,11 @@ type Pull = { end: End; spot: Spot; without: Wire | null };
 /** 「画面」の箱に出す、いまの出し方 */
 const shortHow = (e: Mine) => { const h = howOf(e, e.show); return { once: `${h.seconds}秒で消える`, hold: "押している間", toggle: "もう一度叩くまで", self: "自分で終わる" }[h.mode]; };
 
-export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, onChange, onSay }: Props) {
+export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, onCarry, onShelve, onChange, onSay }: Props) {
   const board = useRef<HTMLDivElement>(null), lab = useContext(Lab);
   const [view, setView] = useState<View>(() => views.get(effect.id) ?? { x: 0, y: 0, zoom: 1 });
-  /** つかんでいる箱の、いまの場所。放すまでは、しまわない */
-  const [held, setHeld] = useState<{ id: number; spot: Spot } | null>(null);
+  /** つかんでいる箱の、いまの場所。放すまでは、しまわない。out：ノードの画面の外に出ている（箱は元の場所に見せて、名札だけを運ぶ） */
+  const [held, setHeld] = useState<{ id: number; spot: Spot; out?: { x: number; y: number } } | null>(null);
   const [pull, setPull] = useState<Pull | null>(null);
   /** 線を何もない所で放して、つながる箱を選んでいる。x・y：放した所（画面の上の px） */
   const [joining, setJoining] = useState<{ end: End; spot: Spot; x: number; y: number } | null>(null);
@@ -51,7 +57,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
     const r = board.current!.getBoundingClientRect();
     return { x: (e.clientX - r.left - v.x) / v.zoom, y: (e.clientY - r.top - v.y) / v.zoom };
   };
-  const ghost = coming && addPart(g, coming.part, coming.spot), under = held ? wireUnder(g, nodeOf(g, held.id)!) : ghost && wireUnder(ghost.next, nodeOf(ghost.next, ghost.id)!);
+  const ghost = coming && addPart(g, coming.part, coming.spot), under = held?.out ? null : held ? wireUnder(g, nodeOf(g, held.id)!) : ghost && wireUnder(ghost.next, nodeOf(ghost.next, ghost.id)!);
 
   // 初めて開いたときと、箱が外にはみ出したときは、全部見えるようにする
   useLayoutEffect(() => { if (views.get(effect.id)?.size !== now()) setView(fit(effect, ...size())); }, [effect.id]);
@@ -61,7 +67,7 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
     if (count.current !== effect.nodes.length && !allSeen(effect, view, ...size())) setView(fit(effect, ...size()));
     count.current = effect.nodes.length;
   }, [effect.nodes.length]);
-  // 枠や窓の大きさを変えて、見えていた箱がはみ出したら、また全部見えるようにする
+  // 枠や窓の大きさを変えて、見えていた箱がはみ出したら、また全部見えるようにする。全体を見たままなら、広げたときも合わせ直す
   const latest = useRef({ effect, view });
   latest.current = { effect, view };
   useEffect(() => {
@@ -69,7 +75,8 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
     const watch = new ResizeObserver(() => {
       const { effect, view } = latest.current, next = size();
       if (next[0] === old[0] && next[1] === old[1]) return;
-      if (allSeen(effect, view, ...old) && !allSeen(effect, view, ...next)) setView(fit(effect, ...next));
+      const whole = fit(effect, ...old), still = Math.abs(view.x - whole.x) + Math.abs(view.y - whole.y) < 1 && Math.abs(view.zoom - whole.zoom) < 0.001;
+      if (still || (allSeen(effect, view, ...old) && !allSeen(effect, view, ...next))) setView(fit(effect, ...next));
       else views.set(effect.id, { ...view, size: [...next, effect.nodes.length].join() });
       old = next;
     });
@@ -109,9 +116,19 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
   const grabNode = (e: ReactPointerEvent, n: Node) => {
     onPick({ node: n.id });
     const at = (dx: number, dy: number) => ({ id: n.id, spot: { x: n.x + dx / view.zoom, y: n.y + dy / view.zoom } });
-    drag(e, (_, dx, dy) => setHeld(at(dx, dy)), (ev, moved) => {
+    const over = (ev: PointerEvent) => { const el = document.elementFromPoint(ev.clientX, ev.clientY); return board.current!.contains(el) ? "board" : n.kind !== "screen" && el?.closest("[data-shelf]") ? "shelf" : "out"; };
+    drag(e, (ev, dx, dy) => {
+      const on = over(ev);
+      setHeld(on === "board" ? at(dx, dy) : { id: n.id, spot: n, out: { x: ev.clientX, y: ev.clientY } });
+      if (n.kind !== "screen") onCarry(n, on === "shelf");
+    }, (ev, moved) => {
       setHeld(null);
-      if (moved) drop(n.id, at(ev.clientX - e.clientX, ev.clientY - e.clientY).spot, effect, `箱${n.id}を動かす`);
+      onCarry(null, false);
+      if (!moved) return;
+      // 道具箱に入れるのは写しなので、箱は元の場所に残る。ほかの所で放しても、見えない所へ行かないように、元の場所に戻す
+      const on = over(ev);
+      if (on === "shelf") onShelve(n);
+      else if (on === "board") drop(n.id, at(ev.clientX - e.clientX, ev.clientY - e.clientY).spot, effect, `箱${n.id}を動かす`);
     });
   };
   /** 口をつかんで線を引く。つながっている入口をつかんだら、その線の先をつかんで外す */
@@ -214,11 +231,13 @@ export function Nodes({ effect, picked, views, troubles, mine, onKeep, onPick, o
         {line && <svg className="wires front"><g className={drawn!.end.type}><path className="draft" d={pathOf(line)} /></g></svg>}
         {ghost && <div className={`node ghost ${mainType(coming!.part)}`} style={{ left: coming!.spot.x, top: coming!.spot.y, height: heightOf(nodeOf(ghost.next, ghost.id)!) }}><div className="head"><b>{coming!.part.name}</b></div></div>}
       </div>
+      {loneOf(effect) && !coming && <p className="next">「変える」の箱を、太い線の上に落としてみよう</p>}
       <div className="corner">
         <button className="small" onClick={() => setView(fit(effect, ...size()))} title="箱を全部、画面の中に入れる">全体を見る</button>
         <button className="small" onClick={() => { const next = tidy(effect); onChange(next, "並べ直す"); setView(fit(next, ...size())); }} title="つながりの順に、左から右へ並べる">並べ直す</button>
       </div>
     </div>
+    {held?.out && createPortal(<div className="heldtab" style={{ left: held.out.x + 12, top: held.out.y + 12 }}>{nodeOf(effect, held.id)?.name}</div>, document.body)}
     {joining && <Join end={joining.end} from={nameOfEnd(joining.end)} x={joining.x} y={joining.y} mine={mine} onPick={join} onKeep={onKeep} onClose={() => setJoining(null)} />}
   </>;
 }

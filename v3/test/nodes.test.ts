@@ -124,6 +124,10 @@ test("並べ方：左から右へ流れ、重ならず、全部見える", () =>
   expect(apart(g)).toBe(true);
   for (const w of liveWires(g)) expect(outSpot(nodeOf(g, w.from)!, w.out).x).toBeLessThan(inSpot(nodeOf(g, w.to)!, w.slot).x);
   expect(allSeen(g, fit(g, 600, 400), 600, 400)).toBe(true);
+  for (const s of SAMPLES) for (const h of [300, 400, 700]) {
+    const v = fit(s, 620, h), y = (n: number) => n * v.zoom + v.y;
+    expect([Math.min(...s.nodes.map((n) => y(n.y))) >= 36, Math.max(...s.nodes.map((n) => y(n.y + heightOf(n)))) <= h - 48], `${s.name} ${h}：上の案内と、左下のボタンに重ならない`).toEqual([true, true]);
+  }
 });
 
 test("シェーダーの文：箱ごとに名前を分け、線は関数の呼び出しになる", () => {
@@ -150,7 +154,7 @@ test("float3 に数1つを入れる書き方を、GLSL で通る形にする", (
   expect(mendWide("  float3 c = noise(p) * 0.5;\n  float2 a = f(p, q);")).toBe("  float3 c = float3(noise(p) * 0.5);\n  float2 a = float2(f(p, q));");
   expect(mendWide("  float3 c = a, d = b;"), "1行に2つ以上なら、触らない").toBe("  float3 c = a, d = b;");
 });
-test("箱が1つだけで画面につながっていれば、簡単な画面で開ける", () => {
+test("箱が1つだけで画面につながっているものを、見分ける", () => {
   for (const s of [...SAMPLES, ...JS]) expect(loneOf(s)?.id, s.name).toBe(1);
   const g = SAMPLES[0]!;
   expect(loneOf(setCode(g, 1, "書きかけ"))?.id, "コードが読めない間も、変わらない").toBe(1);

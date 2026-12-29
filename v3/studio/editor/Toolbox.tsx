@@ -79,7 +79,7 @@ export const KindPane = memo(function KindPane({ kind, ...shelf }: Shelf & { kin
   return (
     <section className="parts apart" aria-label={CATS[kind][0]}>
       {kind !== "mine" ? <div className="tiles">{parts.map((p) => <Tile key={p.id} part={p} onAdd={shelf.onAdd} />)}</div>
-        : shelf.mine.length ? <MyTiles {...shelf} query="" /> : <p className="none">まだありません。箱を選んで「＋ 道具箱に入れる」を押すか、もらった箱のファイルを画面に放り込むと、ここに並びます。</p>}
+        : shelf.mine.length ? <MyTiles {...shelf} query="" /> : <p className="none">まだありません。値やコードを変えた箱を、ノードの画面からここへ引っぱってくるか、もらった箱のファイルを画面に放り込むと、ここに並びます。</p>}
     </section>
   );
 });

@@ -21,7 +21,7 @@ type Props = {
   nudge: string | null;
   onLab: (m: FromLab) => void;
   onReady: () => void;
-  /** 消えたら、もう一度叩いて見せ続ける（簡単な画面） */
+  /** 消えたら、もう一度叩いて見せ続ける（エディター） */
   loop?: boolean;
   /** エディターでの置き場所。見えなくするときも、描く小窓は動かしておく（箱の小さな絵も、そこで描くため） */
   place?: CSSProperties;

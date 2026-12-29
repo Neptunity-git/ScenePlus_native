@@ -131,6 +131,11 @@ header { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; pad
 .port { position: absolute; display: flex; align-items: center; gap: 6px; height: 24px; max-width: 104px; font-size: 14px; line-height: 1; white-space: nowrap; cursor: crosshair; } .port span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4; } .port.in { left: -8px; } .port.out { right: -8px; flex-direction: row-reverse; } .port.in:not(.image) span { color: var(--muted); } .port:hover .shape { scale: 1.3; box-shadow: 0 0 10px var(--c); }
 .pulling .port { opacity: .15; } .pulling .port.fits { opacity: 1; } .pulling .port.fits .shape { scale: 1.4; box-shadow: 0 0 12px var(--c); } .pulling .node.nofit { opacity: .3; }
 .corner { position: absolute; left: 10px; bottom: 10px; display: flex; gap: 8px; } .corner button { background: #000c; }
+/* 箱が1つだけのときの、次にできること（ADR 0044 判断1） */
+.board .next { position: absolute; left: 10px; right: 10px; top: 10px; margin: 0; text-align: center; color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* 箱をつかんでいる間の、道具箱。ここに放せることを見せる（ADR 0044 判断2） */
+.landing::after { content: attr(data-sign); position: absolute; inset: 0; z-index: 10; display: grid; place-items: end center; padding: 14px 8px 40px; border: 3px dashed var(--yellow); background: linear-gradient(transparent 60%, #000d 85%); color: var(--yellow); font-weight: bold; text-align: center; white-space: pre-line; }
+.landing.over::after { background: #000c; font-size: 18px; } .landing.no::after { border-color: var(--muted); color: var(--text); }
 
 .values { overflow: auto; padding: 14px 16px; } .box + .box { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); } .box > h2:not(:first-child) { margin-top: 18px; } .values select { width: 100%; margin-bottom: 14px; } .box > input { width: 100%; font-size: 17px; font-weight: bold; margin-bottom: 8px; } .box ol { margin: 0 0 12px; padding-left: 22px; } .box li { margin-bottom: 6px; } .about { color: var(--muted); line-height: 1.45; margin-bottom: 6px; }
 .value .head .shape { align-self: center; scale: .8; margin-right: -4px; }
@@ -181,5 +186,4 @@ dialog { width: min(520px, 90vw); padding: 22px; background: #070b10; color: var
 .exportmenu button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; margin: 0; padding: 8px 10px; border: 0; color: var(--text); text-align: left; white-space: normal; font: 14px/1.5 var(--ui); }
 .exportmenu button b { color: var(--cyan); font: bold 15px/1.4 var(--cyber); } .exportmenu button span { color: #b9d0d2; font-size: 13px; }
 .exportmenu button:hover, .exportmenu button:focus-visible { background: color-mix(in srgb, var(--cyan) 14%, transparent); box-shadow: none; outline: 0; }
-/* 箱が1つだけのときの、簡単な画面（ADR 0034 判断7） */
-.simple .value .head .shape { display: none; } .switch button { flex: 1; padding: 9px; }
+

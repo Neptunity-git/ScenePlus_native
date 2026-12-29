@@ -1,16 +1,16 @@
 // エディターの枠（ADR 0022）。境目を引っぱると大きさが、見出しを引っぱると置き場所が変わる。計算は dock.ts。
 // 中身は、どこへ動かしても作り直さない（MONITOR の小窓は、置き場所の要素が替わると読み込み直しになるため）。だから、位置だけを渡す。
 import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { HTML, kindOf, kindPane, layout, move, openKind, PANES, panesIn, pushBar, readTree, SIMPLE, simple, spotAt, standard, STRIP, take, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
+import { HTML, kindOf, kindPane, layout, move, openKind, PANES, panesIn, pushBar, readTree, spotAt, standard, standardHtml, STRIP, take, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
 import { drag } from "../common/drag";
 import { GROUPS, type Group } from "./kinds";
 
 /** 上の2本の帯の高さ（style.css の .panel と合わせる） */
 const TOP = 108;
-/** 並べ方は、ふつうの画面と、箱が1つだけの簡単な画面とで、別々に覚える */
-const keptAt = (isSimple: boolean) => (isSimple ? "sceneplus.layout.simple" : "sceneplus.layout");
-const load = (isSimple: boolean): Tree | null => { try { return readTree(JSON.parse(localStorage.getItem(keptAt(isSimple)) ?? "null"), isSimple); } catch { return null; } };
-const save = (t: Tree | null, isSimple: boolean) => { try { if (t) localStorage.setItem(keptAt(isSimple), JSON.stringify(t)); else localStorage.removeItem(keptAt(isSimple)); } catch { /* しまえなくても、いまの並べ方で使える */ } };
+/** 並べ方は、箱をつなぐものと、HTML とで、別々に覚える。名前の simple は、beta.1 で変えた並べ方を読めるように、そのまま使う */
+const keptAt = (isHtml: boolean) => (isHtml ? "sceneplus.layout.simple" : "sceneplus.layout");
+const load = (isHtml: boolean): Tree | null => { try { return readTree(JSON.parse(localStorage.getItem(keptAt(isHtml)) ?? "null"), isHtml); } catch { return null; } };
+const save = (t: Tree | null, isHtml: boolean) => { try { if (t) localStorage.setItem(keptAt(isHtml), JSON.stringify(t)); else localStorage.removeItem(keptAt(isHtml)); } catch { /* しまえなくても、いまの並べ方で使える */ } };
 const box = ({ x, y, w, h }: Rect): CSSProperties => ({ left: x, top: y, width: w, height: h });
 const inside = ({ x, y, w, h }: Rect): Rect => ({ x, y: y + STRIP, w, h: h - STRIP });
 /** 見出しの左右の端。閉じるボタンがあれば、それも含める */
@@ -36,12 +36,11 @@ export type Dock = {
   /** 見出し・境目・落とす所の印 */
   frame: ReactNode;
 };
-/** isHtml なら、isSimple も true で渡す */
-export function useDock(isSimple: boolean, isHtml = false): Dock {
+export function useDock(isHtml: boolean): Dock {
   const [size, setSize] = useState({ w: innerWidth, h: innerHeight });
   /** 変えた並べ方。変えていなければ null（窓の大きさに合わせて、初めの並べ方を作り直す） */
-  const [owns, setOwns] = useState(() => ({ full: load(false), simple: load(true) })), own = isSimple ? owns.simple : owns.full;
-  const setOwn = (t: Tree | null) => setOwns((o) => (isSimple ? { ...o, simple: t } : { ...o, full: t }));
+  const [owns, setOwns] = useState(() => ({ boxes: load(false), html: load(true) })), own = isHtml ? owns.html : owns.boxes;
+  const setOwn = (t: Tree | null) => setOwns((o) => (isHtml ? { ...o, html: t } : { ...o, boxes: t }));
   /** 手前に出した見出し。新しいものから */
   const [front, setFront] = useState<Pane[]>([]);
   const [held, setHeld] = useState<{ pane: Pane; x: number; y: number; spot: Spot | null } | null>(null);
@@ -52,9 +51,9 @@ export function useDock(isSimple: boolean, isHtml = false): Dock {
     return () => removeEventListener("resize", look);
   }, []);
 
-  const all: Rect = { x: 0, y: TOP, w: size.w, h: Math.max(size.h - TOP, 1) }, tree = own ?? (isSimple ? simple : standard)(all.w, all.h), { leaves, bars } = layout(tree, all);
-  const keep = (t: Tree | null) => { setOwn(t); save(t, isSimple); };
-  const title = (p: Pane) => (isHtml ? HTML[p] : isSimple && SIMPLE[p]) || PANES[p].title;
+  const all: Rect = { x: 0, y: TOP, w: size.w, h: Math.max(size.h - TOP, 1) }, tree = own ?? (isHtml ? standardHtml : standard)(all.w, all.h), { leaves, bars } = layout(tree, all);
+  const keep = (t: Tree | null) => { setOwn(t); save(t, isHtml); };
+  const title = (p: Pane) => (isHtml && HTML[p]) || PANES[p].title;
   const show = (p: Pane) => setFront((f) => [p, ...f.filter((x) => x !== p)]);
   const onOf = ({ tabs }: Leaf) => front.find((p) => tabs.includes(p)) ?? tabs[0]!;
   const leafOf = (p: Pane) => leaves.find((l) => l.tabs.includes(p));

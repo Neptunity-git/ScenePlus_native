@@ -17,8 +17,8 @@ type Props = {
   /** 選んでいる箱。あれば、その箱だけを頼むことも選べる。only なら、初めからそちら */
   box?: Node;
   only: boolean;
-  /** 簡単な画面から開いた。素材なら、素材1つ用の短い文で頼む */
-  simple: boolean;
+  /** 作品が、その箱1つだけ。素材なら、素材1つ用の短い文で頼む */
+  alone: boolean;
   troubles: Trouble[];
   /** 道具箱の、自分の箱。★ の付いたものを、生成AI に教える */
   shelf: MyBox[];
@@ -37,12 +37,12 @@ type Props = {
   wrong?: string[];
   onClose: () => void;
 };
-export function AskAi({ now, box: picked, only, simple, troubles, shelf, effects, onUse, onUseBox, onCheck, onUseMaterial, onUseHtml, wrong: pageWrong = [], onClose }: Props) {
+export function AskAi({ now, box: picked, only, alone, troubles, shelf, effects, onUse, onUseBox, onCheck, onUseMaterial, onUseHtml, wrong: pageWrong = [], onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), [want, setWant] = useState(""), [answer, setAnswer] = useState("");
   /** 1つだけを頼む：素材1つか、選んでいる箱だけ。新しく作るときは、素材1つから始まる */
   const [one, setOneNow] = useState(!now?.html && (only || !now)), [html, setIsHtml] = useState(!!now?.html), [from, setFrom] = useState(""), [busy, setBusy] = useState(false);
   const setOne = (o: boolean, h = false) => { setOneNow(o); setIsHtml(h); };
-  const material = one && (!now || (simple && !!picked && isMaterial(picked))), box = now && one && !material ? picked : undefined;
+  const material = one && (!now || (alone && !!picked && isMaterial(picked))), box = now && one && !material ? picked : undefined;
   const bases = useMemo(() => effects.flatMap((e) => { const node = materialOf(e); return node ? [{ id: e.id, name: e.name, node }] : []; }), [effects]), base = bases.find((b) => b.id === from);
   const mine = useMemo(() => forAi(shelf), [shelf]), read = useMemo(() => (answer.trim() && !one && !html ? readDraft(answer, mine) : null), [answer, one, html, mine]);
   const page = useMemo(() => (html && answer.trim() ? readHtml(answer) : null), [html, answer]), cutOff = !!page && isCut(page.text);
@@ -76,8 +76,8 @@ export function AskAi({ now, box: picked, only, simple, troubles, shelf, effects
       </div>}
       {!now && html && <p className="about">文字・立体（three.js）・小さなゲームのように、箱では作りにくいものに向いています。まえに AI に作ってもらった HTML や、ネットで見つけた HTML を、下の 3 に貼るだけでも使えます。箱に分けることと、画像・Unity への書き出しは、できません。</p>}
       {now && picked && <div className="pages" role="group" aria-label="変えてもらう所">
-        <button className="small" aria-pressed={one} onClick={() => setOne(true)}>{simple && isMaterial(picked) ? "この素材だけ" : `箱「${picked.name}」だけ`}</button>
-        <button className="small" aria-pressed={!one} onClick={() => setOne(false)}>{simple ? "ほかの箱も足してもらう" : "エフェクト全部"}</button>
+        <button className="small" aria-pressed={one} onClick={() => setOne(true)}>{alone && isMaterial(picked) ? "この素材だけ" : `箱「${picked.name}」だけ`}</button>
+        <button className="small" aria-pressed={!one} onClick={() => setOne(false)}>{alone ? "ほかの箱も足してもらう" : "エフェクト全部"}</button>
       </div>}
       {material && !now && <label className="base"><b>作り方</b>
         <select value={from} onChange={(e) => setFrom(e.target.value)}>
