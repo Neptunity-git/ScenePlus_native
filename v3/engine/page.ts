@@ -1,20 +1,22 @@
 // エフェクトを、ブラウザで開ける HTML ファイル1つに書き出す（ADR 0011 判断3）。文字を組み立てるだけで、動かさない。
 // 人が読んで続きを作れることを大事にする：変えて遊べる値と、自分で書いたコードを上に、動かすための決まり文句（page/ の中）を下に置く。
 import { catchesOf, howOf, MODES, touchable, type Effect, type Mode } from "./effect";
-import { boxOf, keeps, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, stripComments, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
+import { boxOf, isPhoto, keeps, liveWires, nodeOf, onScreen, photoOf, returnsOf, screenOf, soloOf, stripComments, takesPhoto, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
 import { PLACES } from "./keyplace";
+import { SAMPLE_PHOTO } from "./photo";
 import { KEY_MARK, missingKeys } from "./secrets";
 import { COPY, NEAR, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
 import memoryJs from "./page/memory.js?raw";
 import mixedJs from "./page/mixed.js?raw";
 import needKeyJs from "./page/needkey.js?raw";
+import photoJs from "./page/photo.js?raw";
 import runJs from "./page/run.js?raw";
 import soloJs from "./page/solo.js?raw";
 import windowsJs from "./page/windows.js?raw";
 import { DEMO, LEDGES, ROUND, usesWindows } from "./windows";
 
 const lf = (s: string) => s.replace(/\r/g, "").trimEnd();
-const [MEMORY, MIXED, NEED_KEY, RUN, SOLO, WINDOWS] = [memoryJs, mixedJs, needKeyJs, runJs, soloJs, windowsJs].map(lf) as [string, string, string, string, string, string];
+const [MEMORY, MIXED, NEED_KEY, PHOTOS, RUN, SOLO, WINDOWS] = [memoryJs, mixedJs, needKeyJs, photoJs, runJs, soloJs, windowsJs].map(lf) as [string, string, string, string, string, string, string];
 /** HTML の <script> の中に置いても、途中で終わらないようにする */
 const inScript = (s: string) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 const inShader = (s: string) => s.replace(/<\/(script)/gi, "< /$1").replace(/<!--/g, "< !--");
@@ -104,6 +106,10 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
   if (!last) return { problem: "「画面」に、■ 絵 がつながっていません。つないでから書き出してください" };
 
   const windows = usesWindows(e) ? WINDOWS.replace('"DEMO"', JSON.stringify(DEMO)).replaceAll("COUNT", String(LEDGES)).replaceAll("ROUND", String(ROUND)) : "";
+  const photos = onScreen(e).filter(takesPhoto).map((n) => {
+    const own = photoOf(n);
+    return { id: n.id, name: n.name, url: isPhoto(own) ? own : SAMPLE_PHOTO };
+  });
   const used = onScreen(e), solo = soloOf(e), touch = touchable(e), shaders: string[] = [], parts: string[] = [
     `// ───── 変えて遊べる値。書き換えて保存し、ブラウザで開き直すと変わる ─────\n${table(VALUES, valueRows(e, used, !!solo))}`,
     `// ───── いつ出て、いつ消えるか ─────\n${table(HOW, howRows(e))}`,
@@ -124,6 +130,7 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
     });
     parts.push(`// ───── ${touch ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
     parts.push(windows || "const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;  // ウィンドウの場所（windowTop）を使う箱があるときだけ、ここに見本のウィンドウが入る");
+    parts.push(photos.length ? PHOTOS.replace("PHOTOS", () => photos.map((p) => p.id).join(", ")) : "const 画像 = {};  // 自分の画像を使う箱があるときだけ、ここで画像を読む");
     if (touch) {
       shader("near", "覚えた絵の、どこに何かあるかの粗い地図を作る", NEAR);
       shader("copy", "覚えた絵を、ほかの箱がなめらかに読める形に写す", COPY);
@@ -164,7 +171,7 @@ ${card ? aboutBox(card.name) : ABOUT}
 <script type="module">
 ${body}
 </script>
-${shaders.map((s) => `\n${s}\n`).join("")}${card ? cardHtml(card) : ""}${needsKey ? `\n<script>\n${NEED_KEY.replaceAll("KEY_MARK", KEY_MARK)}\n</script>\n` : ""}</body>
+${shaders.map((s) => `\n${s}\n`).join("")}${photos.map((p) => `\n<!-- 「${inComment(p.name)}」に入れた画像 -->\n<img id="photo-${p.id}" hidden alt="" src="${p.url}">\n`).join("")}${card ? cardHtml(card) : ""}${needsKey ? `\n<script>\n${NEED_KEY.replaceAll("KEY_MARK", KEY_MARK)}\n</script>\n` : ""}</body>
 </html>
 ` };
 }

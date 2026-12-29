@@ -1,9 +1,10 @@
 // つながった箱を動かす。JavaScript の箱は、Canvas 2D で描いた絵と、return で返した数・色を、シェーダーに渡す。前のコマを覚える箱は、描いておいた絵を渡す。Worker の中でだけ使う。
 import { logicalSize } from "./effect";
 import type { Given, Gl, Program } from "./gl";
-import { boxOf, keeps, liveWires, nodeOf, returnsOf, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
+import { boxOf, keeps, liveWires, nodeOf, photoOf, returnsOf, takesPhoto, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
 import { Memory, Pace } from "./memory";
 import type { At } from "./messages";
+import { SAMPLE_PHOTO } from "./photo";
 import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
 import type { Hand } from "./touch";
 import { floorOf, footing, ledgesOf, readsWindows, usesWindows, type Rect } from "./windows";
@@ -169,6 +170,13 @@ export class Net {
     }
     return troubles;
   }
+  /** 使う人の画像を、全部読み終わるまで待つ */
+  async ready() {
+    await Promise.all(this.graph.nodes.filter(takesPhoto).map((n) => this.photo(n).ready));
+  }
+  private photo(n: Node) {
+    return this.gl.photo(photoOf(n) ?? SAMPLE_PHOTO);
+  }
   /** 値だけを入れ替える */
   tune(graph: Graph) {
     this.graph = graph;
@@ -256,6 +264,8 @@ export class Net {
     return (name) => {
       if (name === "windowLedge[0]") return { four: ledgesOf(clock.windows ?? [], w / 720, h / 720) };
       if (name === "windowFloor") return floorOf(clock.windows ?? [], h / 720);
+      const photo = /^(photo|wide)(\d+)$/.exec(name);
+      if (photo) return this.photo(nodeOf(this.graph, Number(photo[2]))!)[photo[1] === "wide" ? "wide" : "tex"];
       const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);
       if (!own) return basic[name];
       const id = Number(own[2]), j = this.js.get(id);

@@ -1,7 +1,7 @@
 // エフェクトを、Unity（Built-in。VRChat と同じ）の .shader ファイル1つに書き出す（ADR 0008 判断1・5、ADR 0033）。文字を組み立てるだけで、動かさない。
 // 箱の HLSL は、画面で動いているものをそのまま入れる。Unity に無いもの（キー・マウス）は決まった値にし、「叩いてからの秒」は自動で繰り返す。
 import { howOf, type Effect } from "./effect";
-import { boxOf, keeps, liveWires, nodeOf, onScreen, screenOf, stripComments, toOf, valueOf, type Arg, type Node } from "./graph";
+import { boxOf, keeps, liveWires, nodeOf, onScreen, PHOTO, screenOf, stripComments, takesPhoto, toOf, valueOf, type Arg, type Node } from "./graph";
 import { oneLine } from "./page";
 import { unityParts } from "./shader";
 import { rides, roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
@@ -25,13 +25,14 @@ function range(a: Arg) {
 /** 箱1つぶんの、変えて遊べる値。名前は、シェーダーの中の名前（shader.ts と同じ p番号_引数・q番号_引数） */
 function properties(e: Effect, n: Node): string[] {
   const wires = liveWires(e);
-  return boxOf(n).inputs.filter((a) => a.type !== "image").flatMap((a) => {
+  const photo = takesPhoto(n) ? [`    [NoScaleOffset] photo${n.id} ("${label(n.name)}：${label(boxOf(n).args.find((a) => a.name === PHOTO)!.label)}", 2D) = "black" {}`] : [];
+  return [...photo, ...boxOf(n).inputs.filter((a) => a.type !== "image").flatMap((a) => {
     const wired = wires.some((w) => w.to === n.id && w.slot === a.name), name = `${label(n.name)}：${label(a.label)}`;
     if (a.type === "color") return wired ? [] : [`    p${n.id}_${a.name} ("${name}", Color) = (${rgb(String(valueOf(n, a))).join(", ")}, 1)`];
     const v = Number(valueOf(n, a));
     if (!wired) return [`    p${n.id}_${a.name} ("${name}", ${range(a)}) = ${num(v)}`];
     return [`    p${n.id}_${a.name} ("${name}（線の数が 0 のとき）", ${range(a)}) = ${num(v)}`, `    q${n.id}_${a.name} ("${name}（線の数が 1 のとき）", ${range(a)}) = ${num(toOf(n, a))}`];
-  });
+  })];
 }
 
 /** Unity に無いので、決まった値に置き換えるもの。板のほうは、ウィンドウのほかは、一緒に書き出すスクリプトが付いていれば届く（V21）。背景のほうは、どれも届かない */
@@ -140,6 +141,7 @@ export function toUnity(e: Effect, sky?: Sky): UnityOut {
   const kept = used.filter(keeps), piles = kept.filter((n) => /\b(lastNear|windowTopWas|windowMove)\b/.test(stripComments(n.code)));
   if (piles.length) return { js: true, problem: `開いているウィンドウに積もる箱（${piles.map((n) => `「${n.name}」`).join("")}）は、Unity にはウィンドウが無いので、書き出せません` };
   if (sky && kept.length) return { js: true, problem: `触って遊ぶ箱（${kept.map((n) => `「${n.name}」`).join("")}）は、ワールドの背景にはできません。板に貼る「Unity」のほうなら書き出せます` };
+  if (sky && used.some(takesPhoto)) return { js: true, problem: `自分の画像を使う箱（${used.filter(takesPhoto).map((n) => `「${n.name}」`).join("")}）は、ワールドの背景にはできません。板に貼る「Unity」のほうなら書き出せます` };
   const odd = used.find((n) => boxOf(n).args.some((a) => !ascii.test(a.name)));
   if (odd) return { problem: `箱「${odd.name}」の値の名前に、英数字でない文字があります。Unity では使えないので、英数字にしてから書き出してください` };
 

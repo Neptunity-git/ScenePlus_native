@@ -53,6 +53,7 @@ const byHand = () => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   window.requestAnimationFrame = (f) => waiting.push(f);
+  window.isReady = () => waiting.length > 0; // 使う人の画像を読み終わって、いちばん下の行まで進んだか
   // hands：コマごとの、お手本の指。アプリの中の絵と同じ道をなぞる
   window.playTo = (at, hands) => {
     // 触るものは、最後のコマだけ画面に描く。途中のコマも素材まで描くと、GPU の無い PC では順番待ちが詰まる。覚える絵への描き込みは、毎コマする
@@ -77,6 +78,7 @@ async function inPage(url, { at, width, height }, touch) {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.addInitScript(byHand);
   await page.goto(url);
+  await page.waitForFunction(() => window.isReady(), null, { polling: 20 });
   const png = await page.evaluate((at) => window.playTo(...at), [at, touch && Array.from({ length: Math.ceil(at * 60) + 2 }, (_, i) => guide(i / 60))]);
   await page.close();
   return { png, errors };

@@ -26,8 +26,8 @@ export type Arg = {
   name: string;
   label: string;
   tip: string;
-  /** in：使う人が変えられる・つなげる / out：出口 / given：本体が渡す / uv：点の場所 */
-  role: "in" | "out" | "given" | "uv";
+  /** in：使う人が変えられる・つなげる / out：出口 / given：本体が渡す / uv：点の場所 / photo：使う人が選んだ画像 */
+  role: "in" | "out" | "given" | "uv" | "photo";
   type: PortType | "text";
   /** 線をつなげるか */
   port: boolean;
@@ -47,6 +47,8 @@ export const GIVEN = ["ctx", "w", "h", "time", "dt", "keyTime", "keyCount", "key
 
 /** HLSL の箱が、この名前の絵の入口を持っていたら、1コマ前の自分の絵が届く（ADR 0049 判断3）。線はつなげない */
 export const LAST = "lastFrame";
+/** HLSL の箱が、この名前の絵の入口を持っていたら、使う人が選んだ画像が届く（ADR 0054）。線はつなげない。画像は、箱の値（values）に、data: の文字のまま入れる */
+export const PHOTO = "myImage";
 
 export const stripComments = (s: string) => s.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -84,12 +86,13 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
     a.type = type;
     if (isOut) a.role = "out";
     else if (type === "image" && name === LAST) return { ...a, role: "given", port: false };
+    else if (type === "image" && name === PHOTO) [a.role, a.label] = ["photo", "画像"];
   }
   readNote(a, note, init?.replace(/^["'](#[0-9a-f]{6})["']$/i, "$1"));
   if (a.type === "color" && typeof a.def !== "string") a.def = "#ffffff";
   // time * 速さ の形の値に線をつなぐと絵が大きく飛ぶので、つなげない（ADR 0010 の注意点）
   const safe = name.replace(/\W/g, (c) => "\\" + c), jumps = a.type === "number" && new RegExp(`\\btime\\s*\\*\\s*${safe}\\b|\\b${safe}\\s*\\*\\s*time\\b`).test(plain);
-  a.port = a.type !== "text" && !jumps;
+  a.port = a.type !== "text" && a.role !== "photo" && !jumps;
   return a;
 }
 
@@ -213,6 +216,12 @@ export function boxOf(n: { kind: Kind; code: string }): Box {
 export const returnsOf = (n: { kind: Kind; code: string }) => (n.kind === "js" ? boxOf(n).outputs.filter((o) => o.type !== "image") : []);
 /** 1コマ前の自分の絵を受け取る箱（ADR 0049） */
 export const keeps = (n: { kind: Kind; code: string }) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "given");
+/** 使う人の画像を受け取る箱（ADR 0054） */
+export const takesPhoto = (n: { kind: Kind; code: string }) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "photo");
+/** 箱に入れた画像か。もらったファイルの値も通るので、形を確かめる */
+export const isPhoto = (v: unknown): v is string => typeof v === "string" && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
+/** 箱に入れた画像。まだ選んでいなければ null */
+export const photoOf = (n: Node): string | null => (takesPhoto(n) && String(n.values[PHOTO] ?? "").startsWith("data:image/") ? (n.values[PHOTO] as string) : null);
 /** 箱の小さな絵や色分けを決める、主な種類 */
 export const mainType = (n: { kind: Kind; code: string }): PortType => (n.kind === "screen" ? "image" : boxOf(n).outputs[0]?.type ?? "image");
 export const portsOf = (n: { kind: Kind; code: string }) => boxOf(n).inputs.filter((a) => a.port) as (Arg & { type: PortType })[];
@@ -268,8 +277,8 @@ export function soloOf(g: Graph): Node | null {
 }
 /** 作り直しが要るかを見分ける印。値・名前・置き場所は入らない */
 export const shapeOf = (g: Graph) => JSON.stringify([g.nodes.map((n) => [n.id, n.kind, n.code]), g.wires.map((w) => [w.from, w.out, w.to, w.slot])]);
-/** 見た目が変わったかを見分ける印。名前と置き場所は入らない */
-export const lookOf = (g: Graph) => shapeOf(g) + JSON.stringify(g.nodes.map((n) => [n.values, n.to]));
+/** 見た目が変わったかを見分ける印。名前と置き場所は入らない。画像は長い（数十万文字）ので、長さと終わりだけを見る */
+export const lookOf = (g: Graph) => shapeOf(g) + JSON.stringify(g.nodes.map((n) => [n.values, n.to]), (k, v: unknown) => (k === PHOTO && typeof v === "string" ? `${v.length} ${v.slice(-80)}` : v));
 
 /** 入口 name の絵の色を、1点につき何回取るか（for の回数も数える） */
 function picksOf(code: string, name: string): number {

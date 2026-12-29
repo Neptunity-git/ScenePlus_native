@@ -1,6 +1,6 @@
 // 画面を出さない Edge で、まとめた画面（dist/）を開いて確かめる。本体（Rust）は無いので、studio/browser.ts が代わりをする。
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
-// 7つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
+// 8つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
 import { spawn } from "node:child_process";
 import { edge } from "./edge.mjs";
 import { preview } from "vite";
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
-const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys"], part = process.argv[2];
+const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys", "photo"], part = process.argv[2];
 if (!part) {
   // GitHub の PC は遅いので、1つずつ
   const waiting = [...NAMES], bad = [];
@@ -320,9 +320,21 @@ async function folders() {
   }
   await tab("全部").click();
   await page.setViewportSize({ width: 1180, height: 640 });
-  await page.locator(".list").evaluate((l) => l.scrollTo(0, 150));
-  check("下へ動かしても、フォルダの名前は見えたまま", await page.evaluate(() => { const l = document.querySelector(".list").getBoundingClientRect(), f = document.querySelector(".folders").getBoundingClientRect(); return f.top >= l.top - 1 && f.bottom <= l.bottom; }));
-  await shot("75-sticky");
+  // 素材の並びまで下げても、作るボタンとフォルダの帯は、上に残る
+  const stuck = () => page.evaluate(() => {
+    const l = document.querySelector(".list").getBoundingClientRect();
+    return [...document.querySelectorAll(".listhead button, .folders")].every((x) => { const r = x.getBoundingClientRect(); return r.top >= l.top - 1 && r.bottom <= l.bottom && x.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+  });
+  for (const [w, h, name] of [[860, 600, "75-sticky-small"], [1180, 640, "75-sticky"], [1440, 900, "75-sticky-large"]]) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const at of ["少し", "いちばん下まで"]) {
+      await page.locator(".list").evaluate((l, end) => l.scrollTo(0, end ? l.scrollHeight : 150), at !== "少し");
+      await page.waitForTimeout(80);
+      if (at !== "少し") check(`${w}×${h} で、貼り付けた帯は、一覧の半分より低い`, await page.evaluate(() => document.querySelector(".listtop").offsetHeight < document.querySelector(".list").clientHeight / 2));
+      check(`${w}×${h} で、${at}下げても、作るボタンとフォルダの名前が押せる`, await stuck());
+    }
+    await shot(name);
+  }
   await page.setViewportSize({ width: 1440, height: 900 });
   await tab("配信用").click();
   await open("フォルダを消す");
@@ -528,7 +540,11 @@ async function joins() {
   await open("並べ方を戻す");
   check("並べ方を戻すと、出した枠も消える", (await page.locator(".apart").count()) === 0 && JSON.stringify(await box(".board")) === JSON.stringify(before), await tabs());
   await page.setViewportSize({ width: 860, height: 600 });
-  await page.waitForTimeout(150);
+  // 遅い PC では、並べ直しが終わる前につかむと、線を引き始められない。口が動かなくなるまで待つ
+  for (let was = "", now = "-"; was !== now; ) {
+    await page.waitForTimeout(200);
+    [was, now] = [now, JSON.stringify([await box(".board"), await port("波紋", "out", "絵").boundingBox()])];
+  }
   const small = await box(".board");
   await pull(port("波紋", "out", "絵"), [small.x + small.width - 12, small.y + small.height - 12]);
   const j = await box(".join");
@@ -642,7 +658,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の45種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 45, [bad, count]);
+  check("道具箱の46種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 46, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -1897,7 +1913,80 @@ draw();
   for (let i = errors.length; i--; ) if (/COLAR|evil\.example|404|Content Security Policy/.test(errors[i])) errors.splice(i, 1);
 }
 
+/** 自分の画像を入れる箱（ADR 0054） */
+async function photoPart() {
+  const open = (name) => page.getByRole("button", { name, exact: true }).click(), toast = () => page.locator(".toast").innerText();
+  // 左半分が赤、右半分が青の、横長の絵。上の4分の1は透明
+  const made = await page.evaluate(() => {
+    const c = Object.assign(document.createElement("canvas"), { width: 400, height: 200 }), x = c.getContext("2d");
+    x.fillStyle = "#ff0000"; x.fillRect(0, 50, 200, 150); x.fillStyle = "#0000ff"; x.fillRect(200, 50, 200, 150);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const file = (name, type = "image/png", data = made) => ({ name, mimeType: type, buffer: Buffer.from(data, "base64") });
+  /** MONITOR の箱の絵ではなく、「画面」の箱の小さな絵で見る。[左, 右, 上] の色 */
+  const colors = () => page.locator(".node", { has: page.locator(".head b", { hasText: /^画面$/ }) }).locator("canvas").evaluate((c) => {
+    // 箱の絵の入れ物から直に読むと、アプリが描けなくなる。写してから読む
+    const p = new OffscreenCanvas(c.width, c.height).getContext("2d");
+    p.drawImage(c, 0, 0);
+    const at = (x, y) => [...p.getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data].map((v) => (v > 128 ? 1 : 0)).join("");
+    return [at(0.4, 0.55), at(0.6, 0.55), at(0.4, 0.25)].join(" ");
+  });
+  const until = async (want) => { for (let i = 0; i < 60; i++) { if ((await colors()) === want) return true; await page.waitForTimeout(100); } return false; };
+  const HALVES = "1001 0011 0000";
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  await page.getByLabel("もらったファイル").setInputFiles(file("ロゴ.png"));
+  check("一覧で画像を入れると、画像を出すエフェクトができる", await page.locator(".makebar input").first().inputValue().then((v) => v === "ロゴ").catch(() => false) && (await toast()).includes("ロゴ"), await toast());
+  check("画像が、向きも色も透けも、そのまま出る", await until(HALVES), await colors());
+  await page.locator(".node", { has: page.locator(".head b", { hasText: /^画像$/ }) }).locator(".head b").click();
+  check("選んだ画像が、右の欄に出る", (await page.locator(".photo img").getAttribute("src")).startsWith("data:image/") && (await page.locator(".photo img").evaluate((i) => i.naturalWidth)) === 400);
+  await shot("p1-photo");
+
+  await open("外す");
+  check("外すと、見本に戻る", (await page.locator(".photo img").getAttribute("alt")) === "見本の画像" && await until("0001 0001 0000").then(() => colors()).then((c) => c !== HALVES), await colors());
+  await shot("p2-sample");
+  await open("戻す");
+  check("↶ で、画像が戻る", await until(HALVES), await colors());
+
+  // 選んでいる箱に放り込むと、替わる
+  await page.evaluate((data) => {
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0)), d = new DataTransfer();
+    d.items.add(new File([bytes], "別.png", { type: "image/png" }));
+    dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
+  }, await page.evaluate(() => { const c = Object.assign(document.createElement("canvas"), { width: 200, height: 200 }), x = c.getContext("2d"); x.fillStyle = "#00ff00"; x.fillRect(0, 0, 200, 200); return c.toDataURL("image/png").split(",")[1]; }));
+  check("画像を放り込むと、選んでいる画像の箱に入る。箱は増えない", (await until("0101 0101 0101")) && (await page.locator(".node").count()) === 2 && (await toast()).includes("画像を入れました"), [await colors(), await toast()]);
+
+  const before = await colors();
+  await page.locator(".photo input[type=file]").setInputFiles(file("こわれた.png", "image/png", "AAAA"));
+  await page.waitForTimeout(300);
+  check("読めない画像は、そう知らせて、前のまま", (await toast()).includes("読めませんでした") && (await colors()) === before, await toast());
+
+  // 大きい写真は縮む
+  const big = await page.evaluate(() => { const c = Object.assign(document.createElement("canvas"), { width: 4000, height: 3000 }), x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 4000, 3000); g.addColorStop(0, "#f80"); g.addColorStop(1, "#08f"); x.fillStyle = g; x.fillRect(0, 0, 4000, 3000); return c.toDataURL("image/jpeg").split(",")[1]; });
+  await page.locator(".photo input[type=file]").setInputFiles(file("写真.jpg", "image/jpeg", big));
+  await page.waitForFunction(() => document.querySelector(".photo img").naturalWidth === 1280, null, { timeout: 15000 });
+  check("大きい写真は、縮めて入れる", (await page.locator(".photo img").evaluate((i) => [i.naturalWidth, i.naturalHeight, i.src.length < 1_500_000].join())) === "1280,960,true");
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#0f0"/></svg>').toString("base64");
+  await page.locator(".photo input[type=file]").setInputFiles(file("絵.svg", "image/svg+xml", svg));
+  await page.waitForFunction(() => document.querySelector(".photo img").naturalHeight === 640, null, { timeout: 15000 });
+  check("SVG も入る。大きく描き直す", true);
+
+  // 何も選んでいないときは、新しい箱になる
+  await page.locator(".node", { has: page.locator(".head b", { hasText: /^画面$/ }) }).locator(".head b").click();
+  await page.getByRole("button", { name: "パネル", exact: true }).click();
+  await page.getByRole("button", { name: "＋ 箱をつないで、新しく作る" }).click();
+  await page.evaluate((data) => {
+    const d = new DataTransfer();
+    d.items.add(new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], "ロゴ.png", { type: "image/png" }));
+    dispatchEvent(new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }));
+  }, made);
+  await page.waitForFunction(() => document.querySelectorAll(".node").length === 5, null, { timeout: 10000 });
+  check("作っている途中で放り込むと、画像の箱が1つ増える", (await toast()).includes("画像の箱を置きました"), await toast());
+  await shot("p3-dropped");
+}
+
 const GROUPS = {
+  photo: [photoPart],
   html: [htmlPart],
   keys: [keysPart, touching, keySpots],
   panel: [panelPart],

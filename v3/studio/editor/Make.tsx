@@ -1,11 +1,12 @@
 // 作る画面の、上の帯と右の欄（ADR 0010・ADR 0018 判断1）。真ん中のノードは Nodes.tsx。
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { howOf, MODES, type Mode } from "../../engine/effect";
-import { boxOf, liveWires, nodeOf, toOf, valueOf, type Arg, type Node, type Value } from "../../engine/graph";
+import { boxOf, liveWires, nodeOf, PHOTO, photoOf, toOf, valueOf, type Arg, type Node, type Value } from "../../engine/graph";
 import type { Mine, MyBox } from "../backend";
 import { cut, setNode, setTo, setValue } from "./edit";
 import { freeName, snap, type Saving } from "../common/effects";
 import { ExportMenu, type ExportWays } from "../export/ExportMenu";
+import { SAMPLE_PHOTO } from "../../engine/photo";
 import { NameInput } from "../common/Name";
 import { stateOf } from "./shelf";
 
@@ -53,7 +54,7 @@ export function MakeBar({ name, untouched, saving, stopped, onName, onUndo, onRe
 export type Edit = (f: (now: Mine) => Mine, mark: string) => void;
 
 /** 選んだ箱の、名前と変えられる値。コードは BoxCode.tsx */
-export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGive }: { effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void; /** 道具箱の箱を、人に渡すファイルにする */ onGive: (b: MyBox) => void }) {
+export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGive, onPhoto }: { effect: Mine; node: Node; shelf: MyBox[]; onEdit: Edit; onPick: (id: number) => void; /** 道具箱に入れる。old があれば、それと入れ替える */ onKeep: (old?: MyBox) => void; /** 道具箱の箱を、人に渡すファイルにする */ onGive: (b: MyBox) => void; /** 画像を選んだ */ onPhoto: (id: number, f: File) => void }) {
   const kept = stateOf(n, shelf);
   const box = boxOf(n), wires = liveWires(effect).filter((w) => w.to === n.id), mark = (s: string) => `${n.id} ${s}`;
   const set = (a: Arg, v: Value, s = a.name) => onEdit((e) => setValue(e, n.id, a, v), mark(s));
@@ -62,7 +63,10 @@ export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGiv
     <div className="box">
       <NameInput label="箱の名前" name={n.name} onName={rename} />
       {box.about && <p className="about">{box.about.startsWith(`${n.name}：`) ? box.about.slice(n.name.length + 1) : box.about}</p>}
-      {box.inputs.length > 0 && <h2>変えられる値</h2>}
+      {(box.inputs.length > 0 || box.args.some((a) => a.role === "photo")) && <h2>変えられる値</h2>}
+      {box.args.filter((a) => a.role === "photo").map((a) => <Row key={a.name} arg={a}>
+        <PhotoInput label={a.label} now={photoOf(n)} onFile={(f) => onPhoto(n.id, f)} onClear={() => onEdit((e) => { const { [PHOTO]: _, ...values } = nodeOf(e, n.id)!.values; return setNode(e, n.id, { values }); }, mark("画像を外す"))} />
+      </Row>)}
       {box.inputs.map((a) => {
         const w = wires.find((x) => x.slot === a.name), now = valueOf(n, a);
         if (w) {
@@ -141,6 +145,21 @@ export function Row({ arg: a, onReset, children }: { arg: { name: string; label:
 function Input({ arg: a, value, onChange }: { arg: Arg; value: string | number; onChange: (v: string | number) => void }) {
   if (a.type === "number") return <Slider label={a.label} min={a.min} max={a.max} value={Number(value)} onChange={onChange} />;
   return <input type={a.type} aria-label={a.label} value={value} onChange={(e) => onChange(e.target.value)} />;
+}
+/** 使う人の画像を選ぶところ（ADR 0054） */
+function PhotoInput({ label, now, onFile, onClear }: { label: string; now: string | null; onFile: (f: File) => void; onClear: () => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div className="photo">
+      <img src={now ?? SAMPLE_PHOTO} alt={now ? "選んだ画像" : "見本の画像"} draggable={false} />
+      <div>
+        <button className={now ? "small" : "small yellow"} onClick={() => input.current!.click()}>{now ? "別の画像に替える" : "画像を選ぶ"}</button>
+        {now && <button className="small magenta" onClick={onClear}>外す</button>}
+        <span>{now ? "ここに放り込んでも、替えられます" : "いまは見本です。ここに放り込んでも入ります"}</span>
+      </div>
+      <input ref={input} type="file" accept="image/*" hidden aria-label={`${label}のファイル`} onChange={(e) => { const [f] = e.target.files ?? []; e.target.value = ""; if (f) onFile(f); }} />
+    </div>
+  );
 }
 export function Slider({ label, min, max, value, onChange }: { label: string; min: number; max: number; value: number; onChange: (v: number) => void }) {
   return (

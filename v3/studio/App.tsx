@@ -1,10 +1,10 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { howOf, touchable, type Effect, type Html } from "../engine/effect";
-import { boxOf, liveWires, lookOf, mainType, MARK, nodeOf, single, type Graph, type Kind, type Node } from "../engine/graph";
+import { boxOf, isPhoto, liveWires, lookOf, mainType, MARK, nodeOf, onScreen, PHOTO, photoOf, screenOf, single, takesPhoto, type Graph, type Kind, type Node } from "../engine/graph";
 import type { PageNote } from "../engine/page-messages";
 import { makesSound } from "../engine/pages";
-import type { Part } from "../engine/parts";
+import { partOf, type Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import type { Secret } from "../engine/secrets";
 import type { Trouble } from "../engine/shader";
@@ -14,13 +14,15 @@ import { AskAi } from "./ask/AskAi";
 import { AskBox } from "./ask/AskBox";
 import { BoxCode } from "./code/BoxCode";
 import { copyText } from "./common/copy";
+import { carryPhotos, isPicture, pngOf, readPhoto } from "./common/photo";
+import { SAMPLE_PHOTO } from "../engine/photo";
 import type { Draft } from "./ask/draft";
 import { isMaterial, type Material } from "./ask/material";
 import { Script, type Drafts } from "./code/Script";
 import { Detail } from "./panel/Detail";
 import { kindPane } from "./editor/dock";
 import { useDock } from "./editor/Workspace";
-import { addFree, cut, loneOf, removeNode, sameWire, setCode, setNode } from "./editor/edit";
+import { addFree, connect, cut, loneOf, removeNode, sameWire, setCode, setNode } from "./editor/edit";
 import { copyOf, EffectOf, freeName, isMine, newId, newOne, twinOf, useMine } from "./common/effects";
 import { ExportedDialog, SameNameDialog, TouchedDialog, useFileDrop } from "./export/Files";
 import { FilmDialog, useFilmOut } from "./export/FilmOut";
@@ -231,7 +233,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const checkCode = useCallback(async (code: string) => (await monitor.current?.mend([code]))?.[0] ?? null, []);
   /** AI の下書きを入れる。開いているものがあれば、それを変える（戻せる）。無ければ、新しく作る */
   const useDraft = async ({ name, graph: read, show, notes }: Draft) => {
-    const graph = { ...read, nodes: await mended(read.nodes) };
+    const graph = { ...read, nodes: carryPhotos(await mended(read.nodes), draft?.nodes ?? []) };
     setAsking(null);
     const how = { mode: null, seconds: null, out: null, ...show }, taken = own.filter((e) => e.id !== draft?.id).map((e) => e.name);
     if (!making) openNew({ version: 2, id: newId(), name: freeName(name || "AI の下書き", taken), shot: 0.5, show: how, ...graph });
@@ -494,7 +496,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       // 1枚描いてみて、動かないものは書き出さない
       if (!(await monitor.current?.shot(effect))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
       if (around === "ask") return setSkying(effect);
-      setUnity({ id, name, made: sky ? await backend.exportShader(`${effect.name}（背景）`, r.shader) : await backend.exportUnity(packName(effect), await unityPack(effect, r.shader)), fixed: r.fixed, sky: !!sky });
+      setUnity({ id, name, made: sky ? await backend.exportShader(`${effect.name}（背景）`, r.shader) : await backend.exportUnity(packName(effect), await unityPack(effect, r.shader, await Promise.all(onScreen(effect).filter(takesPhoto).map(async (n) => { const url = photoOf(n); return { id: n.id, name: n.name, png: await pngOf(isPhoto(url) ? url : SAMPLE_PHOTO) }; })))), fixed: r.fixed, sky: !!sky });
     } catch (why) {
       say(`書き出せませんでした：${(why as Error).message}`);
     } finally {
@@ -549,7 +551,29 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
       mine.remove(id).catch((why: Error) => say(`消せませんでした：${why.message}`));
     });
   };
+  /** 画像を入れる（ADR 0054）。to があれば、その箱に。無ければ、選んでいる画像の箱か、新しい画像の箱に。作る画面でなければ、画像を出すエフェクトを新しく作る */
+  const putPhoto = async (file: File, to?: number) => {
+    if (file.size > 50_000_000) return say("画像が大きすぎます（50MB まで）");
+    let url: string;
+    try { url = await readPhoto(file); } catch (why) { return say(`「${file.name}」：${(why as Error).message}`); }
+    const now = makingNow.current?.h.now, id = to ?? (pickedNow && "node" in pickedNow ? pickedNow.node : undefined), old = now && id !== undefined ? nodeOf(now, id) : undefined, part = { ...partOf("box:photo")!, values: { [PHOTO]: url } };
+    if (old && takesPhoto(old)) {
+      editLatest.current((e) => setNode(e, old.id, { values: { ...nodeOf(e, old.id)?.values, [PHOTO]: url } }), `${old.id} 画像 ${Date.now()}`);
+      return say(`「${old.name}」に、画像を入れました`);
+    }
+    if (!now || now.html) {
+      const name = freeName(file.name.replace(/\.[^.]+$/, "").trim().slice(0, 40) || "画像", own.map((e) => e.name)), one = single(part.name, part.code, part.id, "hlsl");
+      openNew({ version: 2, id: newId(), name, shot: 0.5, show: { mode: null, seconds: null, out: null }, ...one, nodes: one.nodes.map((n) => (n.id === 1 ? { ...n, values: part.values } : n)) });
+      return say(`画像を出すエフェクト「${name}」ができました。道具箱の箱をつなぐと、動かしたり、ゆがめたりできます`);
+    }
+    addBox(part);
+    // 画面にまだ何も出ていなければ、つないでおく
+    const empty = !liveWires(now).some((w) => w.to === screenOf(now)?.id);
+    if (empty) editLatest.current((e) => { const s = screenOf(e), n = e.nodes.findLast(takesPhoto), next = s && n ? connect(e, { from: n.id, out: "out", to: s.id, slot: "picture" }) : e; return typeof next === "string" ? e : next; }, `画像をつなぐ ${Date.now()}`);
+    say(empty ? "画像の箱を置いて、「画面」につなぎました" : "画像の箱を置きました。■ から線を引いて、「画面」か、ほかの箱の ■ につないでください");
+  };
   const openFile = async (file: File) => {
+    if (isPicture(file)) return putPhoto(file);
     const r = file.size > 50_000_000 ? { problem: "ファイルが大きすぎます" } : await file.text().then((t) => unpack(t, file.name)).catch(() => ({ problem: "ファイルを読めませんでした" }));
     if ("problem" in r) return say(`「${file.name}」：${r.problem}`);
     if (r.what !== "html" && r.touched) return setTouched(r);
@@ -779,7 +803,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
           <div className="others">{draft.nodes.filter((n) => n.id !== box?.id && troubles.some((t) => t.box === n.id)).map((n) => (
             <p key={n.id} className="trouble other"><span>箱「{n.name}」が、うまく動いていません</span><button className="small" onClick={() => { setPicked({ node: n.id }); dock.show("code"); }}>直し方を見る</button></p>
           ))}</div>
-          {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onGive={exportBox} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}</>}
+          {!box ? <Hints /> : box.kind === "screen" ? <ShowPanel effect={draft} onEdit={editNow} /> : <BoxPanel effect={draft} node={box} shelf={shelf.list} onKeep={(old) => keepBox(box, old)} onGive={exportBox} onPhoto={(id, f) => void putPhoto(f, id)} onEdit={editNow} onPick={(id) => setPicked({ node: id })} />}</>}
         </div> : <Detail board={board} thumbs={thumbs} chosen={chosen} name={name} stopped={engine.why === "stopped"} onTry={trying.tap}
           onAskKey={askKeyFor} onMake={openMake} onExport={exportHtml} onFrames={exportFrames} onUnity={(id) => void exportUnity(id)} onSky={(id) => void exportUnity(id, "ask")} onRename={rename} onDelete={deleteMine} onCopy={duplicate} folders={folders.all} onMove={moveEffect}
           onAskEffect={(code, swap) => setWait({ for: "effect", code, swap })}

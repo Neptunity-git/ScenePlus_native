@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [panel, nodes, ask, boxes, files, html, keys, pictures, clock]
+        part: [panel, nodes, ask, boxes, files, html, keys, photo, pictures, clock]
     defaults:
       run:
         working-directory: v3

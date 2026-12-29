@@ -32,6 +32,8 @@ interface Picture {
   settle(): void;
   /** 指が離れた */
   lift(): void;
+  /** 使う人の画像を、読み終わるまで待つ */
+  ready(): Promise<void>;
   /** コードが close() を呼んだ */
   readonly closed: boolean;
   /** シェーダーで、画面の点を1つずつ計算する。重いときは、細かさを落とせる */
@@ -84,6 +86,7 @@ class Solo implements Picture {
   }
   settle() {}
   lift() {}
+  async ready() {}
 }
 
 /** 箱をつないだもの。シェーダーで描く */
@@ -128,6 +131,9 @@ class Mixed implements Picture {
   lift() {
     this.net.lift();
   }
+  ready() {
+    return this.net.ready();
+  }
   skip(clock: Clock) {
     this.check(this.net.step(clock, this.canvas.width, this.canvas.height));
   }
@@ -138,7 +144,7 @@ class Mixed implements Picture {
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, closed: false, heavy: false, free: true, guided: false };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, lift() {}, async ready() {}, closed: false, heavy: false, free: true, guided: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -222,6 +228,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   fixRandom();
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
+  await p.ready();
   p.restart();
   for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
     const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, keyPlace: MIDDLE, endTime: 0, windows: DEMO, ...handOf(p, t) };
@@ -252,6 +259,7 @@ async function film(effect: Effect) {
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper), turn = new Turn(how);
   const cells = new Thinner<ImageBitmap>(SHEET.most, (b) => b.close());
   if (p === NOTHING) paper.getContext("2d");
+  await p.ready();
   p.restart();
   turn.press(0);
   let n = 0, count = 1, held = true, again = plan.again, cut = true;
@@ -304,7 +312,7 @@ function hear(m: ToWorker) {
       turn = new Turn(howOf(m.effect, m.effect.show));
       picture = open(m.effect, canvas);
       picture.restart(); // 書き間違いを、叩く前に見つける
-      return;
+      return void picture.ready(); // 画像は、叩く前に読んでおく
     case "shot":
       return void shoot(m.effect, m.size).catch((e) => tell(problemOf(e)));
     case "mend":
@@ -319,7 +327,8 @@ function hear(m: ToWorker) {
       size = { width: m.width, height: m.height };
       return;
     case "tune":
-      return picture?.tune(m.effect);
+      picture?.tune(m.effect);
+      return void picture?.ready();
     case "press": {
       if (!turn || !picture) return tell({ t: "off", stat });
       hand.move(m.mouse);
