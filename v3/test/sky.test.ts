@@ -2,7 +2,7 @@
 import { expect, test } from "vitest";
 import { onlyValuesDiffer } from "../engine/effect";
 import { liveWires, single } from "../engine/graph";
-import { SAMPLES } from "../engine/samples";
+import { CLEARS, COVERS, SAMPLES, TOUCHES } from "../engine/samples";
 import { screenShader, skyShader } from "../engine/shader";
 import { looksAround, roundOf, skyOf } from "../engine/sky";
 import { toUnity } from "../engine/unity";
@@ -46,15 +46,15 @@ test("地平線の高さは、つまみか、道具の呼び方から読む", ()
   expect(skyOf(SAMPLES[0]!)).toEqual({ level: 0, size: 2, every: 0 });
   expect(SAMPLES.filter((e) => skyOf(e).every).map((e) => e.name), "叩いた瞬間だけ見えるもの").toEqual(["稲妻", "紙吹雪"]);
 });
-test("HLSL の箱だけのものは、どれも背景にできる。JavaScript の箱は断る", () => {
-  for (const e of [...SAMPLES, CITY, NEON, SEA, LAND]) {
+test("HLSL の箱だけのものは、どれも背景にできる。JavaScript の箱と、前のコマを覚える箱は断る", () => {
+  for (const e of [...COVERS, ...CLEARS, CITY, NEON, SEA, LAND]) {
     const s = ok(toUnity(e, skyOf(e)));
     expect(s, e.name).toContain(`Shader "ScenePlus/${e.name}（背景）"`);
     expect(s, e.name).toContain('"PreviewType"="Skybox"');
     expect(s.split("{").length, e.name).toBe(s.split("}").length);
     expect(s.split("(").length, e.name).toBe(s.split(")").length);
   }
-  for (const e of JS) expect(toUnity(e, skyOf(e))).toMatchObject({ js: true });
+  for (const e of [...JS, ...TOUCHES]) expect(toUnity(e, skyOf(e))).toMatchObject({ js: true });
   for (const e of ALL) expect(() => skyOf(e), e.name).not.toThrow();
 });
 test("見回す絵は、ふつうの絵とは別のシェーダーになる。間隔を変えたら、作り直す", () => {

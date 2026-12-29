@@ -2,11 +2,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { boxOf } from "../engine/graph";
+import { boxOf, keeps } from "../engine/graph";
 import { starter } from "../engine/parts";
 import { toUnity } from "../engine/unity";
 import { castWide } from "../engine/shader";
-import { SAMPLES } from "../engine/samples";
+import { CLEARS, COVERS, TOUCHES } from "../engine/samples";
 import { ALL, JS } from "./cases";
 
 const named = <T extends object>(name: string, g: T) => ({ ...g, id: name, name });
@@ -35,9 +35,9 @@ test("色の値は float4 で受け取り、画面の色に戻して箱に渡す
   expect(shader).toMatch(new RegExp(`${name} \\(".*", Color\\) = \\([\\d.]+, [\\d.]+, [\\d.]+, 1\\)`));
 });
 
-test("JavaScript の箱が入っていれば断り、画像の書き出しをすすめる印を付ける", () => {
-  for (const e of JS) expect(toUnity(e)).toMatchObject({ js: true });
-  for (const e of SAMPLES) expect(toUnity(e), e.name).toHaveProperty("shader");
+test("JavaScript の箱か、前のコマを覚える箱が入っていれば断り、画像の書き出しをすすめる印を付ける", () => {
+  for (const e of [...JS, ...TOUCHES]) expect(toUnity(e)).toMatchObject({ js: true });
+  for (const e of [...COVERS, ...CLEARS]) expect(toUnity(e), e.name).toHaveProperty("shader");
 });
 
 test("中身が1つだけの float3(…) は、Unity でも通る形にする", () => {
@@ -49,7 +49,7 @@ test("中身が1つだけの float3(…) は、Unity でも通る形にする", 
 test("HLSL の箱だけのものは、どれも書き出せる。括弧の数も合う", () => {
   let made = 0;
   for (const e of ALL) {
-    const r = toUnity(e), hasJs = e.nodes.some((n) => n.kind === "js");
+    const r = toUnity(e), hasJs = e.nodes.some((n) => n.kind === "js" || keeps(n));
     if (hasJs) { expect(r).toMatchObject({ js: true }); continue; }
     if (e.nodes.some((n) => boxOf(n).problem)) continue;
     const { shader } = ok(r);

@@ -1,16 +1,17 @@
 // エフェクトを、ブラウザで開ける HTML ファイル1つに書き出す（ADR 0011 判断3）。文字を組み立てるだけで、動かさない。
 // 人が読んで続きを作れることを大事にする：変えて遊べる値と、自分で書いたコードを上に、動かすための決まり文句（page/ の中）を下に置く。
-import { howOf, MODES, type Effect, type Mode } from "./effect";
-import { boxOf, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
+import { howOf, MODES, touchable, type Effect, type Mode } from "./effect";
+import { boxOf, keeps, liveWires, nodeOf, onScreen, returnsOf, screenOf, soloOf, toOf, typeOf, valueOf, type Arg, type Node } from "./graph";
 import { KEY_MARK, missingKeys } from "./secrets";
-import { readerShader, screenShader, VERTEX } from "./shader";
+import { COPY, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
+import memoryJs from "./page/memory.js?raw";
 import mixedJs from "./page/mixed.js?raw";
 import needKeyJs from "./page/needkey.js?raw";
 import runJs from "./page/run.js?raw";
 import soloJs from "./page/solo.js?raw";
 
 const lf = (s: string) => s.replace(/\r/g, "").trimEnd();
-const [MIXED, NEED_KEY, RUN, SOLO] = [mixedJs, needKeyJs, runJs, soloJs].map(lf) as [string, string, string, string];
+const [MEMORY, MIXED, NEED_KEY, RUN, SOLO] = [memoryJs, mixedJs, needKeyJs, runJs, soloJs].map(lf) as [string, string, string, string, string];
 /** HTML の <script> の中に置いても、途中で終わらないようにする */
 const inScript = (s: string) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
 const inShader = (s: string) => s.replace(/<\/(script)/gi, "< /$1").replace(/<!--/g, "< !--");
@@ -93,7 +94,7 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
   const screen = screenOf(e), last = screen && liveWires(e).find((w) => w.to === screen.id);
   if (!last) return { problem: "「画面」に、■ 絵 がつながっていません。つないでから書き出してください" };
 
-  const used = onScreen(e), solo = soloOf(e), shaders: string[] = [], parts: string[] = [
+  const used = onScreen(e), solo = soloOf(e), touch = touchable(e), shaders: string[] = [], parts: string[] = [
     `// ───── 変えて遊べる値。書き換えて保存し、ブラウザで開き直すと変わる ─────\n${table(VALUES, valueRows(e, used, !!solo))}`,
     `// ───── いつ出て、いつ消えるか ─────\n${table(HOW, howRows(e))}`,
   ];
@@ -101,15 +102,23 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
   if (solo) parts.push(`// ───── エフェクトのコード。ScenePlus+ で書いたものと同じ ─────\n${maker("作る", solo.code)}`, SOLO.replace("CALL", () => callOf(e, solo, true).call));
   else {
     shader("screen", "箱のコードをつないだもの。GPU が、画面の点ごとに色を計算する", screenShader(e, last));
-    const list = used.filter((n) => n.kind === "js").map((n) => {
+    const list = used.filter((n) => n.kind === "js" || keeps(n)).map((n) => {
+      if (keeps(n)) {
+        shader(String(n.id), `「${inComment(n.name)}」の、次の1コマを計算する`, memoryShader(e, n));
+        return `  { 番号: ${n.id}, 覚える: true },  // ${oneLine(n.name)}`;
+      }
       const { call, read } = callOf(e, n, false), gives = returnsOf(n).map((o) => `v${n.id}_${o.name}: ${JSON.stringify(o.first)}`);
       parts.push(`// ───── JavaScript の箱：${oneLine(n.name)} ─────\n${maker(`作る_${n.id}`, n.code)}`);
       if (read.length) shader(String(n.id), `「${inComment(n.name)}」に、線で届く数と色を計算する`, readerShader(e, read));
       return `  { 番号: ${n.id}, 絵: ${boxOf(n).outputs.some((o) => o.type === "image")}, 線の数: ${read.length}, 返す: {${gives.length ? ` ${gives.join(", ")} ` : ""}}, 作る: 作る_${n.id},\n    呼ぶ: (draw, ctx, 今, 届いた) => ${call} },`;
     });
-    parts.push(`// ───── JavaScript の箱の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
+    parts.push(`// ───── ${touch ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
+    if (touch) {
+      shader("copy", "覚えた絵を、ほかの箱がなめらかに読める形に写す", COPY);
+      parts.push(MEMORY);
+    }
   }
-  parts.push(RUN);
+  parts.push(`const 触れる = ${touch};  // 触った所を覚える箱があるか。あるなら、出ている間は、なぞったり押したりして遊べる`, RUN);
   const body = inScript(parts.join("\n\n")), needsKey = missingKeys(body + shaders.join()).length > 0;
   return { html: `<!DOCTYPE html>
 ${card ? aboutBox(card.name) : ABOUT}
@@ -119,7 +128,7 @@ ${card ? aboutBox(card.name) : ABOUT}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${inHtml(oneLine(card ? `箱「${card.name}」` : e.name))}</title>
 <style>
-  body { margin: 0; min-height: 100vh; background: #05070a; color: #ffffff; font-family: sans-serif; touch-action: manipulation; }  /* background が背景の色 */
+  body { margin: 0; min-height: 100vh; background: #05070a; color: #ffffff; font-family: sans-serif; touch-action: ${touch && !card ? "none" : "manipulation"}; }  /* background が背景の色 */
   #screen { position: fixed; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }  /* ページの上に、透明な絵を重ねる */
   #hint { position: fixed; left: 0; right: 0; bottom: 24px; margin: 0; text-align: center; opacity: 0.7; pointer-events: none; }
   #problem { position: fixed; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 20px; background: #3a0a10; white-space: pre-wrap; }

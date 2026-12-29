@@ -55,6 +55,7 @@ function tune(effect: Effect) {
   b.effect = effect;
   b.worker.postMessage({ t: "tune", effect } satisfies ToWorker);
 }
+/** 5秒たっても進まなければ、固まったとみなしてあきらめる。GPU の無い PC で、遅くても進んでいる間は待つ */
 function shoot(n: number, effect: Effect, size: { at: number; width: number; height: number }) {
   const worker = newWorker();
   const done = (png: ArrayBuffer | null) => {
@@ -62,8 +63,13 @@ function shoot(n: number, effect: Effect, size: { at: number; width: number; hei
     worker.terminate();
     tell({ t: "shot", n, png }, png ? [png] : []);
   };
-  const limit = setTimeout(() => done(null), 5000);
-  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => done(data.t === "shot" ? data.png : null);
+  const wait = () => setTimeout(() => done(null), 5000);
+  let limit = wait();
+  worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+    if (data.t !== "pong") return done(data.t === "shot" ? data.png : null);
+    clearTimeout(limit);
+    limit = wait();
+  };
   worker.onerror = () => done(null);
   worker.postMessage({ t: "shot", effect, size } satisfies ToWorker);
 }

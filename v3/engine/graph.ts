@@ -45,6 +45,9 @@ const OF_HLSL: Record<string, PortType> = { sampler2D: "image", float4: "image",
 /** JavaScript の箱に、本体が渡すもの。これ以外の引数は、変えられる値になる（ADR 0011 判断1） */
 export const GIVEN = ["ctx", "w", "h", "time", "dt", "keyTime", "keyCount", "keyHeld", "mouse", "endTime", "close"];
 
+/** HLSL の箱が、この名前の絵の入口を持っていたら、1コマ前の自分の絵が届く（ADR 0049 判断3）。線はつなげない */
+export const LAST = "lastFrame";
+
 export const stripComments = (s: string) => s.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
 const NUM = "-?\\d+(?:\\.\\d+)?";
@@ -80,6 +83,7 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
     if (!type || words.length < 2 || !/^\w+$/.test(name)) return `引数「${arg}」は使えません（絵は sampler2D、数は float、色は float3）`;
     a.type = type;
     if (isOut) a.role = "out";
+    else if (type === "image" && name === LAST) return { ...a, role: "given", port: false };
   }
   readNote(a, note, init?.replace(/^["'](#[0-9a-f]{6})["']$/i, "$1"));
   if (a.type === "color" && typeof a.def !== "string") a.def = "#ffffff";
@@ -189,6 +193,7 @@ function parse(kind: Kind, code: string): Box {
   box.outputs = box.args.filter((a) => a.role === "out").map((a) => ({ name: a.name, label: a.label, tip: a.tip, type: a.type as PortType, returned: false }));
   if (returns) box.outputs.unshift({ name: "out", label: TYPE_NAME[returns], tip: "", type: returns, returned: true });
   if (!box.outputs.length) box.problem ??= "出口がありません（return で返すか、out を付けた引数を書いてください）";
+  if (box.args.some((a) => a.role === "given") && (box.outputs.length > 1 || returns !== "image")) box.problem ??= `前のコマを覚える箱（${LAST} のある箱）の出口は、float4 を return で返す、絵1つだけにしてください`;
   box.functions = [...new Set([...plain.matchAll(/(?:^|\n)[ \t]*(?:(?:float|half|fixed)[234]?|float[23]x[23]|int|bool|void)\s+(\w+)\s*\(/g)].map((m) => m[1]!))];
   return box;
 }
@@ -206,6 +211,8 @@ export function boxOf(n: { kind: Kind; code: string }): Box {
 }
 /** JavaScript の箱が return { … } で出す、数と色（ADR 0024） */
 export const returnsOf = (n: { kind: Kind; code: string }) => (n.kind === "js" ? boxOf(n).outputs.filter((o) => o.type !== "image") : []);
+/** 1コマ前の自分の絵を受け取る箱（ADR 0049） */
+export const keeps = (n: { kind: Kind; code: string }) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "given");
 /** 箱の小さな絵や色分けを決める、主な種類 */
 export const mainType = (n: { kind: Kind; code: string }): PortType => (n.kind === "screen" ? "image" : boxOf(n).outputs[0]?.type ?? "image");
 export const portsOf = (n: { kind: Kind; code: string }) => boxOf(n).inputs.filter((a) => a.port) as (Arg & { type: PortType })[];
@@ -283,7 +290,7 @@ function picksOf(code: string, name: string): number {
 }
 /** 1点の色を決めるのに、箱の計算を何回まで呼んでよいか。全部の箱を1つのシェーダーにまとめるので、重い箱を重ねるとかけ算で増える */
 export const MAX_COST = 1200;
-/** いちばん重いところで、箱の計算が何回呼ばれるか。線が輪になっていないこと */
+/** いちばん重いところで、箱の計算が何回呼ばれるか。線が輪になっていないこと。前のコマを覚える箱は、先に描いておいた絵を読むだけなので、その先の箱には重さを足さない */
 export function costOf(g: Graph): number {
   const wires = liveWires(g), memo = new Map<number, number>();
   const cost = (id: number): number => {
@@ -291,7 +298,7 @@ export function costOf(g: Graph): number {
     if (old !== undefined) return old;
     const n = nodeOf(g, id)!;
     let sum = 1;
-    for (const w of wires) if (w.to === id) sum += (n.kind === "hlsl" && typeOf(g, w) === "image" ? picksOf(n.code, w.slot) : 1) * cost(w.from);
+    for (const w of wires) if (w.to === id) sum += (n.kind === "hlsl" && typeOf(g, w) === "image" ? picksOf(n.code, w.slot) : 1) * (keeps(nodeOf(g, w.from)!) ? 1 : cost(w.from));
     memo.set(id, sum);
     return sum;
   };

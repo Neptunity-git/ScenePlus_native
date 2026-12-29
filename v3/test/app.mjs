@@ -39,7 +39,7 @@ try {
   check("パネルと透明な画面が開く", !!panel && !!overlay, pages().map((p) => p.url()));
   const errors = [];
   for (const p of [panel, overlay]) p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 14, null, { timeout: 30000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 30000 });
   check("素材と、しまってあったものの、小さな絵ができる", true);
   check("前の形のファイルも読める", (await panel.locator(".cards.mine .name").allInnerTexts()).join("|") === "光る波紋|前の形", await panel.locator(".cards.mine .name").allInnerTexts());
   const sample = (i) => panel.locator(".cards.samples .card").nth(i);
@@ -52,6 +52,14 @@ try {
     await panel.getByRole("button", { name: "画面に出してみる" }).click();
     await wait(700);
   }
+  // 押すと反応するものが出ている間だけ、クリックを受け取ると本体に言う。確認の間は、フックを付けないので、本物のクリックは止まらない
+  const catches = () => fs.readdirSync(path.join(dir, "perf")).flatMap((f) => [...fs.readFileSync(path.join(dir, "perf", f), "utf8").matchAll(/"catch":(true|false)/g)].map((m) => m[1])).join();
+  const until = async (want) => { for (let i = 0; i < 40 && catches() !== want; i++) await wait(100); return catches() === want; };
+  await panel.locator(".cards.samples .card", { hasText: "霜のついた窓" }).click();
+  await panel.getByRole("button", { name: "画面に出してみる" }).click();
+  check("マウスで触る素材が出ると、クリックを受け取る", await until("true"), catches());
+  await panel.getByRole("button", { name: "画面に出してみる" }).click();
+  check("消えると、クリックはアプリに戻る", await until("true,false"), catches());
   await panel.getByRole("button", { name: "＋ フォルダ", exact: true }).click();
   await panel.keyboard.type("配信用");
   await panel.keyboard.press("Enter");
@@ -65,7 +73,7 @@ try {
   await panel.locator(".folderstrip .tab").waitFor();
   check("開いていたフォルダから始まる", (await panel.locator(".folderstrip .tab").getAttribute("aria-pressed")) === "true" && (await panel.locator(".cards.mine .name").allInnerTexts()).join() === "光る波紋");
   await panel.locator(".folders .tab", { hasText: "全部" }).click();
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 14, null, { timeout: 30000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 30000 });
   await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();

@@ -1,7 +1,7 @@
 // エフェクトを、Unity（Built-in。VRChat と同じ）の .shader ファイル1つに書き出す（ADR 0008 判断1・5、ADR 0033）。文字を組み立てるだけで、動かさない。
 // 箱の HLSL は、画面で動いているものをそのまま入れる。Unity に無いもの（キー・マウス）は決まった値にし、「叩いてからの秒」は自動で繰り返す。
 import { howOf, type Effect } from "./effect";
-import { boxOf, liveWires, nodeOf, onScreen, screenOf, stripComments, toOf, valueOf, type Arg, type Node } from "./graph";
+import { boxOf, keeps, liveWires, nodeOf, onScreen, screenOf, stripComments, toOf, valueOf, type Arg, type Node } from "./graph";
 import { oneLine } from "./page";
 import { unityParts } from "./shader";
 import { rides, roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
@@ -80,6 +80,8 @@ export function toUnity(e: Effect, sky?: Sky): UnityOut {
   if (!last) return { problem: "「画面」に、■ 絵 がつながっていません。つないでから書き出してください" };
   const used = onScreen(e), js = used.filter((n) => n.kind === "js");
   if (js.length) return { js: true, problem: `JavaScript の箱（${js.map((n) => `「${n.name}」`).join("")}）は、Unity では動かないので、.shader にできません` };
+  const kept = used.filter(keeps);
+  if (kept.length) return { js: true, problem: `前のコマを覚える箱（${kept.map((n) => `「${n.name}」`).join("")}）は、.shader だけでは動かないので、まだ書き出せません` };
   const odd = used.find((n) => boxOf(n).args.some((a) => !ascii.test(a.name)));
   if (odd) return { problem: `箱「${odd.name}」の値の名前に、英数字でない文字があります。Unity では使えないので、英数字にしてから書き出してください` };
 

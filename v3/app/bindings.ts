@@ -58,6 +58,8 @@ export const commands = {
 	startOverlay: (options?: InvokeOptions) => __TAURI_INVOKE<OverlayStart>("start_overlay", undefined, options),
 	/** 透明な画面に、いま出ているもの。何か出ている間だけ、マウスの場所を知らせる */
 	setOnScreen: (effects: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("set_on_screen", { effects }, options),
+	/** 押すと反応するエフェクトが出ているか。出ている間は、変わらなくても1秒ごとに言ってくる */
+	catchClicks: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("catch_clicks", { on }, options),
 	reportProblem: (problem: Problem, options?: InvokeOptions) => __TAURI_INVOKE<void>("report_problem", { problem }, options),
 	/** 速さの記録（--perf のときだけ残る） */
 	perfNote: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_note", { line }, options),
@@ -245,6 +247,8 @@ export type Mode = "once" | "hold" | "toggle" | "self";
 
 export type MouseMoved = {
 	mouse: [number, number],
+	/**  0：画面の外 / 1：なぞっている / 2：押しながらなぞっている（engine/touch.ts の Touch） */
+	touch: number,
 };
 
 export type MyBox = {

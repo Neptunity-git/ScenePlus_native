@@ -1,11 +1,13 @@
-// つながった箱を動かす。JavaScript の箱は、Canvas 2D で描いた絵と、return で返した数・色を、シェーダーに渡す。Worker の中でだけ使う。
+// つながった箱を動かす。JavaScript の箱は、Canvas 2D で描いた絵と、return で返した数・色を、シェーダーに渡す。前のコマを覚える箱は、描いておいた絵を渡す。Worker の中でだけ使う。
 import { logicalSize } from "./effect";
 import type { Given, Gl, Program } from "./gl";
-import { boxOf, liveWires, nodeOf, returnsOf, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
-import { PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
+import { boxOf, keeps, liveWires, nodeOf, returnsOf, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
+import { Memory, Pace } from "./memory";
+import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
+import type { Touch } from "./touch";
 
-/** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1 */
-export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; endTime: number; mouse: readonly [number, number] };
+/** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1。touch は、触った所を覚える箱だけが使う */
+export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; endTime: number; mouse: readonly [number, number]; touch: Touch };
 
 type Draw = (...args: unknown[]) => unknown;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -114,16 +116,32 @@ type Js = { box: JsBox; tex: WebGLTexture | null; wires: Wire[]; read: Wire[]; r
 export class Net {
   private wires: Wire[];
   private js = new Map<number, Js>();
+  private memories = new Map<number, Memory>();
+  /** 動かす順（上流から）。JavaScript の箱と、前のコマを覚える箱 */
+  private order: number[] = [];
+  private pace = new Pace();
   /** keepPast：グラフのために、JavaScript の箱が返した数と色を、記録しておく */
   constructor(private gl: Gl, public graph: Graph, private keepPast = false) {
     this.wires = liveWires(graph);
   }
-  /** ids を描くのに要る JavaScript の箱を用意する。old があれば、同じコードの箱は、覚えているもの（粒の場所など）ごと受け取る */
+  /** ids を描くのに要る、JavaScript の箱と、前のコマを覚える箱を用意する。old があれば、同じコードの箱は、覚えているもの（粒の場所・触った跡など）ごと受け取る */
   open(ids: number[], old?: Net): Trouble[] {
     const troubles: Trouble[] = [];
+    if (old) this.pace = old.pace;
     for (const id of upstream(ids, this.wires)) {
       const n = nodeOf(this.graph, id)!;
+      if (keeps(n) && !this.memories.has(id)) {
+        const made = this.broken([id]) ? null : this.gl.compile(memoryShader(this.graph, n)), memory = old?.memories.get(id) ?? new Memory(this.gl, id, null);
+        if (nodeOf(old?.graph ?? this.graph, id)?.code !== n.code) memory.restart();
+        memory.program = Array.isArray(made) ? null : made;
+        // 上流の箱のまちがいは、その箱のところで知らせる
+        if (Array.isArray(made)) troubles.push(...made.filter((t) => t.box === id || (t.box === 0 && !made.some((x) => x.box))).map((t) => ({ ...t, box: id })));
+        old?.memories.delete(id);
+        this.memories.set(id, memory);
+        this.order.push(id);
+      }
       if (n.kind !== "js" || this.js.has(id)) continue;
+      this.order.push(id);
       const before = old?.js.get(id), wires = this.wires.filter((w) => w.to === id), read = wires.filter((w) => nodeOf(this.graph, w.from)!.kind !== "js");
       const paints = boxOf(n).outputs.some((o) => o.type === "image");
       let box = before?.box;
@@ -153,11 +171,17 @@ export class Net {
   broken(ids: number[]): boolean {
     return upstream(ids, this.wires).some((id) => boxOf(nodeOf(this.graph, id)!).problem);
   }
-  /** JavaScript の箱を、最初からにする */
+  /** 覚えているものを捨てて、最初からにする */
   restart() {
+    this.pace.restart();
+    for (const m of this.memories.values()) m.restart();
     for (const { box } of this.js.values()) {
       try { box.restart(); } catch { /* 書き間違いは、open が知らせている */ }
     }
+  }
+  /** 触り方が変わった */
+  feel(touch: Touch) {
+    this.pace.feel(touch);
   }
   /** JavaScript の箱が close() を呼んだ */
   get closed() {
@@ -167,18 +191,25 @@ export class Net {
   get wrongs(): Trouble[] {
     return [...this.js].flatMap(([id, { box }]) => (box.wrong ? [{ box: id, line: 0, text: box.wrong, raw: "" }] : []));
   }
-  /** 数や色を返す JavaScript の箱がある。初めから動かさないと、いまの値が決まらない */
+  /** 触った所などの、前のコマを覚える箱がある */
+  get touchable() {
+    return this.memories.size > 0;
+  }
+  /** 初めから動かさないと、いまの絵や値が決まらない（前のコマを覚える箱か、数や色を返す JavaScript の箱がある） */
   get remembers() {
-    return [...this.js.values()].some((j) => returnsOf(j.box.node).length);
+    return this.touchable || [...this.js.values()].some((j) => returnsOf(j.box.node).length);
   }
   get programs() {
-    return [...this.js.values()].map((j) => j.reader);
+    return [...[...this.js.values()].map((j) => j.reader), ...[...this.memories.values()].map((m) => m.program)];
   }
 
-  /** JavaScript の箱を、1コマ進める。width×height は、絵の点の数 */
+  /** JavaScript の箱と、前のコマを覚える箱を、1コマ進める。width×height は、絵の点の数 */
   step(clock: Clock, width: number, height: number): Trouble[] {
-    const troubles: Trouble[] = [], give = this.giver(clock, width, height);
-    for (const [id, j] of this.js) { // 上流から順に入っている
+    const troubles: Trouble[] = [], give = this.giver(clock, width, height), laps = this.touchable ? this.pace.laps(clock, width, height) : [];
+    for (const id of this.order) {
+      this.memories.get(id)?.step(laps, width, height, (c) => this.giver(c, width, height));
+      const j = this.js.get(id);
+      if (!j) continue;
       const canvas = j.box.ctx?.canvas;
       if (canvas && (canvas.width !== width || canvas.height !== height)) [canvas.width, canvas.height] = [width, height];
       try {
@@ -215,7 +246,7 @@ export class Net {
       const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);
       if (!own) return basic[name];
       const id = Number(own[2]), j = this.js.get(id);
-      if (own[1] === "tex") return j?.tex ?? undefined;
+      if (own[1] === "tex") return j?.tex ?? this.memories.get(id)?.tex;
       if (own[1] === "v") return j?.box.values[own[3]!];
       if (own[1] === "past") return j && (j.past = this.gl.uploadRow(j.past, j.box.pastRow(time)));
       const n = nodeOf(this.graph, id), a = n && boxOf(n).inputs.find((x) => x.name === own[3]);
@@ -226,6 +257,9 @@ export class Net {
   }
   close() {
     for (const { tex, past } of this.js.values()) for (const t of [tex, past]) if (t) this.gl.drop(t);
+    for (const m of this.memories.values()) m.close();
     this.js.clear();
+    this.memories.clear();
+    this.order = [];
   }
 }

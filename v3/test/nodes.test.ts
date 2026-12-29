@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { howOf, onlyValuesDiffer } from "../engine/effect";
 import { boxOf, costOf, liveWires, lookOf, MAX_COST, nodeOf, portsOf, shapeOf, soloOf, type Graph } from "../engine/graph";
 import { demoOf, firstCodeOf, MATERIALS, PARTS, partOf, starter } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
+import { CLEARS, COVERS, SAMPLES, stuffOf, TOUCHES } from "../engine/samples";
 import { JS } from "./cases";
 import { faceShader, mendInts, mendWide, screenShader, troublesOf } from "../engine/shader";
 import { addFree, addJoined, addPart, connect, cut, fits, insertInto, joinOf, loneOf, place, removeNode, setCode, setNode, tidy, type End } from "../studio/editor/edit";
@@ -13,9 +13,9 @@ const part = (name: string) => PARTS.find((p) => p.name === name)!;
 const at = (g: Graph, wire: number) => g.wires[wire]!;
 const wires = (g: Graph) => g.wires.map((w) => `${w.from}.${w.out}>${w.to}.${w.slot}`).sort();
 
-test("箱40種は、どれも読み取れて、口に名前と説明がある", () => {
-  expect(PARTS.length).toBe(40);
-  expect(new Set(PARTS.map((p) => p.id)).size).toBe(40);
+test("箱41種は、どれも読み取れて、口に名前と説明がある", () => {
+  expect(PARTS.length).toBe(41);
+  expect(new Set(PARTS.map((p) => p.id)).size).toBe(41);
   for (const p of PARTS) {
     const b = boxOf(p);
     expect(b.problem, p.name).toBeNull();
@@ -58,7 +58,7 @@ test("線を何もない所で放したとき、つながる箱だけが選べ�
 });
 test("JavaScript の箱1つだけなら、速い描き方で動く。素材は、もとのコードに戻せる", () => {
   for (const s of JS) expect(soloOf(s)?.name).toBe(s.name);
-  for (const s of SAMPLES) expect(firstCodeOf(s.nodes[0]!)?.code).toBe(s.nodes[0]!.code);
+  for (const s of SAMPLES) expect(firstCodeOf(stuffOf(s))?.code).toBe(stuffOf(s).code);
   expect(soloOf(starter())).toBeNull();
 });
 test("値・名前・場所を変えただけなら、作り直さない", () => {
@@ -155,7 +155,8 @@ test("float3 に数1つを入れる書き方を、GLSL で通る形にする", (
   expect(mendWide("  float3 c = a, d = b;"), "1行に2つ以上なら、触らない").toBe("  float3 c = a, d = b;");
 });
 test("箱が1つだけで画面につながっているものを、見分ける", () => {
-  for (const s of [...SAMPLES, ...JS]) expect(loneOf(s)?.id, s.name).toBe(1);
+  for (const s of [...COVERS, ...CLEARS, ...JS]) expect(loneOf(s)?.id, s.name).toBe(1);
+  for (const s of TOUCHES) expect(loneOf(s), s.name).toBeNull();
   const g = SAMPLES[0]!;
   expect(loneOf(setCode(g, 1, "書きかけ"))?.id, "コードが読めない間も、変わらない").toBe(1);
   expect([loneOf(starter()), loneOf(cut(g, at(g, 0))), loneOf(addPart(g, part("波紋"), { x: 0, y: 0 }).next), loneOf(removeNode(g, 1))]).toEqual([null, null, null, null]);

@@ -7,7 +7,8 @@ import { edge } from "../edge.mjs";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/out/works/";
-const topics = { slime: "ぷるぷるのスライム", ice: "氷の玉が、叩くとひび割れる", lava: "溶岩のかたまりが、叩くと脈打つ", heart: "どきどきするハート" };
+const topics = { slime: "ぷるぷるのスライム", ice: "氷の玉が、叩くとひび割れる", lava: "溶岩のかたまりが、叩くと脈打つ", heart: "どきどきするハート",
+  window: "くもったガラスを、指でなぞると、外が見える", wall: "石の壁を、こすると、金が出てくる", snow: "雪の積もった地面を、なぞると、草が生えてくる" };
 const args = process.argv.slice(2);
 if (args[0] === "prompts") {
   const dir = `${OUT}${args[1] ?? "after"}/`, { askText } = (await runnerImport(V3 + "studio/ask/draft.ts", { root: V3, configFile: V3 + "vite.config.ts", logLevel: "warn" })).module;
@@ -36,7 +37,10 @@ for (const job of jobs) await (async () => {
   const view = page.locator(".monitor .view"), shots = [];
   await page.keyboard.down("KeyG");
   const from = Date.now();
-  for (const at of [100, 500, 1200, 2400]) { await page.waitForTimeout(Math.max(from + at - Date.now(), 0)); shots.push([Date.now() - from, (await view.screenshot()).toString("base64")]); }
+  const b = await view.boundingBox(), touch = fs.readFileSync(`${OUT}${job}.answer.txt`, "utf8").includes("触った跡");
+  // 触って遊ぶものは、叩いて1秒ほどたってから、なぞる
+  const stroke = async () => { for (let k = 0; k <= 40; k++) { await page.mouse.move(b.x + b.width * (0.2 + 0.6 * k / 40), b.y + b.height * (0.5 - 0.25 * Math.sin(k / 4.5))); await page.waitForTimeout(12); } };
+  for (const at of touch ? [900, 1000, 3000, 9000] : [100, 500, 1200, 2400]) { if (at === 1000) await stroke(); await page.waitForTimeout(Math.max(from + at - Date.now(), 0)); shots.push([Date.now() - from, (await view.screenshot()).toString("base64")]); }
   const board = (await page.locator(".board").screenshot()).toString("base64"), bad = await page.locator(".trouble").allInnerTexts();
   await page.keyboard.up("KeyG");
   const sheet = await browser.newPage({ viewport: { width: 1280, height: 1100 } });

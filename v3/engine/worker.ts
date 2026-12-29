@@ -6,7 +6,8 @@ import { boxOf, liveWires, nodeOf, screenOf, single, soloOf, type Node } from ".
 import { hearLab } from "./lab";
 import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
-import { faceShader, screenShader, skyShader, type Trouble } from "./shader";
+import { screenShader, skyShader, tryShader, type Trouble } from "./shader";
+import { guide, type Hand, type Touch } from "./touch";
 import { Turn } from "./turn";
 
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
@@ -23,18 +24,27 @@ interface Picture {
   restart(): void;
   tune(effect: Effect): void;
   paint(clock: Clock, opacity: number): void;
+  /** 覚えているものだけを1コマ進めて、画面には描かない。途中のコマを見せないときに使う（素材を毎コマ描くと、GPU の無い PC では間に合わない） */
+  skip(clock: Clock): void;
+  /** 頼んだ分を、GPU が描き終えるまで待つ */
+  settle(): void;
+  /** 触り方が変わった */
+  feel(touch: Touch): void;
   /** コードが close() を呼んだ */
   readonly closed: boolean;
   /** シェーダーで、画面の点を1つずつ計算する。重いときは、細かさを落とせる */
   readonly heavy: boolean;
   /** 前のコマに頼らない。好きな時刻の絵を、いきなり描ける */
   readonly free: boolean;
+  /** 触った所を覚える箱がある */
+  readonly touchable: boolean;
 }
 
 /** JavaScript の箱1つだけのもの。シェーダーを通さずに、そのまま画面に描く */
 class Solo implements Picture {
   readonly heavy = false;
   readonly free = false;
+  readonly touchable = false;
   private box: JsBox;
   constructor(node: Node, private ctx: OffscreenCanvasRenderingContext2D) {
     this.box = new JsBox(node, ctx);
@@ -66,6 +76,12 @@ class Solo implements Picture {
     ctx.fillStyle = `rgba(0, 0, 0, ${opacity})`;
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   }
+  /** 絵を描くコードが、覚えているものも進めるので、描くしかない */
+  skip(clock: Clock) {
+    this.paint(clock, 1);
+  }
+  settle() {}
+  feel() {}
 }
 
 /** 箱をつないだもの。シェーダーで描く */
@@ -73,8 +89,9 @@ class Mixed implements Picture {
   readonly heavy = true;
   private net: Net;
   private program: Program;
+  private gl: Gl;
   constructor(effect: Effect, from: ReturnType<typeof liveWires>[number], private canvas: OffscreenCanvas) {
-    const gl = new Gl(canvas);
+    const gl = (this.gl = new Gl(canvas));
     this.net = new Net(gl, effect);
     this.check(this.net.open([from.from]));
     const made = gl.compile(effect.sky ? skyShader(effect, from, effect.sky) : screenShader(effect, from));
@@ -94,20 +111,32 @@ class Mixed implements Picture {
   get free() {
     return !this.net.programs.length;
   }
+  get touchable() {
+    return this.net.touchable;
+  }
   restart() {
     this.net.restart();
   }
   tune(effect: Effect) {
     this.net.tune(effect);
   }
+  settle() {
+    this.gl.settle();
+  }
+  feel(touch: Touch) {
+    this.net.feel(touch);
+  }
+  skip(clock: Clock) {
+    this.check(this.net.step(clock, this.canvas.width, this.canvas.height));
+  }
   paint(clock: Clock, opacity: number) {
     const { width, height } = this.canvas;
-    this.check(this.net.step(clock, width, height));
+    this.skip(clock);
     this.net.draw(this.program, clock, width, height, { opacity });
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false, heavy: false, free: true };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, skip() {}, settle() {}, feel() {}, closed: false, heavy: false, free: true, touchable: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -120,7 +149,7 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], held = false, count = 0, running = false;
+let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], touch: Touch = 0, held = false, count = 0, running = false;
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
@@ -153,7 +182,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse, touch }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -181,13 +210,24 @@ function fixRandom() {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** 触る人がいない所での、マウスの場所 */
+const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 });
+/** 小さな絵を作っている途中で、進んでいることを知らせる間（コマ） */
+const SIGN = 20;
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
 async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   fixRandom();
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
-  for (let t = 0; t <= at; t += 1 / 60) if (!p.free || t + 1 / 60 > at) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, mouse: [0.5, 0.5] }, 1);
+  for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
+    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, ...handOf(p, t) };
+    if (t + 1 / 60 > at) p.paint(clock, 1);
+    else if (!p.free) p.skip(clock);
+    if (p.free || i % SIGN) continue;
+    p.settle();
+    tell({ t: "pong" });
+  }
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
 }
@@ -195,7 +235,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
 /** 1つずつ、箱だけで組み立ててみて、だめなら直す */
 function mend(codes: string[]) {
   const gl = new Gl(new OffscreenCanvas(1, 1));
-  const srcOf = (code: string) => { const g = single("", code, "", "hlsl"); return faceShader(g, g.nodes[0]!); };
+  const srcOf = (code: string) => { const g = single("", code, "", "hlsl"); return tryShader(g, g.nodes[0]!); };
   tell({ t: "mended", list: codes.map((code) => (boxOf({ kind: "hlsl", code }).problem ? { code, troubles: [] } : gl.mended(code, srcOf))) });
 }
 
@@ -223,8 +263,12 @@ async function film(effect: Effect) {
       if (turn.press(now) !== "end") count++;
     }
     const at = turn.tick(now), kept = s % (steps / fps) === 0;
-    // 前のコマに頼らない絵は、残すコマだけを描く
-    if (at && (kept || !p.free)) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse: [0.5, 0.5] }, at.opacity);
+    // 描くのは、残すコマだけ。前のコマに頼る絵は、間のコマも進めておく
+    if (at) {
+      const clock: Clock = { ...at, keyCount: count, keyHeld: held ? 1 : 0, ...handOf(p, t) };
+      if (kept) p.paint(clock, at.opacity);
+      else if (!p.free) p.skip(clock);
+    }
     if (!at || p.closed) {
       cut = false;
       break;
@@ -282,7 +326,7 @@ function hear(m: ToWorker) {
       if (how === "start") {
         picture.restart();
         rewatch();
-        [stat, waiting, drawnAt, count] = [noStat(), [], 0, 0];
+        [stat, waiting, drawnAt, count, touch] = [noStat(), [], 0, 0, 0]; // 出たときに置いてあっただけのマウスは、動かすまで、触ったことにしない
       }
       count++;
       waiting.push(m.at);
@@ -296,7 +340,8 @@ function hear(m: ToWorker) {
       held = false;
       return turn?.release(performance.now());
     case "mouse":
-      mouse = m.mouse;
+      [mouse, touch] = [m.mouse, m.touch];
+      picture?.feel(touch);
       return;
     case "hurry":
       return turn?.hurry(performance.now());

@@ -44,6 +44,8 @@ const check = (name, ok, more = "") => {
 };
 const key = (code) => page.locator(`[data-key=${code}]`);
 const until = (f) => page.waitForFunction(f, null, { timeout: 3000 }).then(() => true, () => false);
+/** 初めから入っている素材 */
+const sample = (name) => page.locator(".cards.samples .card").filter({ hasText: name });
 const text = async (s) => (await page.locator(s).allInnerTexts()).join("|");
 const shot = (name) => page.screenshot({ path: path.join(out, name + ".png") });
 /** 道具箱で、見る種類を選ぶ */
@@ -268,7 +270,7 @@ async function folders() {
   await undo();
   check("移したのを、元に戻す", (await tabs()).includes("配信用1"), await tabs());
   await tab("配信用").click();
-  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 12 && (await page.locator(".card .where").count()) === 0, await cards());
+  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 15 && (await page.locator(".card .where").count()) === 0, await cards());
   await card("やったー").click();
   await open("コピーを作る");
   check("コピーは、もとと同じフォルダに入る", (await cards()).split("|").sort().join("|") === "やったー|やったー 3", await cards());
@@ -606,7 +608,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の40種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 40, [bad, count]);
+  check("道具箱の41種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 41, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -941,7 +943,7 @@ async function askMaterial() {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.setViewportSize({ width: 1440, height: 900 });
   await open("AI に作ってもらう");
-  check("初めは「素材1つ」が選ばれている。土台には、素材が12個以上並ぶ", (await page.getByRole("button", { name: "素材1つ", exact: true }).getAttribute("aria-pressed")) === "true" && (await page.getByLabel("作り方").locator("option").count()) >= 13, await page.getByLabel("作り方").locator("option").count());
+  check("初めは「素材1つ」が選ばれている。土台には、箱1つの素材が12個以上並ぶ", (await page.getByRole("button", { name: "素材1つ", exact: true }).getAttribute("aria-pressed")) === "true" && (await page.getByLabel("作り方").locator("option").count()) >= 13, await page.getByLabel("作り方").locator("option").count());
   const told = [await text(".step [role=status]")];
   await page.getByLabel("ほしい素材").fill("赤く光る溶岩");
   told.push(await text(".step [role=status]"));
@@ -1140,7 +1142,8 @@ const onKey = (code) => key(code).getAttribute("title"), undo = page.locator(".t
 const exportAs = async (way) => { await open("書き出す"); await page.getByRole("menuitem", { name: `${way} に書き出す`, exact: true }).click(); };
 async function begin() {
   await page.goto(`http://127.0.0.1:${port}/`);
-  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 12, null, { timeout: 20000 });
+  // マウスで触る素材の3枚は、なぞり終わるまでの180コマを計算する。GPU の無い PC では、1枚に5秒ほどかかる
+  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 15, null, { timeout: 60000 });
 }
 /** 自分のエフェクトを作っておく：「F」のキーを変えた「やったー」 */
 async function mineOne() {
@@ -1160,19 +1163,27 @@ async function mineTwo() {
 }
 
 async function panelPart() {
-  check("素材12個の小さな絵ができる", true);
+  check("素材15個の小さな絵ができる", true);
   check("初めの割り当て", (await text(".k:not(.empty)")).replace(/\s+/g, " ") === "Q 溶けた金属|W 墨流し|E 歌う砂|R 折り紙の回廊|T 三色刷り|Y 水底の光|U 魔法陣|I ブラウン管|A 稲妻|S 燃えるふち|D ひび割れ|F 紙吹雪", await text(".k:not(.empty)"));
   check("キーは68個", (await page.locator(".k").count()) === 68, await page.locator(".k").count());
   await shot("1-first");
 
   const quiet = await painted();
+  // どの素材を叩いたかと、面の重なりの順を見る。用意しておく面は12枚までなので、「何番目の面が、どの素材か」は決まらない
+  const boxes = page.frames().find((f) => f.parentFrame());
+  await boxes.evaluate(() => { window.hits = []; addEventListener("message", ({ data }) => { if (data.t === "press") window.hits.push(data.id); }); });
+  const hits = () => boxes.evaluate(() => window.hits);
   await page.evaluate(() => addEventListener("message", ({ data }) => { if (data.t === "off" && data.stat?.frames) window.drawn = [data.stat.width, data.stat.height]; }));
   for (const [i, name] of (await text(".card .name")).split("|").entries()) {
     await page.locator(".card").nth(i).click();
     await page.waitForTimeout(550);
-    const on = await painted();
-    check(`${name}が、MONITOR に出る`, on > 0.004, on);
+    let on = 0;
+    // GPU の無い PC では、初めて出すときに、シェーダーを作るのに時間がかかる
+    check(`${name}が、MONITOR に出る`, await eventually(async () => (on = await painted()) > 0.004), on);
   }
+  const ids = await hits(); // 一覧の順：溶けた金属・墨流し・歌う砂・折り紙の回廊…
+  // 触って遊ぶものは、もう一度叩くまで消えない。ほかのものを選ぶと、消える
+  await page.locator(".card").nth(11).click();
   await page.waitForTimeout(5200);
   const [drawn, view] = await page.evaluate(() => { const v = document.querySelector(".monitor .view"); return [window.drawn, [v.clientWidth, v.clientHeight]]; });
   // 遅い PC では細かさを落として描くので、大きさそのものではなく、縦と横の比で見る
@@ -1193,11 +1204,11 @@ async function panelPart() {
   const onKey = (code) => key(code).getAttribute("title"), onA = () => onKey("KeyA"), undo = page.locator(".toast").getByRole("button", { name: "元に戻す" });
   await page.locator(".card").nth(3).dragTo(key("KeyA"));
   check("入っているキーに引っぱると、重なる", (await onA()) === "折り紙の回廊 ＋ 墨流し" && (await text("[data-key=KeyA] .count")) === "2", await onA());
-  const boxes = page.frames().find((f) => f.parentFrame());
-  const fronts = () => boxes.evaluate(() => [...document.querySelectorAll("canvas")].map((c) => Number(c.style.zIndex)));
+  /** いちばん手前の面と、その次の面の番号。続けて出ていなければ null */
+  const fronts = () => boxes.evaluate(() => { const z = [...document.querySelectorAll("canvas")].map((c) => Number(c.style.zIndex)), top = Math.max(...z), under = z.indexOf(top - 1); return under < 0 ? null : [z.indexOf(top), under]; });
   await page.waitForTimeout(150);
-  const z = await fronts(); // 並びは素材の順：溶けた金属・墨流し・歌う砂・折り紙の回廊…
-  check("MONITOR では、あとから重ねたものが一番手前に、全部出る", z[3] === Math.max(...z) && z[1] === z[3] - 1, z);
+  const z = await fronts(), pair = (await hits()).slice(-2);
+  check("MONITOR では、あとから重ねたものが一番手前に、全部出る", !!z && pair[0] === ids[1] && pair[1] === ids[3], [z, pair, ids]);
   check("キーに、両方の名前と絵が出る", (await text("[data-key=KeyA] .names > span")) === "折り紙の回廊|＋墨流し" && (await key("KeyA").evaluate((k) => k.style.backgroundImage.split("blob:").length)) === 3, await text("[data-key=KeyA] .names > span"));
   await shot("2-stacked");
   const row = (i) => page.locator(".layers .on").nth(i), names = () => text(".layers .on b");
@@ -1220,8 +1231,8 @@ async function panelPart() {
   });
   check("つかんで動かすと、順番が変わる", (await names()) === "墨流し|折り紙の回廊" && (await onA()) === "墨流し ＋ 折り紙の回廊", [await names(), await onA()]);
   await page.waitForTimeout(150);
-  const z2 = await fronts();
-  check("並べ替えたとおりに、手前に出る", z2[1] === Math.max(...z2) && z2[3] === z2[1] - 1, z2);
+  const z2 = await fronts(), pair2 = (await hits()).slice(-2);
+  check("並べ替えたとおりに、手前に出る", !!z2 && z2[0] === z[1] && z2[1] === z[0] && pair2[0] === ids[3] && pair2[1] === ids[1], [z, z2, pair2]);
   await page.locator(".layers .grip").nth(0).press("ArrowDown");
   check("矢印キーでも、順番が変わる", (await names()) === "折り紙の回廊|墨流し", await names());
   await undo.click();
@@ -1314,7 +1325,7 @@ async function panelPart() {
   await open("中身を変える");
   await page.waitForTimeout(400);
   await shot("7-make");
-  check("作る画面で、素材が動く", (await painted()) > 0.02, await painted());
+  check("作る画面で、素材が動く", await eventually(async () => (await painted()) > 0.02), await painted());
   check("どのキーでも、開いているものが出ると分かる", await until(() => document.querySelector(".status").textContent.includes("どのキーを叩いても")), await text(".status"));
   check("変える前は、もとの素材のまま", (await text(".saving")).startsWith("初めから入っている素材です") && (await page.getByRole("button", { name: "戻す", exact: true }).isDisabled()), await text(".saving"));
   await open("パネル");
@@ -1330,12 +1341,12 @@ async function panelPart() {
   check("アプリが選んでおいた箱は、Delete を押しても消えない", (await page.locator(".node").count()) === 2 && (await text(".saving")).startsWith("初めから"), await text(".node .head"));
 
   await kind("素材");
-  await until(() => document.querySelectorAll(".toolbox .tile").length === 12);
+  await until(() => document.querySelectorAll(".toolbox .tile").length === 15);
   const firstFace = await eventually(async () => (await face(page.locator(".toolbox .tile canvas").first())) > 0.3);
-  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 12 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
+  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 15 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
   await shot("7-wide");
   await kind("絵を出す");
-  const vanished = () => eventually(async () => (await painted()) < 0.008, null, 8); // 消えて、また出るまでの間。上の境目の線が、0.006 ほど写る
+  const vanished = () => eventually(async () => (await painted()) < 0.008, null, 30); // 消えて、また出るまでの間（0.6秒。遅い PC では、撮り逃して何周か待つ）。上の境目の線が、0.006 ほど写る
   check("消えている間がある", await vanished(), await painted());
   await page.keyboard.press("KeyQ");
   await page.waitForTimeout(350);
@@ -1373,7 +1384,7 @@ async function panelPart() {
   await open("パネル");
   await page.waitForTimeout(400);
   check("開いたキーが、変えたほうに替わる", (await onKey("KeyF")) === "やったー" && (await key("KeyF").evaluate((k) => k.style.backgroundImage.includes("blob:"))), await onKey("KeyF"));
-  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 12, await text(".cards .name"));
+  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 15, await text(".cards .name"));
   await shot("10-mine");
 
 }
@@ -1440,8 +1451,47 @@ async function keysPart() {
   check("キーで出したもの（出してみたのではないもの）では、割り当ては変わらない", await page.waitForTimeout(1700).then(() => onScreen()).then(() => onScreen(id)).then(() => says("いまキーを叩くと、画面にエフェクトが出ます")), await text(".status"));
 }
 
+/** 触って遊ぶもの（ADR 0049）。MONITOR の上でなぞる・押す */
+async function touching() {
+  const view = page.locator(".monitor .view");
+  /** その場所のまわりの、平均の明るさ（0〜255）。霜は白く、うしろは暗い */
+  const bright = async (...spots) => {
+    const png = (await view.screenshot()).toString("base64");
+    return page.evaluate(async ([b64, spots]) => {
+      const img = await createImageBitmap(await (await fetch("data:image/png;base64," + b64)).blob()), c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+      c.drawImage(img, 0, 0);
+      return spots.map(([x, y]) => { const d = c.getImageData(Math.round(x * img.width) - 3, Math.round(y * img.height) - 3, 7, 7).data; return Math.round(d.reduce((a, v, i) => a + (i % 4 < 3 ? v : 0), 0) / (d.length / 4) / 3); });
+    }, [png, spots]);
+  };
+  await sample("霜のついた窓").click();
+  const b = await view.boundingBox(), at = (x, y) => [b.x + b.width * x, b.y + b.height * y], A = [0.5, 0.3], B = [0.5, 0.8], FAR = [0.9, 0.5];
+  let seen = [];
+  check("触って遊ぶ素材を選ぶと、霜が張る", await eventually(async () => (seen = await bright(A, B, FAR)).every((v) => v > 90)), seen);
+  const sweep = async (y) => { await page.mouse.move(...at(0.3, y)); for (let k = 0; k <= 12; k++) await page.mouse.move(...at(0.3 + 0.03 * k, y)), await page.waitForTimeout(16); await page.mouse.move(...at(0.5, y)); };
+  await sweep(A[1]);
+  check("なぞった所だけ、霜が融ける", await eventually(async () => { seen = await bright(A, B, FAR); return seen[0] < 60 && seen[1] > 90 && seen[2] > 90; }, null, 8), seen);
+  await shot("80-stroke");
+  await page.mouse.move(b.x - 60, b.y + 20);
+  await page.mouse.move(...at(...B));
+  await page.mouse.down();
+  await sweep(B[1]);
+  await page.mouse.up();
+  check("押しても消えず、押した所も融ける。外を回って入り直したときは、前の場所とつながらない", await eventually(async () => { seen = await bright(A, B, FAR, [0.5, 0.55]); return seen[1] < 60 && seen[2] > 90 && seen[3] > 90; }, null, 8), seen);
+  await shot("81-press");
+  await exportAs("Unity");
+  await page.locator("dialog[open]").waitFor();
+  check("Unity には、まだ書き出せないと知らせる", (await text("dialog[open]")).includes("前のコマを覚える箱"), await text("dialog[open]"));
+  await shot("82-unity");
+  await page.keyboard.press("Escape");
+  await open("中身を変えて、自分のものにする");
+  await page.waitForTimeout(1200);
+  check("エディターでは、「触った跡」と素材が、線でつながって並ぶ", (await page.locator(".node").count()) === 3 && (await text(".node .head")).includes("触った跡"), await text(".node .head"));
+  await shot("83-nodes");
+  await open("パネル");
+}
+
 async function filesPart() {
-  await page.locator(".cards.samples .card").nth(1).click();
+  await sample("墨流し").click();
   await open("中身を変えて、自分のものにする");
   await page.locator(".values input[type=range]").first().focus();
   const before = await page.locator(".values output").first().innerText();
@@ -1483,13 +1533,13 @@ async function filesPart() {
   check("エディターから書き出せる。鍵が無ければ、鍵の話は出ない", fromEditor.name === "わたしの墨流し.html" && (await page.locator(".keysout").count()) === 0, fromEditor.name);
   await close();
   await page.getByRole("button", { name: /エディター|パネル/ }).first().click();
-  await page.locator(".cards.samples .card").nth(11).click();
+  await sample("紙吹雪").click();
   const paper = await save(() => exportAs("HTML"));
   await close();
   await shot("71-detail");
   check("素材も、そのまま書き出せる", paper.name === "紙吹雪.html", paper.name);
   // ワールドの背景に書き出す（ADR 0035）。先に見回してから、ファイルになる
-  await page.locator(".cards.samples .card").nth(4).click();
+  await sample("三色刷り").click();
   await exportAs("ワールドの背景");
   const around = page.locator(".skyout .view");
   await around.waitFor();
@@ -1505,7 +1555,7 @@ async function filesPart() {
   const [skyFile] = await Promise.all([page.waitForEvent("download"), page.getByRole("dialog", { name: "ワールドの背景に書き出す" }).getByRole("button", { name: "書き出す", exact: true }).click()]);
   check("背景のファイルができて、Unity での置き方が出る", skyFile.suggestedFilename() === "三色刷り（背景）.shader" && fs.readFileSync(await skyFile.path(), "utf8").includes('"PreviewType"="Skybox"') && (await text("dialog[open]")).includes("ワールドの背景にするには"), skyFile.suggestedFilename());
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
-  await page.locator(".cards.samples .card").nth(11).click();
+  await sample("紙吹雪").click();
   // 画像に書き出す（ADR 0032）。中身は test/out/ に置くので、目でも見る
   await exportAs("画像");
   await page.getByRole("dialog", { name: "書き出しました" }).waitFor({ timeout: 240000 });
@@ -1752,7 +1802,7 @@ draw();
   page.off("console", hear);
 
   // 書き出した素材を、手で直したまま動かす（ADR 0014 判断2）
-  await page.locator(".cards.samples .card").filter({ hasText: "燃えるふち" }).click();
+  await sample("燃えるふち").click();
   await open("書き出す");
   const [s] = await Promise.all([page.waitForEvent("download"), page.getByRole("menuitem", { name: "HTML に書き出す", exact: true }).click()]);
   await open("閉じる");
@@ -1784,7 +1834,7 @@ draw();
 
 const GROUPS = {
   html: [htmlPart],
-  keys: [keysPart],
+  keys: [keysPart, touching],
   panel: [panelPart],
   nodes: [mineOne, frames, nodes, rename, script],
   ask: [mineOne, ask, askMaterial, myBoxes, askNewBox],

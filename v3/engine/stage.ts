@@ -1,11 +1,12 @@
 // エフェクトを並べて動かす側。箱専用の小窓を1枚持ち、出す・止める・片付けるを頼む（ADR 0012 判断2）。
 // 透明な画面と、パネルの中の見本（MONITOR・一覧の絵）の両方で使う。Tauri の機能は使わない。
-import { onlyValuesDiffer, type Effect } from "./effect";
+import { onlyValuesDiffer, shotOf, type Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { At, FromBoxes, FromLab, Stat, ToBoxes } from "./messages";
 import type { PageNote } from "./page-messages";
 import { cardFace, MAX_WARM, Pages, type PageHost, type Visit } from "./pages";
 import type { Mended } from "./shader";
+import type { Touch } from "./touch";
 
 /** 連番画像の部品を1つ受け取る。返した Promise が済むと、次を頼む */
 export type OnFilm = (part: FilmPart | { is: "fail"; text: string }) => Promise<void>;
@@ -165,10 +166,11 @@ export class Stage {
   shown(): string[] {
     return [...this.on.keys()];
   }
-  mouse(mouse: At) {
+  /** touch：押しながら動かしているか、外へ出たか。触って遊べるエフェクトだけが使う */
+  mouse(mouse: At, touch: Touch = 1) {
     this.at = mouse;
     if (!this.on.size) return;
-    this.send({ t: "mouse", mouse });
+    this.send({ t: "mouse", mouse, touch });
     this.pages.mouse(mouse);
   }
   /** 出ているものを、すぐに消す。選ばなければ、全部 */
@@ -191,7 +193,7 @@ export class Stage {
   async shot(effect: Effect, width: number, height: number): Promise<ArrayBuffer | null> {
     if (effect.html) return (await this.pages.visit(effect, effect.shot ?? 0.5, width, height)).png ?? cardFace(effect.name, width, height);
     const n = ++Stage.count;
-    this.send({ t: "shot", n, effect, size: { at: effect.shot ?? 0.5, width, height } });
+    this.send({ t: "shot", n, effect, size: { at: shotOf(effect), width, height } });
     return new Promise((ok) => this.shots.set(n, ok));
   }
   /** HLSL の箱のコードを、直さなくても動く書き方にする（書き出した先には、アプリの中の直しが無いため） */
