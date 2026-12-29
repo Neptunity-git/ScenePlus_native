@@ -1,6 +1,6 @@
 // コントロールパネル（ADR 0018）。上にキーボード、下にエフェクトの一覧。
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { howOf, type Effect, type Html } from "../engine/effect";
+import { howOf, touchable, type Effect, type Html } from "../engine/effect";
 import { boxOf, liveWires, lookOf, mainType, MARK, nodeOf, single, type Graph, type Kind, type Node } from "../engine/graph";
 import type { PageNote } from "../engine/page-messages";
 import { makesSound } from "../engine/pages";
@@ -63,6 +63,12 @@ const firstPick = (g: Graph): Picked => { const [n, ...more] = g.nodes.filter((n
 
 /** 人に渡すもの。box：箱1つのとき（effect は、それを見せるための見本） */
 type Out = { effect: Effect; box?: MyBox };
+
+/** GPU が無く、CPU だけで描いている PC か。描く部品の名前で見分ける */
+function noGpu(): boolean {
+  const gl = new OffscreenCanvas(1, 1).getContext("webgl2"), ask = gl?.getExtension("WEBGL_debug_renderer_info");
+  return !!ask && /Basic Render|SwiftShader/i.test(String(gl!.getParameter(ask.UNMASKED_RENDERER_WEBGL)));
+}
 
 export function App({ backend, start }: { backend: Backend; start: PanelStart }) {
   const [board, setBoard] = useState(() => b.known(start.board, new Set([...SAMPLES, ...start.effects].map((e) => e.id))));
@@ -166,6 +172,8 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     say(text, () => keep(before));
   };
   const trying = useTrying(backend, mine.flush, effectOf), heardOnScreen = trying.hear;
+  /** 本物の画面に、何か出ているか */
+  const playing = useRef(false);
 
   // ───── 本体からの知らせ ─────
   useEffect(() => backend.listen({
@@ -177,7 +185,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     }),
     problem: (p) => say(`「${nameOfEffect.current(p.id)}」が止まりました：${p.line ? `${p.line}行目 ` : ""}${p.text}`),
     full: (fullScreen) => setSettings((s) => ({ ...s, fullScreen })),
-    onScreen: heardOnScreen,
+    onScreen: (ids) => { playing.current = ids.length > 0; heardOnScreen(ids); },
   }), [backend, say, heardOnScreen]);
 
   // ───── 作る画面（ADR 0018 判断1）。変えるたびに、自動で残る ─────
@@ -652,7 +660,13 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   });
 
   const makeThumbs = useCallback(async () => {
-    for (const e of [...SAMPLES, ...start.effects]) await makeThumb(e);
+    // 触るものの絵は、200コマほど計算するので、最後に作る。CPU だけで描く PC では、叩いたエフェクトと取り合って、どちらも進まなくなるので、画面から消えるのを待つ
+    const all = [...SAMPLES, ...start.effects], wait = noGpu();
+    for (const e of all.filter((e) => !touchable(e))) await makeThumb(e);
+    for (const e of all.filter(touchable)) {
+      while (wait && playing.current) await new Promise((ok) => setTimeout(ok, 300));
+      await makeThumb(e);
+    }
   }, [makeThumb, start.effects]);
 
   const pickKey = (code: string) => {

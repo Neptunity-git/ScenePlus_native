@@ -58,8 +58,8 @@ export const commands = {
 	startOverlay: (options?: InvokeOptions) => __TAURI_INVOKE<OverlayStart>("start_overlay", undefined, options),
 	/** 透明な画面に、いま出ているもの。何か出ている間だけ、マウスの場所を知らせる */
 	setOnScreen: (effects: string[], options?: InvokeOptions) => __TAURI_INVOKE<void>("set_on_screen", { effects }, options),
-	/** 押すと反応するエフェクトが出ているか。出ている間は、変わらなくても1秒ごとに言ってくる */
-	catchClicks: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("catch_clicks", { on }, options),
+	/** 出ているエフェクトが使う、マウスの操作。どれかを使っている間は、変わらなくても1秒ごとに言ってくる */
+	catchMouse: (catches: Catches, options?: InvokeOptions) => __TAURI_INVOKE<void>("catch_mouse", { catches }, options),
 	reportProblem: (problem: Problem, options?: InvokeOptions) => __TAURI_INVOKE<void>("report_problem", { problem }, options),
 	/** 速さの記録（--perf のときだけ残る） */
 	perfNote: (line: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("perf_note", { line }, options),
@@ -135,6 +135,14 @@ export type Busy = "no" |
  *  どのキーも、パネルが受け取って、そのエフェクトを出す（ADR 0039）
  */
 "making";
+
+/**  出ているエフェクトが使うもの（engine/effect.ts の catchesOf） */
+export type Catches = {
+	left: boolean,
+	right: boolean,
+	middle: boolean,
+	wheel: boolean,
+};
 
 /**  エンジンを止めた。出ているものを、全部すぐに消す */
 export type ClearAll = Record<string, never>;
@@ -247,8 +255,10 @@ export type Mode = "once" | "hold" | "toggle" | "self";
 
 export type MouseMoved = {
 	mouse: [number, number],
-	/**  0：画面の外 / 1：なぞっている / 2：押しながらなぞっている（engine/touch.ts の Touch） */
+	/**  0：画面の外 / 1：なぞっている / 2・3・4：左・右・ホイールを押しながらなぞっている（engine/touch.ts の Touch） */
 	touch: number,
+	/**  前に知らせてから、ホイールを回した目盛り。上へ回すと + */
+	wheel: number,
 };
 
 export type MyBox = {

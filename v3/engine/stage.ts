@@ -166,11 +166,11 @@ export class Stage {
   shown(): string[] {
     return [...this.on.keys()];
   }
-  /** touch：押しながら動かしているか、外へ出たか。触って遊べるエフェクトだけが使う */
-  mouse(mouse: At, touch: Touch = 1) {
+  /** touch：どのボタンを押しながら動かしているか、外へ出たか / wheel：前の知らせから回した目盛り */
+  mouse(mouse: At, touch: Touch = 1, wheel = 0) {
     this.at = mouse;
     if (!this.on.size) return;
-    this.send({ t: "mouse", mouse, touch });
+    this.send({ t: "mouse", mouse, touch, wheel });
     this.pages.mouse(mouse);
   }
   /** 出ているものを、すぐに消す。選ばなければ、全部 */

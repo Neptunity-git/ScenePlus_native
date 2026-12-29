@@ -2,7 +2,9 @@
 let 始まり = null, 終わり = null, 叩いた = 0;      // 時刻（ミリ秒）。null は「まだ」
 let 回数 = 0, 前の秒 = 0, 閉じた = false;
 const 押している = new Set(), 指す所 = [0.5, 0.5];  // 指す所は、左上が 0,0、右下が 1,1
-let 触り方 = 0;                                     // 0：触っていない、1：なぞっている、2：押している
+let 触り方 = 0;                                     // 0：触っていない、1：なぞっている、2：左ボタンを押している、3：右ボタン、4：ホイール
+let 押した = 0, 押した時 = -1e9, 離した所 = null;    // 押したら、0.1秒は押し続けたことにする。右ボタンを離したら、動かすまで、なぞったことにしない
+let 回した = 0, 回り = 0;                           // ホイールを回した目盛り（上が +。-10〜10）と、それをなめらかに追いかける数
 
 const 叩く = (名前) => {
   const 今 = performance.now();
@@ -10,7 +12,8 @@ const 叩く = (名前) => {
   if (始まり === null) {                            // 消えていたので、最初から
     始まり = 今;
     終わり = null;
-    回数 = 前の秒 = 触り方 = 0;
+    回数 = 前の秒 = 触り方 = 回した = 回り = 0;
+    離した所 = null;
     閉じた = false;
     最初から();
   } else if (出し方.mode === "toggle" && 終わり === null) {
@@ -31,13 +34,33 @@ const 消す = () => { 始まり = null; canvas.style.visibility = "hidden"; if 
 const 指す = (e) => { [指す所[0], 指す所[1]] = [e.clientX / innerWidth, e.clientY / innerHeight]; };
 addEventListener("keydown", (e) => { if (!e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) 叩く(e.code); });
 addEventListener("keyup", (e) => 離す(e.code));
-addEventListener("pointermove", (e) => { 指す(e); 触り方 ||= 1; });
+addEventListener("pointermove", (e) => {
+  指す(e);
+  触り方 ||= 1;
+  if (離した所 && Math.hypot(指す所[0] - 離した所[0], 指す所[1] - 離した所[1]) > 0.02) 離した所 = null;
+});
+const 遊べる = () => 触れる && 始まり !== null && 終わり === null;
 addEventListener("pointerdown", (e) => {
   指す(e);
-  if (触れる && 始まり !== null && 終わり === null) 触り方 = 2;   // 触って遊べるものが出ている間は、押しても「叩く」にしない
-  else 叩く("pointer");
+  if (!遊べる()) return 叩く("pointer");            // 触って遊べるものが出ている間は、押しても「叩く」にしない
+  if (![true, 受け取る.middle, 受け取る.right][e.button]) return;
+  触り方 = 押した = [2, 4, 3][e.button];
+  押した時 = performance.now();
+  離した所 = null;
 });
-for (const 名前 of ["pointerup", "pointercancel"]) addEventListener(名前, () => { 触り方 = Math.min(触り方, 1); 離す("pointer"); });
+for (const 名前 of ["pointerup", "pointercancel"]) addEventListener(名前, () => {
+  if (触り方 === 3) 離した所 = [...指す所];
+  触り方 = Math.min(触り方, 1);
+  離す("pointer");
+});
+// エフェクトが使うものは、ブラウザのメニューや、ページの送りにしない
+addEventListener("contextmenu", (e) => { if (受け取る.right && 遊べる()) e.preventDefault(); });
+addEventListener("mousedown", (e) => { if (e.button === 1 && 受け取る.middle && 遊べる()) e.preventDefault(); });
+addEventListener("wheel", (e) => {
+  if (!受け取る.wheel || 始まり === null) return;
+  e.preventDefault();
+  回した = Math.min(Math.max(回した + (e.wheelDeltaY ?? -e.deltaY * 1.2) / 120, -10), 10);
+}, { passive: false });
 document.documentElement.addEventListener("pointerleave", () => { 触り方 = 0; });   // 指を上げたとき・マウスが外へ出たとき
 addEventListener("blur", () => [...押している].forEach(離す));
 
@@ -59,12 +82,14 @@ const コマ = () => {
 
   const time = (今 - 始まり) / 1000, dt = Math.min(time - 前の秒, 0.1);
   前の秒 = time;
+  回り += (回した - 回り) * (1 - Math.exp(-dt * 14));
+  const touch = 今 - 押した時 < 100 ? 押した : 触り方 === 1 && 離した所 ? 0 : 触り方;
   canvas.style.visibility = "visible";
   try {
     描く({
       w, h, 倍率, time, dt, endTime,
       keyTime: (今 - 叩いた) / 1000, keyCount: 回数, keyHeld: 押している.size ? 1 : 0,
-      mouse: { x: 指す所[0] * w, y: 指す所[1] * h }, touch: 触り方,
+      mouse: { x: 指す所[0] * w, y: 指す所[1] * h }, mouseWheel: 回り, touch,
       close: () => { 閉じた = true; },
     }, 濃さ);
   } catch (e) {

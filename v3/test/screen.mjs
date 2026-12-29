@@ -608,7 +608,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の41種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 41, [bad, count]);
+  check("道具箱の42種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 42, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -1478,6 +1478,32 @@ async function touching() {
   await page.mouse.up();
   check("押しても消えず、押した所も融ける。外を回って入り直したときは、前の場所とつながらない", await eventually(async () => { seen = await bright(A, B, FAR, [0.5, 0.55]); return seen[1] < 60 && seen[2] > 90 && seen[3] > 90; }, null, 8), seen);
   await shot("81-press");
+  // 右ボタン：なぞった所が、触る前に戻る。離しただけでは、また融けない（ADR 0050）
+  await page.mouse.move(...at(...A));
+  await page.mouse.down({ button: "right" });
+  await page.mouse.move(...at(A[0] + 0.01, A[1]));
+  await page.waitForTimeout(400);
+  await page.mouse.up({ button: "right" });
+  check("右ボタンで、触る前に戻る。押した所だけ", await eventually(async () => { seen = await bright(A, B); return seen[0] > 90 && seen[1] < 60; }, null, 8), seen);
+  await page.waitForTimeout(500);
+  check("右ボタンを離したままなら、また融けない", (seen = await bright(A))[0] > 90, seen);
+  await shot("84-right");
+  // ホイール：指が太くなる。同じ所に置いたままでも、まわりまで融ける
+  const NEAR = [0.18, 0.45]; // まだ触っていない所。外から入って、前の場所とつながないようにする
+  await page.mouse.move(b.x - 60, b.y + 20);
+  await page.mouse.move(...at(0.18, 0.56));
+  await page.waitForTimeout(500);
+  const thin = (await bright(NEAR))[0];
+  for (let k = 0; k < 10; k++) await page.mouse.wheel(0, -100);
+  check("ホイールを上へ回すと、指が太くなる", await eventually(async () => (seen = [thin, (await bright(NEAR))[0]])[0] > 90 && seen[1] < 60, null, 8), seen);
+  await shot("85-wheel");
+  for (let k = 0; k < 10; k++) await page.mouse.wheel(0, 100);
+  const corner = (await bright(FAR))[0];
+  await page.mouse.move(...at(0.75, 0.6));
+  await page.mouse.click(...at(0.75, 0.6), { button: "middle" });
+  check("ホイールを押すと、まわりまで一気に融ける", await eventually(async () => (seen = [corner, (await bright(FAR))[0]])[0] > 90 && seen[1] < 60, null, 8), seen);
+  await shot("86-middle");
+  check("受け取る操作と、遊び方が、右下に出る", await text(".detail").then((t) => t.includes("左クリック・右クリック・ホイールクリック・ホイールは、エフェクトが受け取ります") && t.includes("右クリックで戻す")), await text(".detail"));
   await exportAs("Unity");
   await page.locator("dialog[open]").waitFor();
   check("Unity には、まだ書き出せないと知らせる", (await text("dialog[open]")).includes("前のコマを覚える箱"), await text("dialog[open]"));

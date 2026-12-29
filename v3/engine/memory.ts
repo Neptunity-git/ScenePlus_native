@@ -12,34 +12,32 @@ const MOST = 4;
 /** 縦の点の数（画面の縦の長さが 2 のとき）。大きな画面でも、覚える計算の重さは変わらない */
 const TALL = 360;
 
+/** 触り方ごとの、[なぞった・左・右・ホイールクリック] の強さ。右ボタンは戻すためのものなので、なぞったことにしない */
+const HOW: Record<Touch, number[]> = [[0, 0, 0, 0], [1, 0, 0, 0], [1, 1, 0, 0], [0, 0, 1, 0], [1, 0, 0, 1]];
 /** 1回分の時計と、触った線 */
 export type Lap = { clock: Clock; touch: Record<string, Given> };
 /** 時計と指。1つのエフェクトの、覚える箱どうしで同じものを使う */
 export class Pace {
   private ticks = 0;
   private hand: number[] | null = null;
-  /** 前に進めてから今までで、いちばん強い触り方 */
-  private most: Touch = 0;
   restart() {
-    [this.ticks, this.hand, this.most] = [0, null, 0];
+    [this.ticks, this.hand] = [0, null];
   }
-  /** 触り方が変わるたびに、コマを待たずに受け取る。1コマの間に、離して触り直したり、押して離したりしても、取りこぼさない */
-  feel(touch: Touch) {
-    if (!touch) [this.hand, this.most] = [null, 0]; // 次に触った所を、前の場所とつながない
-    else if (touch > this.most) this.most = touch;
+  /** 指が離れた。1コマの間に触り直しても、次に触った所を、前の場所とつながない */
+  lift() {
+    this.hand = null;
   }
   /** 前のコマからの時間を、決まった刻みに分ける */
   laps(clock: Clock, width: number, height: number): Lap[] {
-    this.feel(clock.touch);
+    if (!clock.touch) this.lift();
     const to = Math.floor(clock.time * RATE + 0.001), from = Math.max(Math.min(this.ticks, to), to - MOST);
     this.ticks = to;
     if (from === to) return [];
-    const { most } = this, { w, h } = logicalSize(width, height), at = [(clock.mouse[0] * 2 - 1) * (w / 720), (1 - clock.mouse[1] * 2) * (h / 720)], was = this.hand ?? at;
+    const { w, h } = logicalSize(width, height), at = [(clock.mouse[0] * 2 - 1) * (w / 720), (1 - clock.mouse[1] * 2) * (h / 720)], was = this.hand ?? at;
     this.hand = clock.touch ? at : null;
-    this.most = 0;
     return Array.from({ length: to - from }, (_, i) => {
       const time = (from + i + 1) / RATE;
-      return { clock: { ...clock, time, keyTime: Math.max(clock.keyTime - (clock.time - time), 0) }, touch: { touchLine: [...(i ? at : was), ...at], touchHow: [most ? 1 : 0, most === 2 ? 1 : 0] } };
+      return { clock: { ...clock, time, keyTime: Math.max(clock.keyTime - (clock.time - time), 0) }, touch: { touchLine: [...(i ? at : was), ...at], touchHow: HOW[clock.touch] } };
     });
   }
 }

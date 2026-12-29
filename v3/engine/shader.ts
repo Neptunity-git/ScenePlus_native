@@ -39,6 +39,7 @@ uniform float keyCount;
 uniform float keyHeld;
 uniform float endTime;
 uniform vec2 mouse;
+uniform float mouseWheel;
 uniform vec2 screenEdge;
 in vec2 screenUv;
 out vec4 outColor;
@@ -103,17 +104,20 @@ vec4 box${i}_out(vec2 uv) {
   vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 1.0 + w1 / g0) / size, b = (i + 1.0 + w3 / g1) / size;
   return (texture(tex${i}, a) * g0.x + texture(tex${i}, vec2(b.x, a.y)) * g1.x) * g0.y + (texture(tex${i}, vec2(a.x, b.y)) * g0.x + texture(tex${i}, b) * g1.x) * g1.y;
 }`;
-/** 前のコマを覚える箱の中でだけ使えるもの：1コマ前の自分の絵と、触った所。touch は、.x がなぞった強さ、.y が押しながらなぞった強さ。
- * 速く動かしても途切れないように、前の場所からの線で受け取る（touchLine の xy が前、zw がいま。touchHow は、なぞっているか・押しているか） */
+/** 前のコマを覚える箱の中でだけ使えるもの：1コマ前の自分の絵と、触った所。touch は、.x がなぞった強さ、.y が左ボタンを押しながらなぞった強さ。touchRight は右ボタン、touchMiddle はホイールを押した強さ。
+ * 速く動かしても途切れないように、前の場所からの線で受け取る（touchLine の xy が前、zw がいま。touchHow は、なぞる・左・右・ホイールの順） */
 const memoryHead = (i: number) => `uniform highp sampler2D was${i};
 vec4 last${i}(vec2 p) { return texture(was${i}, p / screenEdge * 0.5 + 0.5); }
 uniform vec4 touchLine;
-uniform vec2 touchHow;
-vec2 touch(vec2 uv, float size) {
+uniform vec4 touchHow;
+float touchNear(vec2 uv, float size) {
   vec2 q = uv - touchLine.xy, w = touchLine.zw - touchLine.xy;
   float d = length(q - w * clamp(dot(q, w) / max(dot(w, w), 1e-6), 0.0, 1.0));
-  return touchHow * (1.0 - smoothstep(0.25, 1.0, d / max(size, 0.001)));
-}`;
+  return 1.0 - smoothstep(0.25, 1.0, d / max(size, 0.001));
+}
+vec2 touch(vec2 uv, float size) { return touchHow.xy * touchNear(uv, size); }
+float touchRight(vec2 uv, float size) { return touchHow.z * touchNear(uv, size); }
+float touchMiddle(vec2 uv, float size) { return touchHow.w * touchNear(uv, size); }`;
 /** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
  * own は、いま描こうとしている、前のコマを覚える箱。それだけはコードを動かし、ほかの覚える箱は、描いておいた絵を読む */
 function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): string {

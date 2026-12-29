@@ -34,12 +34,21 @@ export function howOf(g: Graph & { html?: Html | null }, show: Show = {}): How {
 /** 触って遊べる：触った所を覚える箱が、画面につながっている（ADR 0049） */
 export const touchable = (g: Graph & { html?: Html | null }) => !g.html && onScreen(g).some(keeps);
 
-/** 押すと反応する：触った所を覚える箱の「押す強さ」（push）が、0 でない。push の無い、自分で書いた箱は、touch を使っていれば、反応するとみる。
- * 出ている間の左クリックは、下のアプリに届かせず、エフェクトが受け取る（ADR 0049 判断2） */
-export const clickable = (g: Graph & { html?: Html | null }) => touchable(g) && onScreen(g).filter(keeps).some((n) => {
-  const push = boxOf(n).inputs.find((a) => a.name === "push");
-  if (!push) return /\btouch\s*\(/.test(stripComments(n.code));
-  return g.wires.some((w) => w.to === n.id && w.slot === "push") || Number(valueOf(n, push)) > 0;
+/** エフェクトが受け取れる、マウスの操作 */
+export const CATCHES = { left: "左クリック", right: "右クリック", middle: "ホイールクリック", wheel: "ホイール" };
+export type Catch = keyof typeof CATCHES;
+/** その操作を使っている印になる言葉と、強さの値の名前 */
+const USES: Record<Catch, [RegExp, string]> = { left: [/\btouch\s*\(/, "push"], right: [/\btouchRight\s*\(/, "undo"], middle: [/\btouchMiddle\s*\(/, "burst"], wheel: [/\bmouseWheel\b/, "scroll"] };
+/** 出ている間、エフェクトが受け取って、下のアプリには届かせない操作（ADR 0049 判断2・ADR 0050）。箱のコードが使っていて、強さの値が 0 でないもの。
+ * 強さの値の無い、自分で書いた箱は、使っていれば受け取るとみる。label は、強さの値の名前 */
+export const catchesOf = (g: Graph & { html?: Html | null }): { by: Catch; label: string | null }[] => g.html ? [] : (Object.keys(USES) as Catch[]).flatMap((by) => {
+  const [word, name] = USES[by];
+  for (const n of onScreen(g)) {
+    if (!word.test(stripComments(n.code)) || (by !== "wheel" && !keeps(n))) continue;
+    const power = boxOf(n).inputs.find((a) => a.name === name);
+    if (!power || g.wires.some((w) => w.to === n.id && w.slot === name) || Number(valueOf(n, power)) > 0) return [{ by, label: power?.label ?? null }];
+  }
+  return [];
 });
 
 /** 一覧の小さな絵にする時刻（秒）。触って遊ぶものは、お手本の指（touch.ts）が、なぞり終わったころ */

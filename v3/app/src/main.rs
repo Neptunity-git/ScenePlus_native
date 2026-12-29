@@ -94,8 +94,11 @@ struct KeyHit {
 struct MouseMoved {
     #[specta(type = (specta_typescript::Number, specta_typescript::Number))]
     mouse: [f64; 2],
-    /// 0：画面の外 / 1：なぞっている / 2：押しながらなぞっている（engine/touch.ts の Touch）
+    /// 0：画面の外 / 1：なぞっている / 2・3・4：左・右・ホイールを押しながらなぞっている（engine/touch.ts の Touch）
     touch: u8,
+    /// 前に知らせてから、ホイールを回した目盛り。上へ回すと +
+    #[specta(type = specta_typescript::Number)]
+    wheel: f64,
 }
 /// 使うエフェクトが変わった。先に用意しておく
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
@@ -377,11 +380,11 @@ fn set_on_screen(app: AppHandle, effects: Vec<String>) {
     MOVING.store(!effects.is_empty(), Relaxed);
     let _ = OnScreen { effects }.emit(&app);
 }
-/// 押すと反応するエフェクトが出ているか。出ている間は、変わらなくても1秒ごとに言ってくる
+/// 出ているエフェクトが使う、マウスの操作。どれかを使っている間は、変わらなくても1秒ごとに言ってくる
 #[tauri::command]
-fn catch_clicks(saved: State<Saved>, on: bool) {
-    if click::want(on) {
-        saved.note(&serde_json::json!({ "catch": on }));
+fn catch_mouse(saved: State<Saved>, catches: click::Catches) {
+    if click::want(catches) {
+        saved.note(&serde_json::json!({ "catch": catches }));
     }
 }
 fn start_mouse(app: AppHandle) {
@@ -390,16 +393,16 @@ fn start_mouse(app: AppHandle) {
         loop {
             let moving = MOVING.load(Relaxed);
             std::thread::sleep(Duration::from_millis(if moving { 8 } else { 40 }));
-            let (mouse, held) = (fit::mouse(), click::held());
+            let (mouse, held, wheel) = (fit::mouse(), click::held(), click::turned());
             if !moving {
                 last = None;
                 continue;
             }
             let inside = mouse.iter().all(|v| (0.0..1.0).contains(v));
-            let touch = if !inside { 0 } else if held { 2 } else { 1 };
+            let touch = if inside { held } else { 0 };
             // 出たときに置いてあっただけのマウスは、動かすか押すまで、触ったことにしない
-            if last.replace((mouse, touch)).is_some_and(|l| l != (mouse, touch)) {
-                let _ = MouseMoved { mouse, touch }.emit(&app);
+            if last.replace((mouse, touch)).is_some_and(|l| l != (mouse, touch) || wheel != 0.0) {
+                let _ = MouseMoved { mouse, touch, wheel }.emit(&app);
             }
         }
     });
@@ -451,7 +454,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             take_down,
             start_overlay,
             set_on_screen,
-            catch_clicks,
+            catch_mouse,
             report_problem,
             perf_note
         ])
