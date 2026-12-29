@@ -7,6 +7,11 @@ import { starter } from "../engine/parts";
 import { toUnity } from "../engine/unity";
 import { castWide } from "../engine/shader";
 import { CLEARS, COVERS, TOUCHES } from "../engine/samples";
+import { gunzipSync } from "node:zlib";
+import { FINGERS } from "../engine/shader";
+import { PILES } from "../engine/samples";
+import { guidOf, packName, unityFiles, unityPack } from "../engine/unitypack";
+import script from "../engine/unity/ScenePlusTouch.cs?raw";
 import { ALL, JS } from "./cases";
 
 const named = <T extends object>(name: string, g: T) => ({ ...g, id: name, name });
@@ -35,9 +40,47 @@ test("色の値は float4 で受け取り、画面の色に戻して箱に渡す
   expect(shader).toMatch(new RegExp(`${name} \\(".*", Color\\) = \\([\\d.]+, [\\d.]+, [\\d.]+, 1\\)`));
 });
 
-test("JavaScript の箱か、前のコマを覚える箱が入っていれば断り、画像の書き出しをすすめる印を付ける", () => {
-  for (const e of [...JS, ...TOUCHES]) expect(toUnity(e)).toMatchObject({ js: true });
-  for (const e of [...COVERS, ...CLEARS]) expect(toUnity(e), e.name).toHaveProperty("shader");
+test("JavaScript の箱か、ウィンドウに積もる箱が入っていれば断り、画像の書き出しをすすめる印を付ける", () => {
+  for (const e of [...JS, ...PILES]) expect(toUnity(e), e.name).toMatchObject({ js: true });
+  for (const e of [...COVERS, ...CLEARS, ...TOUCHES]) expect(toUnity(e), e.name).toHaveProperty("shader");
+});
+
+test("触る素材は、覚える計算を、画面に出ない Pass として入れる（ADR 0053）", () => {
+  for (const e of TOUCHES) {
+    const { shader } = ok(toUnity(e)), id = e.nodes.find(keeps)!.id;
+    expect(shader.match(/^\s*Pass$/gm), "描く・覚える・写す").toHaveLength(3);
+    expect(shader).toContain(`Name "SP_KEEP${id}"`);
+    expect(shader).toContain(`sampler2D _SPKeep${id};`);
+    expect(shader.match(/"LightMode"="ScenePlusKeep"/g)).toHaveLength(2);
+    // 描くほうの Pass には、覚える計算を入れない
+    expect(shader.split('Name "SP_KEEP')[0]).not.toContain("float4 touchTrace(");
+  }
+  expect(ok(toUnity(CLEARS[0]!)).shader.match(/^\s*Pass$/gm)).toHaveLength(1);
+});
+
+test("スクリプトと .shader で、名前と、同時に触れる数がそろっている", () => {
+  expect(script).toContain(`const int Fingers = ${FINGERS};`);
+  const { shader } = ok(toUnity(TOUCHES[0]!));
+  for (const [, name] of script.matchAll(/"(_SP[A-Za-z]+)"/g)) expect(shader, name).toMatch(new RegExp(name === "_SPKeep" ? "_SPKeep\\d" : `${name}\\b`));
+});
+
+test(".unitypackage：スクリプトの番号はいつも同じ、エフェクトのものは別々。中の指す先も合う", async () => {
+  const [a, b] = [TOUCHES[0]!, TOUCHES[1]!].map((e) => unityFiles(e, "x")) as [ReturnType<typeof unityFiles>, ReturnType<typeof unityFiles>];
+  expect(a[0]).toEqual(b[0]);
+  expect(new Set([...a, ...b].map((f) => f.guid)).size).toBe(7);
+  for (const f of a) { expect(f.guid).toMatch(/^[0-9a-f]{32}$/); expect(f.meta).toContain(`guid: ${f.guid}`); }
+  const [cs, shader, mat, prefab] = a as [typeof a[0], typeof a[0], typeof a[0], typeof a[0]];
+  expect(mat!.text).toContain(shader!.guid);
+  expect(prefab!.text).toContain(mat!.guid);
+  expect(prefab!.text).toContain(cs!.guid);
+  expect(guidOf("a")).not.toBe(guidOf("b"));
+  expect(unityFiles({ id: "x", name: "a/b\\c:?..\n" }, "x").every((f) => /^Assets\/ScenePlus\/[^\\:*?"<>|\n]+$/.test(f.path) && !f.path.includes(".."))).toBe(true);
+  // 日本語のファイル名だと、Unity が開けないことがある
+  for (const [name, want] of [["霜のついた窓", /^ScenePlus_[0-9a-f]{6}$/], ["Ice cold", /^ScenePlus_Ice_cold$/], ["é", /^ScenePlus_[0-9a-f]{6}$/], ["", /^ScenePlus_[0-9a-f]{6}$/]] as const) expect(packName({ id: "x", name })).toMatch(want);
+  const tar = gunzipSync(Buffer.from(await (await unityPack(TOUCHES[0]!, "中身")).arrayBuffer()));
+  expect(tar.length % 512).toBe(0);
+  expect(tar.toString("latin1", 0, 38)).toBe(cs!.guid + "/asset");
+  expect(tar.includes(Buffer.from("Assets/ScenePlus/霜のついた窓/霜のついた窓.prefab"))).toBe(true);
 });
 
 test("中身が1つだけの float3(…) は、Unity でも通る形にする", () => {
@@ -49,7 +92,7 @@ test("中身が1つだけの float3(…) は、Unity でも通る形にする", 
 test("HLSL の箱だけのものは、どれも書き出せる。括弧の数も合う", () => {
   let made = 0;
   for (const e of ALL) {
-    const r = toUnity(e), hasJs = e.nodes.some((n) => n.kind === "js" || keeps(n));
+    const r = toUnity(e), hasJs = e.nodes.some((n) => n.kind === "js" || /\blastNear\b/.test(n.code));
     if (hasJs) { expect(r).toMatchObject({ js: true }); continue; }
     if (e.nodes.some((n) => boxOf(n).problem)) continue;
     const { shader } = ok(r);
@@ -66,18 +109,20 @@ test("名前に \" や改行や / があっても、コメントと名前から�
   for (const line of shader.split("\n").filter((l) => l.includes("悪い"))) expect(line.trimStart().startsWith("//") || line.startsWith("Shader")).toBe(true);
 });
 
-test("キーやマウスを使う箱は、決まった値にしたことを知らせる", () => {
-  const withKey = ALL.map((e) => toUnity(e)).filter((r) => "fixed" in r && r.fixed.length);
-  expect(withKey.length).toBeGreaterThan(0);
-  for (const r of withKey) expect((r as { shader: string }).shader).toContain("決まった値にしたもの");
+test("キーやマウスを使う箱は、スクリプトが無いと決まった値になることを、ファイルに書く", () => {
+  const withKey = ALL.map((e) => toUnity(e)).filter((r) => "shader" in r && r.shader.includes("スクリプトが無いときに、決まった値になるもの"));
+  expect(withKey.length).toBeGreaterThan(5);
+  for (const r of ALL.map((e) => toUnity(e))) if ("fixed" in r) for (const f of r.fixed) expect(f).toContain("windowTop");
 });
 
 test("Unity で確かめるためのファイルを置く（UNITY_OUT があるときだけ）", () => {
   const dir = process.env.UNITY_OUT;
-  if (!dir) return;
+  if (!dir) return undefined;
   mkdirSync(dir, { recursive: true });
-  ALL.forEach((e, k) => {
-    const r = toUnity(e);
-    if ("shader" in r) writeFileSync(join(dir, `fx${String(k).padStart(2, "0")}.shader`), r.shader);
-  });
+  return Promise.all(ALL.map(async (e, k) => {
+    const r = toUnity(e), own = { ...e, id: e.id + e.name }, file = join(dir, `fx${String(k).padStart(2, "0")}`);
+    if (!("shader" in r)) return;
+    writeFileSync(file + ".shader", r.shader);
+    writeFileSync(join(dir, packName(own)) + ".unitypackage", Buffer.from(await (await unityPack(own, r.shader)).arrayBuffer()));
+  }));
 });

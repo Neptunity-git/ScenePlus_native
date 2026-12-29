@@ -34,7 +34,7 @@ function properties(e: Effect, n: Node): string[] {
   });
 }
 
-/** Unity に無いので、決まった値に置き換えるもの。見つけたものだけ、書き出したあとに知らせる */
+/** Unity に無いので、決まった値に置き換えるもの。板のほうは、ウィンドウのほかは、一緒に書き出すスクリプトが付いていれば届く（V21）。背景のほうは、どれも届かない */
 const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bkeyCount\b/, () => "叩いた回数（keyCount）は、いつも 1"],
   [/\bkeyTime\b/, () => "最後に叩いてからの秒（keyTime）は、叩いてからの秒と同じ"],
@@ -74,7 +74,60 @@ const FINISH = `      // ───── ここから下は、どのエフェク
         return c;
       }`;
 const body = (s: string) => s.split("\n").map((l) => (l ? `      ${l}` : l)).join("\n");
-const partsText = (e: Effect, id: number) => body(unityParts(e, id).replace(/^#line 1 (\d+)$/gm, (_, id: string) => (id === "0" ? "" : `\n// ───── 箱：${oneLine(nodeOf(e, Number(id))!.name)} ─────`)));
+const partsText = (e: Effect, id: number, own = 0) => body(unityParts(e, id, own).replace(/^#line 1 (\d+)$/gm, (_, id: string) => (id === "0" ? "" : `\n// ───── 箱：${oneLine(nodeOf(e, Number(id))!.name)} ─────`)));
+
+/** 前のコマを覚える箱の、次の1コマを描く Pass。画面には出ない（LightMode が、Unity の知らない名前のため）。スクリプトが、名前で探して、1秒に60回動かす */
+const keepPass = (e: Effect, n: Node) => `
+    // ───── 箱「${oneLine(n.name)}」が、触った所を覚えるところ。画面には出さず、スクリプト（ScenePlusTouch）が1秒に60回動かす ─────
+    Pass
+    {
+      Name "SP_KEEP${n.id}"
+      Tags { "LightMode"="ScenePlusKeep" }
+      Blend Off
+      ZWrite Off
+      ZTest Always
+      Cull Off
+      CGPROGRAM
+      #pragma target 3.0
+      #pragma vertex vert_img
+      #pragma fragment keep
+      sampler2D _SPWas; // 1コマ前の、この箱の絵
+      float _SPAgo;     // まとめて進めるとき、いまから何秒前の分か
+${partsText(e, n.id, n.id)}
+
+      float4 keep(v2f_img i) : SV_Target
+      {
+        SP_Begin(_SPAgo);
+        float2 uv = float2((i.uv.x * 2.0 - 1.0) * _SPAspect, i.uv.y * 2.0 - 1.0);
+        return clamp(box${n.id}_out(uv), -6e4, 6e4);
+      }
+      ENDCG
+    }
+`;
+/** 覚えた絵を、なめらかに読める絵に写す Pass */
+const SHOW_PASS = `
+    // ───── 覚えた絵を、ほかの箱が読む絵に写す ─────
+    Pass
+    {
+      Name "SP_SHOW"
+      Tags { "LightMode"="ScenePlusKeep" }
+      Blend Off
+      ZWrite Off
+      ZTest Always
+      Cull Off
+      CGPROGRAM
+      #pragma target 3.0
+      #pragma vertex vert_img
+      #pragma fragment show
+      sampler2D _SPWas;
+      float4 show(v2f_img i) : SV_Target
+      {
+        float4 c = tex2Dlod(_SPWas, float4(i.uv, 0.0, 0.0));
+        return float4(c.rgb, min(c.a, 1.0));
+      }
+      ENDCG
+    }
+`;
 
 /** sky があれば、平らな板ではなく、ワールドを囲む背景（スカイボックス）にする（ADR 0035） */
 export function toUnity(e: Effect, sky?: Sky): UnityOut {
@@ -84,8 +137,9 @@ export function toUnity(e: Effect, sky?: Sky): UnityOut {
   if (!last) return { problem: "「画面」に、■ 絵 がつながっていません。つないでから書き出してください" };
   const used = onScreen(e), js = used.filter((n) => n.kind === "js");
   if (js.length) return { js: true, problem: `JavaScript の箱（${js.map((n) => `「${n.name}」`).join("")}）は、Unity では動かないので、.shader にできません` };
-  const kept = used.filter(keeps);
-  if (kept.length) return { js: true, problem: `前のコマを覚える箱（${kept.map((n) => `「${n.name}」`).join("")}）は、.shader だけでは動かないので、まだ書き出せません` };
+  const kept = used.filter(keeps), piles = kept.filter((n) => /\b(lastNear|windowTopWas|windowMove)\b/.test(stripComments(n.code)));
+  if (piles.length) return { js: true, problem: `開いているウィンドウに積もる箱（${piles.map((n) => `「${n.name}」`).join("")}）は、Unity にはウィンドウが無いので、書き出せません` };
+  if (sky && kept.length) return { js: true, problem: `触って遊ぶ箱（${kept.map((n) => `「${n.name}」`).join("")}）は、ワールドの背景にはできません。板に貼る「Unity」のほうなら書き出せます` };
   const odd = used.find((n) => boxOf(n).args.some((a) => !ascii.test(a.name)));
   if (odd) return { problem: `箱「${odd.name}」の値の名前に、英数字でない文字があります。Unity では使えないので、英数字にしてから書き出してください` };
 
@@ -93,20 +147,20 @@ export function toUnity(e: Effect, sky?: Sky): UnityOut {
   // 「once」は、叩いて seconds 秒で消え始める。押している間・もう一度叩くまでのものは、消さずにずっと出す
   const show = how.mode === "once" ? how.seconds : 0, code = used.map((n) => stripComments(n.code)).join("\n");
   if (sky) return { shader: skyText(e, used, last, sky), fixed: FIXED.filter(([re]) => re.test(code) && !re.test(sky.every ? "keyCount keyTime" : "keyTime")).map(([, say]) => say(hold)) };
-  const fixed = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold));
+  const without = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold)), fixed = without.filter((f) => f.includes("windowTop"));
   const name = shaderName(e.name);
 
   const shader = `// ScenePlus+ で作ったエフェクト「${name}」を、Unity のシェーダーにしたもの。
 //
-// 使い方（Unity 2022.3 の Built-in。VRChat のワールドやアバターと同じ形）：
-//   1. このファイルを、Unity の「Project」の Assets に入れる
-//   2. Assets の中で右クリック →「Create」→「Material」。Material の「Shader」で「ScenePlus/${name}」を選ぶ
-//   3. 「GameObject」→「3D Object」→「Quad」で板を置き、その Material をのせる。再生（▶）すると動く
+// 使い方（Unity 2022.3 の Built-in）：
+//   同じフォルダの板（Prefab。青い箱の印）を、Scene の画面に置いて、再生（▶）する。
+//   押す・なぞる・物をぶつけると、反応する。反応させているのは、スクリプト ScenePlusTouch.cs。
 //
-// 動き方：初めは、叩いたときの動きを、自動で繰り返す。Material の「自動で繰り返す」を外すと、
-//   「叩いてからの秒」を、Unity のアニメーションや VRChat の仕組みから動かして、好きなときに出せる。
+// スクリプトを付けずに、見た目だけを使うとき（VRChat のアバターなど）：
+//   このシェーダーの Material を、好きな物にのせる。叩いたときの動きを、自動で繰り返す。
+//   Material の「自動で繰り返す」を外すと、「叩いてからの秒」を、アニメーションから動かして、好きなときに出せる。
 //   板が横長なら、「板の横÷縦」を合わせる（16:9 なら 1.78）。初めの 1 は、Quad の正方形の板に合わせてある。
-${fixed.length ? `//\n// Unity にはキーボードやマウスが無いので、決まった値にしたもの：\n${fixed.map((f) => `//   ・${f}`).join("\n")}\n` : ""}//
+${without.length || kept.length ? `//\n// スクリプトが無いときに、決まった値になるもの：\n${[...without, ...kept.map((n) => `箱「${oneLine(n.name)}」は、何も触っていない絵`)].map((f) => `//   ・${f}`).join("\n")}\n` : ""}//
 // 半透明のところは、Unity の色の設定がリニアのとき、ScenePlus+ で見たのと少し違う色になる。
 //
 // 続きを Unity の AI に頼むときは、このファイルを渡して、たとえば次のように伝える：
@@ -127,6 +181,37 @@ ${used.flatMap((n) => properties(e, n)).join("\n")}
   SubShader
   {
     Tags { "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" "VRCFallback"="Hidden" }
+    CGINCLUDE
+      #include "UnityCG.cginc"
+
+      // ───── ScenePlus+ の画面と同じ名前の入力。SP_Begin で値を入れる ─────
+      float _SPLoop, _SPTime, _SPShow, _SPOut, _SPAspect;
+      static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
+      static float2 keyPlace, mouse, screenEdge;
+      // ここの5つは、スクリプト（ScenePlusTouch）が付いているときだけ、毎コマ届く
+      float _SPOn, _SPSince, _SPCount, _SPHeld, _SPWheel;
+      float4 _SPPlace; // xy が最後に叩いた所、zw がいま指している所。左下が 0,0、右上が 1,1
+${COMMON}
+      // ago は、いまから何秒前の絵を描くか。返すのは、どれだけ見えているか（1 で全部、0 で消えている）
+      float SP_Begin(float ago)
+      {
+        float out_ = max(_SPOut, 0.0);
+        time = max((_SPLoop > 0.5 && _SPOn < 0.5 ? (_SPShow > 0.0 ? fmod(_Time.y, _SPShow + out_) : _Time.y) : _SPTime) - ago, 0.0);
+        bool on = _SPOn > 0.5;
+        keyTime = on ? max(_SPSince - ago, 0.0) : time;
+        keyCount = on ? _SPCount : 1.0;
+        keyHeld = ${hold ? "1.0" : "on ? _SPHeld : 0.0"};
+        keyPlace = on ? _SPPlace.xy : float2(0.5, 0.5);
+        mouse = on ? _SPPlace.zw : float2(0.5, 0.5);
+        mouseWheel = on ? _SPWheel : 0.0;
+        screenEdge = float2(_SPAspect, 1.0);
+        float over = _SPShow > 0.0 ? max(keyTime - _SPShow, 0.0) : 0.0;
+        endTime = ${ends ? "over" : "0.0"};
+        // ${ends ? "終わりの演出を見せ終えたら消す" : "消え始めたら、だんだん薄くする"}
+        return ${ends ? "_SPShow > 0.0 && over >= out_ ? 0.0 : 1.0" : "saturate(1.0 - over / max(out_, 0.001))"};
+      }
+    ENDCG
+
     Pass
     {
       // 色は ScenePlus+ と同じく、透明さを掛けたあとの色で重ねる
@@ -134,16 +219,11 @@ ${used.flatMap((n) => properties(e, n)).join("\n")}
       ZWrite Off
       Cull Off
       CGPROGRAM
+      #pragma target 3.0
       #pragma vertex vert
       #pragma fragment frag
       #pragma multi_compile_instancing
-      #include "UnityCG.cginc"
 
-      // ───── ScenePlus+ の画面と同じ名前の入力。frag の初めで値を入れる ─────
-      float _SPLoop, _SPTime, _SPShow, _SPOut, _SPAspect;
-      static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
-      static float2 keyPlace, mouse, screenEdge;
-${COMMON}
 ${partsText(e, last.from)}
 
 ${FINISH}
@@ -173,26 +253,14 @@ ${FINISH}
       float4 frag(v2f i) : SV_Target
       {
         UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
-        float out_ = max(_SPOut, 0.0);
-        float t = _SPLoop > 0.5 ? (_SPShow > 0.0 ? fmod(_Time.y, _SPShow + out_) : _Time.y) : max(_SPTime, 0.0);
-        float over = _SPShow > 0.0 ? max(t - _SPShow, 0.0) : 0.0;
-        time = t;
-        keyTime = t;
-        keyCount = 1.0;
-        keyHeld = ${hold ? "1.0" : "0.0"};
-        endTime = ${ends ? "over" : "0.0"};
-        keyPlace = mouse = float2(0.5, 0.5);
-        mouseWheel = 0.0;
-        screenEdge = float2(_SPAspect, 1.0);
-        // ${ends ? "終わりの演出を見せ終えたら消す" : "消え始めたら、だんだん薄くする"}
-        float fade = ${ends ? "_SPShow > 0.0 && over >= out_ ? 0.0 : 1.0" : "saturate(1.0 - over / max(out_, 0.001))"};
+        float fade = SP_Begin(0.0);
         // 板の真ん中が 0、上下のはしが ±1（ScenePlus+ の画面と同じ数え方）
         float2 uv = float2((i.uv.x * 2.0 - 1.0) * _SPAspect, i.uv.y * 2.0 - 1.0);
         return SP_Out(SP_Finish(box${last.from}_${last.out}(uv)) * fade);
       }
       ENDCG
     }
-  }
+${kept.map((n) => keepPass(e, n)).join("")}${kept.length ? SHOW_PASS : ""}  }
 }
 `;
   return { shader, fixed };

@@ -33,7 +33,7 @@ type Props = {
   onExport: (id: string) => void;
   /** 透明な背景の連番画像にする */
   onFrames: (id: string) => void;
-  /** Unity の .shader にする */
+  /** Unity に入れるファイルにする */
   onUnity: (id: string) => void;
   /** ワールドの背景にする */
   onSky: (id: string) => void;

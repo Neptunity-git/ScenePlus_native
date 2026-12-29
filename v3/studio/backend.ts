@@ -36,6 +36,8 @@ export interface Backend {
   exportHtml(name: string, html: string, again: boolean): Promise<Exported>;
   /** Unity の .shader を「ダウンロード」に置く（ADR 0033） */
   exportShader(name: string, text: string): Promise<Exported>;
+  /** Unity に入れる .unitypackage を「ダウンロード」に置く（ADR 0053） */
+  exportUnity(name: string, data: Blob): Promise<Exported>;
   /** 連番画像を置くフォルダを、「ダウンロード」に作る（ADR 0032） */
   startFrames(name: string): Promise<Exported>;
   /** そのフォルダに、1つ置く */
@@ -89,6 +91,7 @@ const app: Backend = {
   setFolders: async (f) => void orThrow(await commands.setFolders(f)),
   exportHtml: async (name, html, again) => orThrow(await commands.exportHtml(name, html, again)),
   exportShader: async (name, text) => orThrow(await commands.exportShader(name, text)),
+  exportUnity: async (name, data) => orThrow(await commands.exportUnity(name, await base64(data))),
   startFrames: async (name) => orThrow(await commands.startFrames(name)),
   putFrames: async (part, data) => void orThrow(await commands.putFrames(part, await base64(data))),
   endFrames: (keep) => commands.endFrames(keep),

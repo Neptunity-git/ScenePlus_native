@@ -275,6 +275,16 @@ fn export_shader(app: AppHandle, saved: State<Saved>, name: String, text: String
     *saved.exported.lock().unwrap() = Some(path);
     Ok(made)
 }
+/// Unity に入れる .unitypackage を「ダウンロード」に置く（ADR 0053）。data は base64
+#[tauri::command]
+fn export_unity(app: AppHandle, saved: State<Saved>, name: String, data: String) -> Result<Exported, String> {
+    use base64::Engine;
+    let data = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let path = export::write_new(&app.path().download_dir().map_err(|e| e.to_string())?, &name, "unitypackage", &data)?;
+    let made = Exported::of(&path);
+    *saved.exported.lock().unwrap() = Some(path);
+    Ok(made)
+}
 /// 連番画像を置くフォルダを、「ダウンロード」に作る。途中のものがあれば、それは置いたまま忘れる
 #[tauri::command]
 fn start_frames(app: AppHandle, saved: State<Saved>, name: String) -> Result<Exported, String> {
@@ -455,6 +465,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_folders,
             export_html,
             export_shader,
+            export_unity,
             start_frames,
             put_frames,
             end_frames,

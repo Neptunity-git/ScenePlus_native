@@ -6,7 +6,7 @@ export type ExportWays = {
   onHtml: () => void;
   /** 透明な背景の連番画像にする */
   onFrames: () => void;
-  /** Unity の .shader にする */
+  /** Unity に入れるファイル（.unitypackage）にする */
   onUnity: () => void;
   /** Unity のワールドを囲む背景にする */
   onSky: () => void;
@@ -14,7 +14,7 @@ export type ExportWays = {
 const WAYS: { label: string; about: string; run: keyof ExportWays }[] = [
   { label: "HTML", about: "人に渡したり、ブラウザで動かしたりできる、1つのファイルにします", run: "onHtml" },
   { label: "画像", about: "背景が透明な連番画像と、コマ割り画像にします。動画編集・Blender・Unity で使えます", run: "onFrames" },
-  { label: "Unity", about: "Unity・VRChat で使えるシェーダー（.shader）にします。HLSL の箱だけで作ったものに限ります", run: "onUnity" },
+  { label: "Unity", about: "Unity に置ける板にします。押す・なぞる・物をぶつけると反応します。HLSL の箱だけで作ったものに限ります", run: "onUnity" },
   { label: "ワールドの背景", about: "Unity・VRChat のワールドを囲む空にします。書き出す前に、見回して確かめられます", run: "onSky" },
 ];
 const WIDTH = 320;
