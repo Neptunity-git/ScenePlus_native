@@ -1,6 +1,6 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
-import { boxOf, liveWires, nodeOf, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { boxOf, keeps, liveWires, nodeOf, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
 import { roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
 
 const GLSL: Record<PortType, string> = { image: "float4", number: "float", color: "float3" };
@@ -95,14 +95,36 @@ vec3 then${i}(int k) {
   });
   return lines.join("\n");
 }
-/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す） */
-function part(n: Node, wires: Wire[], past: boolean, unity = false): string {
+/** 前のコマを覚える箱を、ほかの箱から読むところ。覚えた絵は粗い（縦 360 点）ので、なめらかな曲線でつないで読む */
+const keptPart = (i: number) => `uniform highp sampler2D tex${i};
+vec4 box${i}_out(vec2 uv) {
+  vec2 size = vec2(textureSize(tex${i}, 0)), s = (uv / screenEdge * 0.5 + 0.5) * size - 0.5, f = fract(s), i = floor(s) + 0.5;
+  vec2 w0 = (1.0 - f) * (1.0 - f) * (1.0 - f) / 6.0, w1 = (4.0 - 6.0 * f * f + 3.0 * f * f * f) / 6.0, w3 = f * f * f / 6.0, w2 = 1.0 - w0 - w1 - w3;
+  vec2 g0 = w0 + w1, g1 = w2 + w3, a = (i - 1.0 + w1 / g0) / size, b = (i + 1.0 + w3 / g1) / size;
+  return (texture(tex${i}, a) * g0.x + texture(tex${i}, vec2(b.x, a.y)) * g1.x) * g0.y + (texture(tex${i}, vec2(a.x, b.y)) * g0.x + texture(tex${i}, b) * g1.x) * g1.y;
+}`;
+/** 前のコマを覚える箱の中でだけ使えるもの：1コマ前の自分の絵と、触った所。touch は、.x がなぞった強さ、.y が押しながらなぞった強さ。
+ * 速く動かしても途切れないように、前の場所からの線で受け取る（touchLine の xy が前、zw がいま。touchHow は、なぞっているか・押しているか） */
+const memoryHead = (i: number) => `uniform highp sampler2D was${i};
+vec4 last${i}(vec2 p) { return texture(was${i}, p / screenEdge * 0.5 + 0.5); }
+uniform vec4 touchLine;
+uniform vec2 touchHow;
+vec2 touch(vec2 uv, float size) {
+  vec2 q = uv - touchLine.xy, w = touchLine.zw - touchLine.xy;
+  float d = length(q - w * clamp(dot(q, w) / max(dot(w, w), 1e-6), 0.0, 1.0));
+  return touchHow * (1.0 - smoothstep(0.25, 1.0, d / max(size, 0.001)));
+}`;
+/** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
+ * own は、いま描こうとしている、前のコマを覚える箱。それだけはコードを動かし、ほかの覚える箱は、描いておいた絵を読む */
+function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): string {
   const i = n.id, box = boxOf(n), lines: string[] = [], given: string[] = [];
   if (n.kind === "js") return jsPart(n, past);
+  if (n.id === own) lines.push(memoryHead(i));
+  else if (keeps(n)) return keptPart(i);
   let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
-    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = w && `box${w.from}_${w.out}`;
+    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : w && `box${w.from}_${w.out}`;
     if (a.role === "uv") given.push("uv");
     else if (a.role === "out") given.push(`o_${a.name}`);
     else if (a.type === "image") {
@@ -129,10 +151,10 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false): string {
   return lines.join("\n");
 }
 /** ids の箱と、その上流を、関数の並びにする */
-const join = (g: Graph, ids: number[], past = false) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false)].join("\n");
-const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean) => {
+const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
+const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0) => {
   const wires = liveWires(g);
-  return upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen").map((n) => part(n, wires, past, unity));
+  return upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen").map((n) => part(n, wires, past, unity, own));
 };
 /** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る */
 export const unityParts = (g: Graph, id: number) => partsOf(g, [id], false, true).join("\n");
@@ -148,6 +170,19 @@ vec4 finish(vec4 c) {
 /** 画面に出す絵。opacity は、薄くして消すとき */
 export const screenShader = (g: Graph, w: Wire) => `${join(g, [w.from])}${FINISH}uniform float opacity;
 void main() { outColor = finish(box${w.from}_${w.out}(screenUv)) * opacity; }`;
+
+/** 前のコマを覚える箱の、次の1コマ。色の決まりに合わせずに、出した数のまま覚える。壊れた数（0 で割ったなど）は、残り続けないように止める */
+export const memoryShader = (g: Graph, n: Node) => `${join(g, [n.id], false, n.id)}
+void main() { outColor = clamp(box${n.id}_out(screenUv), -6e4, 6e4); }`;
+/** 覚えた絵を、ほかの箱がなめらかに読める形に写す。.a は、絵の不透明さとしても使えるように、1 までにする */
+export const COPY = `#version 300 es
+precision highp float;
+uniform highp sampler2D was;
+out vec4 outColor;
+void main() {
+  outColor = texelFetch(was, ivec2(gl_FragCoord.xy), 0);
+  outColor.a = min(outColor.a, 1.0);
+}`;
 
 /** ワールドの背景にしたときの見え方を、アプリの中で見回す（ADR 0035）。mouse は、見ている向き（横は1周で 1、縦は真上が 1・真下が 0） */
 export const skyShader = (g: Graph, w: Wire, sky: Sky) => `${HEAD}${skyMath(false)}
@@ -169,6 +204,8 @@ void main() {
   outColor = vec4(finish(box${w.from}_${w.out}(SP_Place(SP_At))).rgb, 1.0) * opacity;
 }`;
 
+/** 箱のコードが動くかを確かめるときの組み立て。前のコマを覚える箱は、下の小さな絵には、コードが入らないため */
+export const tryShader = (g: Graph, n: Node) => (keeps(n) ? memoryShader(g, n) : faceShader(g, n));
 /** 箱の上に出す小さな絵。絵の出口が2つ以上なら、横に並べる。絵を出さない箱は、数と色の、これまでの動きのグラフ（右はしが今） */
 export function faceShader(g: Graph, n: Node): string {
   const all = boxOf(n).outputs, outputs = all.filter((o) => o.type === "image"), count = `${outputs.length}.0`;

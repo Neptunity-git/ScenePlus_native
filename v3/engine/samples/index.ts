@@ -1,15 +1,19 @@
-// 初めから入っている素材（ADR 0034）。どれも HLSL の箱1つで、つながずに、そのままキーに割り当てて叩ける。
+// 初めから入っている素材（ADR 0034）。どれも HLSL の箱1つで、つながずに、そのままキーに割り当てて叩ける（触って遊ぶものだけは、「触った跡」の箱がつないである。ADR 0049）。
 // コードは、使う人に見せるものなので、そのまま1ファイルずつ置く。
 // 足すときの決まり：白い画面の上でも見えるようにする・全画面を速く点滅させない・Unity でも動く書き方にする
 import type { Effect } from "../effect";
-import { single } from "../graph";
+import { single, type Node, type Value } from "../graph";
+import trace from "../parts/trace.hlsl?raw";
 import burning from "./burning.hlsl?raw";
 import chrome from "./chrome.hlsl?raw";
 import circle from "./circle.hlsl?raw";
 import confetti from "./confetti.hlsl?raw";
+import forge from "./forge.hlsl?raw";
 import fractal from "./fractal.hlsl?raw";
+import frost from "./frost.hlsl?raw";
 import glass from "./glass.hlsl?raw";
 import marble from "./marble.hlsl?raw";
+import moss from "./moss.hlsl?raw";
 import riso from "./riso.hlsl?raw";
 import sand from "./sand.hlsl?raw";
 import thunder from "./thunder.hlsl?raw";
@@ -37,4 +41,18 @@ export const CLEARS: Effect[] = [
   of("glass", "ひび割れ", glass, 0.6),
   of("confetti", "紙吹雪", confetti, 0.7),
 ];
-export const SAMPLES: Effect[] = [...COVERS, ...CLEARS];
+/** values は「触った跡」の箱の値。遊んでいる途中で消えないように、もう一度叩くまで出しておく */
+const touched = (id: string, name: string, code: string, values: Record<string, Value>): Effect => {
+  const { nodes: [stuff, screen], wires, ...rest } = of(id, name, code, 3.6);
+  const finger = { ...stuff!, id: 3, name: "触った跡", base: "box:trace", code: trace.replace(/\r/g, "").trimEnd(), values };
+  return { ...rest, nodes: [finger, { ...stuff!, x: 228 }, { ...screen!, x: 456 }], wires: [{ from: 3, out: "out", to: 1, slot: "trace" }, ...wires], show: { mode: "toggle" } };
+};
+/** 触って遊ぶもの */
+export const TOUCHES: Effect[] = [
+  touched("frost", "霜のついた窓", frost, { size: 0.14, blur: 0.06, drip: 0.5 }),
+  touched("moss", "コケの生えた石", moss, { size: 0.24, back: 18, blur: 0.3 }),
+  touched("forge", "焼ける鉄板", forge, { back: 12, blur: 0.3, drip: 0.25 }),
+];
+export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES];
+/** 素材の箱。触って遊ぶものには、ほかの箱もつながっている */
+export const stuffOf = (e: Effect): Node => e.nodes.find((n) => n.base === e.id)!;

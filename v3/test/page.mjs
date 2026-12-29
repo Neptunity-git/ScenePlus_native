@@ -12,7 +12,7 @@ if (part && !["pictures", "clock"].includes(part)) throw new Error(`${part}：pi
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 const load = async (file) => (await runnerImport(path.join(root, file), { root, configFile: path.join(root, "vite.config.ts"), logLevel: "warn" })).module;
-const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts");
+const { ALL, named } = await load("test/cases.ts"), { pack, packBox } = await load("studio/export/pack.ts"), { PARTS } = await load("engine/parts/index.ts"), { guide } = await load("engine/touch.ts"), { shotOf, touchable } = await load("engine/effect.ts");
 // 日本語版でない Windows でも、同じ字体になることを、いつも確かめる
 const browser = await edge("--lang=en-US");
 
@@ -53,22 +53,26 @@ const byHand = () => {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   window.requestAnimationFrame = (f) => waiting.push(f);
-  window.playTo = (at) => {
+  // hands：コマごとの、お手本の指。アプリの中の絵と同じ道をなぞる
+  window.playTo = (at, hands) => {
     dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA" }));
-    for (let t = 0; t <= at; t += 1 / 60) {
+    for (let t = 0, i = 0; t <= at; t += 1 / 60, i++) {
       now = t * 1000;
+      const h = hands?.[i];
+      if (h?.touch) dispatchEvent(new PointerEvent("pointermove", { clientX: h.mouse[0] * innerWidth, clientY: h.mouse[1] * innerHeight }));
+      else if (h) document.documentElement.dispatchEvent(new PointerEvent("pointerleave"));
       for (const f of waiting.splice(0)) f(now);
     }
     return document.querySelector("#screen").toDataURL("image/png");
   };
 };
-async function inPage(url, { at, width, height }) {
+async function inPage(url, { at, width, height }, touch) {
   const page = await browser.newPage({ viewport: { width, height } }), errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.addInitScript(byHand);
   await page.goto(url);
-  const png = await page.evaluate((at) => window.playTo(at), at);
+  const png = await page.evaluate((at) => window.playTo(...at), [at, touch && Array.from({ length: Math.ceil(at * 60) + 2 }, (_, i) => guide(i / 60))]);
   await page.close();
   return { png, errors };
 }
@@ -100,7 +104,7 @@ try {
   for (const [i, effect] of part === "clock" ? [] : ALL.entries()) {
     const { url } = await write(effect.name, effect);
     for (const [width, height] of i < 7 ? [[640, 360], [390, 700]] : [[640, 360]]) {
-      const size = { at: effect.shot ?? 0.5, width, height }, mine = await inApp(effect, size), { png, errors } = await inPage(url, size);
+      const size = { at: shotOf(effect), width, height }, mine = await inApp(effect, size), { png, errors } = await inPage(url, size, touchable(effect));
       const diff = mine ? await compare(mine, png) : null, ok = !!diff && diff.rate <= SAME && diff.painted > 0 && !errors.length;
       pairs++;
       if (diff?.most === 0) same++;

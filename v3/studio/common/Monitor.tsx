@@ -1,11 +1,12 @@
 // 選んだエフェクトを、小さく動かして見せる。クリックで叩ける。描くのは、透明な画面と同じ engine。
 import { useEffect, useImperativeHandle, useRef, type CSSProperties, type PointerEvent, type Ref } from "react";
-import { howOf, type Effect } from "../../engine/effect";
+import { howOf, touchable, type Effect } from "../../engine/effect";
 import type { At, FromLab } from "../../engine/messages";
 import type { PageNote } from "../../engine/page-messages";
 import type { PageHost, Visit } from "../../engine/pages";
 import { Stage, type BoxesPage, type OnFilm } from "../../engine/stage";
 import type { Mended } from "../../engine/shader";
+import type { Touch } from "../../engine/touch";
 import type { LabLine } from "./lab";
 
 export type MonitorHandle = { shot: (e: Effect) => Promise<ArrayBuffer | null>; mend: (codes: string[]) => Promise<Mended[]>; film: (e: Effect, on: OnFilm) => () => void; press: (key: string) => void; release: (key: string) => void; isOn: (id: string) => boolean; lab: LabLine["send"]; /** HTML のエフェクトを、見えない所で開いて、叩いてみる */ visit: (e: Effect, seconds: number) => Promise<Visit>; /** HTML のエフェクトを開き直して、叩いて見せる */ reopen: (id: string) => void };
@@ -63,6 +64,19 @@ export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onR
     clearTimeout(rest.current);
     if (loop && !n && shown.length) rest.current = window.setTimeout(() => latestPlay.current(), REST);
   };
+  // 触って遊べるものが出ている間は、押しても叩かない。押しながらなぞったことになる（ADR 0049 判断5）
+  const touching = useRef(false);
+  const move = (at: At, touch: Touch) => { stage.current!.mouse(at, touch); stage.current!.lab({ t: "mouse", mouse: at, touch }); };
+  const down = (at: At) => {
+    touching.current = effects.some((e) => shown.includes(e.id) && stage.current!.isOn(e.id) && touchable(e));
+    if (touching.current) move(at, 2);
+    else press("mouse", at);
+  };
+  const up = (at: At) => {
+    if (touching.current) move(at, 1);
+    else release("mouse");
+    touching.current = false;
+  };
   const latestPlay = useRef(play);
   latestPlay.current = play;
   useEffect(() => () => clearTimeout(rest.current), [loop]);
@@ -99,9 +113,10 @@ export function Monitor({ page, pages, onNote, effects, shown, nudge, onLab, onR
     <figure className={place ? "monitor pane" : "monitor"} style={place}>
       {!place && <figcaption>MONITOR</figcaption>}
       <div ref={box} className={shown.length ? "view" : "view empty"}
-        onPointerDown={(e) => { if (shown.length) { e.currentTarget.setPointerCapture(e.pointerId); press("mouse", at(e)); } }}
-        onPointerMove={(e) => { stage.current!.mouse(at(e)); stage.current!.lab({ t: "mouse", mouse: at(e) }); }}
-        onPointerUp={() => release("mouse")} />
+        onPointerDown={(e) => { if (shown.length) { e.currentTarget.setPointerCapture(e.pointerId); down(at(e)); } }}
+        onPointerMove={(e) => move(at(e), touching.current ? 2 : 1)}
+        onPointerLeave={(e) => move(at(e), 0)}
+        onPointerUp={(e) => up(at(e))} />
     </figure>
   );
 }

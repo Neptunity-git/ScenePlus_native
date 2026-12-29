@@ -3,7 +3,7 @@
 使う人向けの説明書は [GUIDE.md](GUIDE.md)。ここは、作る人向け。
 
 叩くとエフェクトが出る、透明な画面とコントロールパネル。v2 のコードとは別に、ここで作り直している（[ADR 0016](../docs/decisions/0016-v3-architecture.md)）。
-いまあるのは、1段め（骨組み・初めから入っている素材12個（[ADR 0034](../docs/decisions/0034-material-first.md)））と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は40種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。箱が1つだけのものも、同じ画面で開く（[ADR 0044](../docs/decisions/0044-one-editor-and-drag-to-toolbox.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱へ引っぱって入れると使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。道具箱の箱も、1つだけを同じように渡せる（[ADR 0031](../docs/decisions/0031-share-one-box.md)）。ふつうの HTML のページも、まるごとエフェクトにできる（[ADR 0036](../docs/decisions/0036-whole-html-details.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
+いまあるのは、1段め（骨組み・初めから入っている素材15個（[ADR 0034](../docs/decisions/0034-material-first.md)。うち3つは、マウスでなぞって遊ぶもの））と、2段めの作る画面のうち、値を変えるところと、ノード（箱を線でつなぐ。箱は41種。[ADR 0019](../docs/decisions/0019-first-boxes-and-saved-shape.md)）と、同じつなぎ方を文字で書くコード（[ADR 0020](../docs/decisions/0020-code-view.md)）と、生成AI の下書きの貼り付け（[ADR 0021](../docs/decisions/0021-ai-draft.md)）。箱が1つだけのものも、同じ画面で開く（[ADR 0044](../docs/decisions/0044-one-editor-and-drag-to-toolbox.md)）。作る画面の枠は、大きさも置き場所も変えられる（[ADR 0022](../docs/decisions/0022-editor-frames.md)）。線を何もない所で放すと、つながる箱だけが並び、道具箱の種類は別の枠にも出せる（[ADR 0026](../docs/decisions/0026-joinable-boxes-and-kind-frames.md)）。作った箱は、道具箱へ引っぱって入れると使い回せる（[ADR 0023](../docs/decisions/0023-my-boxes.md)）。JavaScript の箱は、絵のほかに数と色も出せる（[ADR 0024](../docs/decisions/0024-js-number-boxes.md)）。作ったエフェクトは、フォルダに分けたり、さがしたりできる（[ADR 0027](../docs/decisions/0027-effect-folders.md)）。HTML ファイル1つに書き出して、ブラウザで動かしたり、人に渡したり、箱に戻したりできる（[ADR 0014](../docs/decisions/0014-package-format.md)・[0030](../docs/decisions/0030-html-export-details.md)）。道具箱の箱も、1つだけを同じように渡せる（[ADR 0031](../docs/decisions/0031-share-one-box.md)）。ふつうの HTML のページも、まるごとエフェクトにできる（[ADR 0036](../docs/decisions/0036-whole-html-details.md)）。作る順番は [ADR 0017](../docs/decisions/0017-v3-recording-closing-and-order.md)。
 
 ## 動かす
 
@@ -21,7 +21,7 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 | フォルダ | 中身 |
 |---|---|
-| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`、鍵を抜くのは `secrets.ts` |
+| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。前のコマを覚える箱（「触った跡」。[ADR 0049](../docs/decisions/0049-touch-trace-box.md)）を進めるのは `memory.ts`、触り方の形とお手本の指は `touch.ts`。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`（`memory.ts` を直したら、同じ計算の `page/memory.js` も直す。`npm run test:page` が、絵の違いを見つける）、鍵を抜くのは `secrets.ts` |
 | `studio/` | コントロールパネル（React）。中は、下の表 |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
 | `app/` | Rust の本体。キー（`hook.rs`）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
@@ -62,7 +62,7 @@ npm run test:app:html    本体で、HTML のエフェクトを確かめる（�
 - 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く。失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
 - CI でだけ失敗するのは、たいてい、GitHub の PC に GPU が無くて遅いため。手元でまねる方法は `test/edge.mjs` の初めに書いてある
 - 生成AI に渡す文は、必ず `asCode`（`studio/ask/answer.ts`）を通す。絵の言葉で終わる文は、コードの代わりに画像が返ってくることがある（[ADR 0046](../docs/decisions/0046-ask-for-code-not-pictures.md)）
-- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`、箱を組み合わせた作品は `nodes.mjs`（前の頼む文の答えと並べて見られる）。つまみが本当に効くかは、`node test/compare/knobs.mjs 素材.hlsl` で測る
+- 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`、箱を組み合わせた作品は `nodes.mjs`（前の頼む文の答えと並べて見られる。触って遊ぶものは、マウスでなぞって撮る）。つまみが本当に効くかは、`node test/compare/knobs.mjs 素材.hlsl` で測る
 - `npm test` が「failed to find the current suite」で止まるときは、フォルダの場所が小文字の `c:` になっている。`C:` に移ってから動かす
 - 透明な画面のキーの受け取り・クリックの通り抜け・Ctrl の2回押しは、自動では確かめられない。実機で人が試す
 

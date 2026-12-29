@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { boxOf } from "../engine/graph";
 import { PARTS, starter } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
+import { SAMPLES, stuffOf } from "../engine/samples";
 import { KINDS, readCode, toCode } from "../studio/code/code";
 import { match, suggestInside, suggestWiring, type Found } from "../studio/code/suggest";
 import { stroke } from "../studio/code/typing";
@@ -23,7 +23,7 @@ test("箱の種類を、日本語でも英語でも選べる。入れると、�
   expect(new Set(labels(wiring(s)))).toEqual(new Set(KINDS.keys()));
   expect(labels(wiring(s.replace("⟂", "万⟂")))).toEqual(["万華鏡"]);
   expect(labels(wiring(s.replace("⟂", "kal⟂")))).toEqual(["万華鏡"]);
-  expect(labels(wiring(s.replace("⟂", "まう⟂")))).toEqual(["マウス"]);
+  expect(labels(wiring(s.replace("⟂", "まう⟂")))).toEqual(["マウス", "触った跡"]);
   const done = pick(s.replace("⟂", "万⟂"), wiring(s.replace("⟂", "万⟂")), "万華鏡").replace("⟂", "");
   expect(done).toContain("箱.万華鏡({\n  絵: 波紋,\n");
   expect("next" in readCode(done, starter(), toCode(starter()).names)).toBe(true);
@@ -92,7 +92,7 @@ test("箱の中身：JavaScript", () => {
   expect(inside("js", code('ctx.font = "bo⟂'))).toBe(null);
 });
 test("どの箱のコードでも、どこにカーソルを置いても、止まらない", () => {
-  for (const { kind, code } of [...PARTS, ...SAMPLES.map((s) => s.nodes[0]!)]) for (let i = 0; i <= code.length; i += 3) suggestInside(kind, code, i, true);
+  for (const { kind, code } of [...PARTS, ...SAMPLES.map(stuffOf)]) for (let i = 0; i <= code.length; i += 3) suggestInside(kind, code, i, true);
   for (let i = 0; i <= base.length; i++) suggestWiring(base, i, starter(), toCode(starter()).names, true);
 }, 60_000); // 箱が増えるほど長くなる。GitHub の PC では、手元の何倍もかかる
 test("合うものを、よく合う順に", () => {

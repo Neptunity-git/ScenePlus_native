@@ -1,6 +1,6 @@
 // 素材1つを、生成AI に作ってもらう（ADR 0034 判断5・8）：短い頼む文を作り、返ってきた答えを、箱1つのコードにする。
 // 難しい計算は、こちらで用意した関数（道具）を呼んでもらい、使った分の中身だけを、貼ったときに足す。できたコードは、箱1つで完結する。
-import { boxOf, mainType, RANGE, stripComments, valueOf, type Graph, type Node } from "../../engine/graph";
+import { boxOf, keeps, mainType, RANGE, stripComments, valueOf, type Graph, type Node } from "../../engine/graph";
 import { asCode, fence, fences, type Wrong } from "./answer";
 import { loneOf } from "../editor/edit";
 import craft from "./material/craft.md?raw";
@@ -58,7 +58,7 @@ const based = (want: string, code: string) => craftOf(scenesFor(want, code), wan
 export const scenesTold = (want: string, from?: Node) => (from ? scenesFor(want, withoutTools(from.code)) : freshScenes(want)).map((s) => s.name);
 
 /** 短い頼む文で頼める箱：絵の入口が無く、絵を1枚出す HLSL の箱 */
-export const isMaterial = (n: Node) => n.kind === "hlsl" && mainType(n) === "image" && !boxOf(n).inputs.some((a) => a.type === "image");
+export const isMaterial = (n: Node) => n.kind === "hlsl" && mainType(n) === "image" && !keeps(n) && !boxOf(n).inputs.some((a) => a.type === "image");
 /** 箱が1つだけのもので、それが素材なら、その箱 */
 export function materialOf(g: Graph): Node | null {
   const n = loneOf(g);

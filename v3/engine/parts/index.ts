@@ -1,7 +1,7 @@
 // 初めから入っている箱。コードは、使う人に見せて、変えてもらうものなので、そのまま1ファイルずつ置く。
 // 口の名前・範囲・説明は、コードのコメントから読み取る（ADR 0010 判断3）。箱を足すときは、ファイルを1つ置いて、下の一覧に1行足す。
 import { boxOf, single, type Graph, type Kind, type Node, type Value } from "../graph";
-import { SAMPLES } from "../samples";
+import { SAMPLES, stuffOf } from "../samples";
 import blank from "./blank.hlsl?raw";
 import blankJs from "./blankJs.js?raw";
 import blend from "./blend.hlsl?raw";
@@ -40,6 +40,7 @@ import spring from "./spring.js?raw";
 import stripes from "./stripes.hlsl?raw";
 import swirl from "./swirl.hlsl?raw";
 import tile from "./tile.hlsl?raw";
+import trace from "./trace.hlsl?raw";
 import trail from "./trail.hlsl?raw";
 import wave from "./wave.hlsl?raw";
 
@@ -58,6 +59,7 @@ export const PARTS: Part[] = [
   of("make", "rays", "集中線", rays, "漫画 スピード 放射"),
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
+  of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 霜 コケ 溶ける 覚える"),
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
   of("change", "distort", "ゆがみ", distort, "波"),
   of("change", "kaleido", "万華鏡", kaleido),
@@ -92,16 +94,16 @@ export const PARTS: Part[] = [
   of("own", "blankJs", "からの箱（JavaScript）", blankJs, "", "js"),
 ];
 /** 初めから入っている素材を、箱として使うときの形。道具箱では「素材」に並ぶ */
-export const MATERIALS: Part[] = SAMPLES.map((s) => ({ id: s.id, name: s.name, cat: "make", kind: s.nodes[0]!.kind, code: s.nodes[0]!.code, also: "素材", shot: s.shot }));
+export const MATERIALS: Part[] = SAMPLES.map((s) => ({ id: s.id, name: s.name, cat: "make", kind: stuffOf(s).kind, code: stuffOf(s).code, also: "素材", shot: s.shot }));
 export const partOf = (id: string) => PARTS.find((p) => p.id === id);
 /** もとにした箱のコード。元に戻すときに使う */
 export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string } | null {
-  return partOf(n.base) ?? SAMPLES.find((s) => s.id === n.base)?.nodes[0] ?? null;
+  return partOf(n.base) ?? MATERIALS.find((m) => m.id === n.base) ?? null;
 }
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
 const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },

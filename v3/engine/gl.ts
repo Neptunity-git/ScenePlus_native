@@ -4,6 +4,8 @@ import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Troubl
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
 /** uniform に入れるもの：数・色や場所・数の並び・絵 */
 export type Given = number | number[] | Float32Array | WebGLTexture | undefined;
+/** 描き込める絵 */
+export type Sheet = { tex: WebGLTexture; frame: WebGLFramebuffer; width: number; height: number };
 
 /** 覚えておくシェーダーの数。超えたら、使っていないものから片付ける */
 const KEEP = 120;
@@ -136,6 +138,37 @@ export class Gl {
     this.gl.deleteTexture(t);
   }
 
+  /** 描き込める絵を作る。fine なら、覚えておくための細かい数（32ビット）。違えば、なめらかに引き伸ばして読める数（16ビット） */
+  sheet(width: number, height: number, fine: boolean): Sheet {
+    const { gl } = this, tex = this.texture(), frame = gl.createFramebuffer();
+    gl.getExtension("EXT_color_buffer_float");
+    if (fine) for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, fine ? gl.RGBA32F : gl.RGBA16F, width, height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { tex, frame, width, height };
+  }
+  /** 何も描いていない絵に戻す */
+  wipe(s: Sheet) {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.frame);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  dropSheet(s: Sheet) {
+    this.gl.deleteFramebuffer(s.frame);
+    this.gl.deleteTexture(s.tex);
+  }
+  /** 画面ではなく、絵に描く */
+  drawOn(s: Sheet, program: Program, give: (name: string) => Given) {
+    const { gl } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, s.frame);
+    this.draw(program, s.width, s.height, give);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   /** 左下の width×height に描く */
   draw(program: Program, width: number, height: number, give: (name: string) => Given) {
     const { gl } = this;
@@ -149,7 +182,7 @@ export class Gl {
       if (v === undefined) continue;
       if (typeof v === "number") gl.uniform1f(at, v);
       else if (v instanceof Float32Array) gl.uniform1fv(at, v);
-      else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(at, v) : gl.uniform3fv(at, v);
+      else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(at, v) : v.length === 4 ? gl.uniform4fv(at, v) : gl.uniform3fv(at, v);
       else {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, v);

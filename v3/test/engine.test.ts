@@ -1,14 +1,16 @@
 import { expect, test } from "vitest";
-import { howOf, logicalSize } from "../engine/effect";
-import { boxOf, single } from "../engine/graph";
-import { SAMPLES } from "../engine/samples";
+import { howOf, logicalSize, touchable } from "../engine/effect";
+import { boxOf, liveWires, single } from "../engine/graph";
+import { SAMPLES, stuffOf, TOUCHES } from "../engine/samples";
 import { Turn } from "../engine/turn";
 
 test("素材は、どれも引数を読み取れて、変えられる値がある", () => {
   expect(new Set(SAMPLES.map((s) => s.id)).size).toBe(SAMPLES.length);
   for (const s of SAMPLES) {
-    expect([boxOf(s.nodes[0]!).problem, s.nodes[0]!.kind, s.nodes.length, s.show], `${s.name}：箱1つで、消え方は同じ`).toEqual([null, "hlsl", 2, { mode: "once", seconds: 4 }]);
-    const values = boxOf(s.nodes[0]!).inputs;
+    const stuff = stuffOf(s), plays = TOUCHES.includes(s);
+    expect([boxOf(stuff).problem, stuff.kind, s.nodes.length, s.show], `${s.name}：箱1つで、消え方は同じ。触って遊ぶものは「触った跡」がついていて、もう一度叩くまで出る`).toEqual([null, "hlsl", plays ? 3 : 2, plays ? { mode: "toggle" } : { mode: "once", seconds: 4 }]);
+    expect([touchable(s), liveWires(s).length]).toEqual([plays, s.wires.length]);
+    const values = boxOf(stuff).inputs.filter((a) => a.type !== "image");
     expect(values.length, s.name).toBeGreaterThan(2);
     for (const a of values) {
       expect(a.label, `${s.name} の ${a.name}`).not.toBe(a.name);

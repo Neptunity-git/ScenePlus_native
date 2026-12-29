@@ -4,7 +4,7 @@
 // 正（もと）のデータは、いつも箱とつながり。くり返しや計算は、箱の中のコードに書く。
 import { boxOf, costOf, liveWires, MARK, MAX_COST, nodeOf, screenOf, toOf, TYPE_NAME, upstream, valueOf, type Arg, type Box, type Graph, type Kind, type Node, type Out, type PortType, type Value, type Wire } from "../../engine/graph";
 import { PARTS, partOf } from "../../engine/parts";
-import { SAMPLES } from "../../engine/samples";
+import { SAMPLES, stuffOf } from "../../engine/samples";
 import { reaches } from "../editor/edit";
 import { freeSpot, NODE_W } from "../editor/layout";
 
@@ -29,7 +29,7 @@ export const plainName = (s: string) => s.replace(/[.．=＝「」`■●◆→�
 
 type Origin = { base: string; name: string; kind: Kind; code: string };
 /** 「箱.◯◯」の ◯◯ から、箱を引く。見本も、箱として使える */
-export const KINDS = new Map<string, Origin>([...SAMPLES.map((s) => ({ ...s.nodes[0]!, base: s.id, name: s.name })), ...PARTS.map((p) => ({ ...p, base: p.id }))].map((o) => [toWord(o.name), o]));
+export const KINDS = new Map<string, Origin>([...SAMPLES.map((s) => ({ ...stuffOf(s), base: s.id, name: s.name })), ...PARTS.map((p) => ({ ...p, base: p.id }))].map((o) => [toWord(o.name), o]));
 export const kindOf = (n: Node) => toWord((partOf(n.base) ?? SAMPLES.find((s) => s.id === n.base))?.name ?? OWN);
 
 type Named = { name: string; label: string };

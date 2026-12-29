@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { howOf } from "../engine/effect";
 import { boxOf, liveWires, nodeOf, toOf, valueOf, type Graph } from "../engine/graph";
 import { demoOf, PARTS, starter } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
+import { SAMPLES, TOUCHES } from "../engine/samples";
 import { readCode, toCode } from "../studio/code/code";
 import { CODE_FIRST, CODE_LAST } from "../studio/ask/answer";
 import { askChangeHtml, askNewHtml } from "../studio/ask/html";
@@ -266,12 +266,13 @@ test("同じ入口に線が2本あったら、外した線を知らせる", () =
 });
 test("気になるところを、AI に直してもらう文", () => {
   const { notes } = readDraft(CHARGE)!, s = askAgainText("たまったら爆発", "どうぞ。\n```hlsl\n" + CHARGE + "\n```\n楽しんで！", notes);
-  for (const part of [GUIDE, "もとのお願い：\nたまったら爆発", "```\n" + CHARGE + "\n```", ...notes.map((n) => "- " + n)]) expect(s).toContain(part);
+  for (const part of ["## たまってから始まる動き", "もとのお願い：\nたまったら爆発", "```\n" + CHARGE + "\n```", ...notes.map((n) => "- " + n)]) expect(s).toContain(part);
   expect(s).not.toContain("楽しんで！");
+  expect(s, "お願いにも、前の答えにも出てこない話は、入れない").not.toContain("## 触って遊ぶもの");
 });
 test("説明書の例は、どれも、そのまま動く", () => {
   const all = [...GUIDE.matchAll(/^### 例.*\n([\s\S]*?)(?=\n##)/gm)].map((m) => readDraft(m[1]!)!);
-  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["はずむ苔玉", []], ["われる風船", []]]);
+  expect(all.map((d) => [d.name, d.notes])).toEqual([["墨のしずく", []], ["空間の裂け目", []], ["はずむ苔玉", []], ["われる風船", []], ["みがける鉄板", []]]);
 });
 test("AI に渡す書き方にして、読み直しても、同じもの", () => {
   const wave = starter(), ripple = wave.nodes.find((n) => n.name === "波紋")!, own = setCode(setValue(wave, ripple.id, boxOf(ripple).inputs[1]!, 7), ripple.id, ripple.code.replace("6.28", "3.14"));
@@ -312,6 +313,12 @@ test("「たまってから始まる動き」の説明は、お願いに関係�
   for (const w of ["", "連打すると割れる風船", "10回叩いたら爆発", "いっぱいになったら光る", "ためて放つビーム"]) expect(has(askText(w)), w).toEqual([true, true]);
   for (const w of ["ハートがほしい", "溶岩のかたまり", "たまごが割れる"]) expect(has(askText(w)), w).toEqual([false, false]);
   for (const s of [askText(""), askText("ハート")]) expect(s).not.toMatch(/\{\{|\}\}/);
+});
+test("「触って遊ぶもの」の説明も、お願いに関係があるときだけ入る（ADR 0049）", () => {
+  const has = (s: string) => [s.includes("## 触って遊ぶもの"), s.includes("### 例5：")];
+  for (const w of ["", "くもったガラスを、指でなぞると、外が見える", "石をこすったら金が出る", "さわると融ける氷", "マウスで掘れる地面", "なでると毛が寝る"]) expect(has(askText(w)), w).toEqual([true, true]);
+  for (const w of ["ハートがほしい", "連打すると割れる風船", "さわやかな風", "雪の夜"]) expect(has(askText(w)), w).toEqual([false, false]);
+  expect(has(askText("もっと青く", TOUCHES[0]!)), "いまのエフェクトが、触って遊ぶもの").toEqual([true, true]);
 });
 test("どの頼む文も、コードの注文で始まり、コードの注文で終わる（絵の言葉で終わると、画像が返ってくる。ADR 0046）", () => {
   const g = { name: "あ", ...starter() }, n = g.nodes.find((x) => x.name === "波紋")!, bad = [{ line: 1, text: "だめ", raw: "" }], page = { ...g, html: { name: "あ", text: "<html></html>" } } as unknown as Parameters<typeof askChangeHtml>[1];
@@ -424,6 +431,18 @@ test("幅を書いていない線は、0〜1 の入口なら、来た数をそ�
   expect([at("見え方 0..1 = 1"), at("見え方 0..1 = 0.3"), at("見え方 0..1 = 0"), at("見え方 0..4 = 4")]).toEqual([[0, 1], [0, 1], [0, 1], [0, 4]]);
   expect(at("見え方 0.4..1.7 = 1.2"), "大きさのような幅は、初めの値から").toEqual([1.2, 1.7]);
   expect(at("見え方 0..1 = 1", "\n// 値: ハート.見え方 = 1..0.2"), "書いてあれば、そのまま").toEqual([1, 0.2]);
+});
+test("見出しを先に並べて、初めの箱だけ見出しを付けずにコードを書いた答えも、正しい箱に渡す", () => {
+  // 2026-12-29 の haiku の「くもったガラス」から、形だけを起こしたもの
+  const num = "// 息の数\nfloat breath(\n  float slow // 早さ 0..4 = 1：す\n) {\n  return saturate(slow * exp(-keyTime));\n}", pic = (f: string, ins: string, back: string) => `// ${f} の絵\nfloat4 ${f}(\n  float2 uv,\n${ins}\n) {\n  return ${back};\n}`;
+  const glass = pic("frost", "  float fog // くもり 0..1 = 0.5：す", "float4(fog, fog, fog, 1.0)"), wipe = pic("wipe", "  sampler2D before, // 前の素材：す\n  sampler2D trace // 触った跡：す", "tex2D(before, uv) * (1.0 - tex2D(trace, uv).a)");
+  const wires4 = "// つなぐ: 息 -> くもりガラス.くもり\n// つなぐ: くもりガラス -> 拭きとり.前の素材\n// つなぐ: 触った跡 -> 拭きとり.触った跡\n// つなぐ: 拭きとり -> 画面";
+  const right = readDraft(["// 箱: 触った跡", "// 箱: 息", num, "// 箱: くもりガラス", glass, "// 箱: 拭きとり", wipe, wires4].join("\n"))!;
+  expect(right.notes).toEqual([]);
+  const twice = readDraft(["// 箱: 触った跡", "// 箱: 息", "// 箱: くもりガラス", "// 箱: 拭きとり", num, "// 箱: くもりガラス", glass, "// 箱: 拭きとり", wipe, wires4].join("\n"))!;
+  expect([twice.notes, boxes(twice.graph), wires(twice.graph)]).toEqual([[], boxes(right.graph), wires(right.graph)]);
+  // 渡す先が決まらないときは、勝手に決めない
+  expect(readDraft(["// 箱: 触った跡", "// 箱: 息", "// 箱: 光", "// 箱: 拭きとり", num, "// 箱: くもりガラス", glass, "// 箱: 拭きとり", wipe, wires4].join("\n"))!.notes).toContain("箱「光」は、用意された箱ではなく、コードもありません");
 });
 test("見出しを先に全部並べて、あとからコードを付けてもう一度書いた答えは、箱を2重に数えない", () => {
   const again = readDraft("// 箱: ぷるん\n// 箱: スライムの色\n// 箱: ゼリー質感\n// 箱: ぷるぷる本体\n// 箱: ふちと影\n\n" + RENAMED)!, right = readDraft(RENAMED)!;

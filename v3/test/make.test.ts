@@ -34,7 +34,7 @@ test("スライダーの刻みは、きりのよい数", () => {
   expect([snap(60, 420, 999), snap(60, 420, -1), snap(1, 1, 5)]).toEqual([420, 60, 1]);
 });
 test("素材の初めの値は、スライダーの刻みに乗っている", () => {
-  for (const s of SAMPLES) for (const a of boxOf(s.nodes[0]!).inputs) if (a.type === "number") expect(snap(a.min, a.max, a.def as number), `${s.name} の ${a.label}`).toBe(a.def);
+  for (const s of SAMPLES) for (const a of s.nodes.filter((n) => n.kind !== "screen").flatMap((n) => boxOf(n).inputs)) if (a.type === "number") expect(snap(a.min, a.max, a.def as number), `${s.name} の ${a.label}`).toBe(a.def);
 });
 test("戻す・やり直す。続けて動かした分は、1回で戻る", () => {
   let h = change(begin(0), 1, "size", 10_000);

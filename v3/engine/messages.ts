@@ -3,6 +3,7 @@ import type { Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
 import type { Mended, Trouble } from "./shader";
+import type { Touch } from "./touch";
 
 /** 画面の中の場所。左上が 0,0、右下が 1,1 */
 export type At = [x: number, y: number];
@@ -13,7 +14,7 @@ export type ToLab =
   | { t: "open"; effect: Effect }
   | { t: "press"; key: string; mouse: At }
   | { t: "release"; key: string }
-  | { t: "mouse"; mouse: At }
+  | { t: "mouse"; mouse: At; touch: Touch }
   /** 道具箱の絵を作る。node は、見せる箱 */
   | { t: "tiles"; list: Tile[] }
   /** マウスを乗せている間だけ、道具箱の絵を動かす */
@@ -40,7 +41,7 @@ export type ToWorker =
   | { t: "tune"; effect: Effect }
   | { t: "press"; mouse: At; /** キーが押された時刻（1970年からのミリ秒）。速さを測るときだけ使う */ at: number }
   | { t: "release" }
-  | { t: "mouse"; mouse: At }
+  | { t: "mouse"; mouse: At; touch: Touch }
   | { t: "hurry" }
   | { t: "stop" }
   | { t: "ping" };
@@ -69,7 +70,7 @@ export type ToBoxes =
   /** やめる */
   | { t: "unfilm"; n: number }
   | { t: "lab"; m: ToLab | { t: "close" } }
-  | { t: "mouse"; mouse: At }
+  | { t: "mouse"; mouse: At; touch: Touch }
   | { t: "press"; id: string; mouse: At; at: number }
   | { t: "release" | "hurry" | "stop"; id: string };
 /** 小窓から */

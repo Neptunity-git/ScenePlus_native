@@ -63,7 +63,7 @@ const 塗る = ({ program, uniforms }, 幅, 高さ, 渡す) => {
     let v = 渡す[name] ?? 出た[name] ?? 値[name];
     if (typeof v === "string") v = 色の数(v) ?? [1, 1, 1];
     if (typeof v === "number") gl.uniform1f(place, v);
-    else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(place, v) : gl.uniform3fv(place, v);
+    else if (Array.isArray(v)) v.length === 2 ? gl.uniform2fv(place, v) : v.length === 4 ? gl.uniform4fv(place, v) : gl.uniform3fv(place, v);
     else if (v) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, v); gl.uniform1i(place, unit++); }
   }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -72,6 +72,7 @@ const 塗る = ({ program, uniforms }, 幅, 高さ, 渡す) => {
 
 const 最初から = () => {
   for (const 箱 of 箱の一覧) {
+    if (箱.覚える) { 忘れる(箱); continue; }
     箱.draw = 箱.作る();
     for (const [name, 初め] of Object.entries(箱.返す)) 出た[name] = typeof 初め === "string" ? 色の数(初め) : 初め;
   }
@@ -80,7 +81,9 @@ const 描く = (今, 濃さ) => {
   const { width, height } = canvas, { time, endTime, keyCount, keyHeld } = 今;
   const 渡す = { time, endTime, keyCount, keyHeld, keyTime: Math.min(今.keyTime, 99), mouse: [今.mouse.x / 今.w, 1 - 今.mouse.y / 今.h], screenEdge: [今.w / 720, 今.h / 720], opacity: 濃さ };
   for (const 箱 of 箱の一覧) if (箱.絵) 渡す[`tex${箱.番号}`] = 箱.texture;
-  for (const { 線の数, 読む, ctx, texture, draw, 呼ぶ, 返す } of 箱の一覧) {
+  for (const 箱 of 箱の一覧) {
+    if (箱.覚える) { 進める(箱, 今, 渡す); continue; }   // 前のコマを覚える箱があるときだけ、「進める」が下に書いてある
+    const { 線の数, 読む, ctx, texture, draw, 呼ぶ, 返す } = 箱;
     if (線の数) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, 小さな紙);
       塗る(読む, 64, 1, 渡す);

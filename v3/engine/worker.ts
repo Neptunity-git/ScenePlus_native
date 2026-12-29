@@ -6,7 +6,8 @@ import { boxOf, liveWires, nodeOf, screenOf, single, soloOf, type Node } from ".
 import { hearLab } from "./lab";
 import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
-import { faceShader, screenShader, skyShader, type Trouble } from "./shader";
+import { screenShader, skyShader, tryShader, type Trouble } from "./shader";
+import { guide, type Hand, type Touch } from "./touch";
 import { Turn } from "./turn";
 
 const tell = (m: FromWorker, move: Transferable[] = []) => (postMessage as (m: unknown, t: Transferable[]) => void)(m, move);
@@ -29,12 +30,15 @@ interface Picture {
   readonly heavy: boolean;
   /** 前のコマに頼らない。好きな時刻の絵を、いきなり描ける */
   readonly free: boolean;
+  /** 触った所を覚える箱がある */
+  readonly touchable: boolean;
 }
 
 /** JavaScript の箱1つだけのもの。シェーダーを通さずに、そのまま画面に描く */
 class Solo implements Picture {
   readonly heavy = false;
   readonly free = false;
+  readonly touchable = false;
   private box: JsBox;
   constructor(node: Node, private ctx: OffscreenCanvasRenderingContext2D) {
     this.box = new JsBox(node, ctx);
@@ -94,6 +98,9 @@ class Mixed implements Picture {
   get free() {
     return !this.net.programs.length;
   }
+  get touchable() {
+    return this.net.touchable;
+  }
   restart() {
     this.net.restart();
   }
@@ -107,7 +114,7 @@ class Mixed implements Picture {
   }
 }
 /** 画面に何もつながっていないもの */
-const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false, heavy: false, free: true };
+const NOTHING: Picture = { restart() {}, tune() {}, paint() {}, closed: false, heavy: false, free: true, touchable: false };
 
 function open(effect: Effect, canvas: OffscreenCanvas): Picture {
   const screen = screenOf(effect), wire = screen && liveWires(effect).find((w) => w.to === screen.id), solo = soloOf(effect);
@@ -120,7 +127,7 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], held = false, count = 0, running = false;
+let size = { width: 1, height: 1 }, mouse: At = [0.5, 0.5], touch: Touch = 0, held = false, count = 0, running = false;
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
@@ -153,7 +160,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse, touch }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -181,13 +188,15 @@ function fixRandom() {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
+/** 触る人がいない所での、マウスの場所 */
+const handOf = (p: Picture, time: number): Hand => (p.touchable ? guide(time) : { mouse: [0.5, 0.5], touch: 0 });
 /** 一覧に出す小さな絵を、1枚だけ作る。背景は透明 */
 async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   fixRandom();
   const paper = new OffscreenCanvas(width, height), p = open(effect, paper);
   if (p === NOTHING) paper.getContext("2d");
   p.restart();
-  for (let t = 0; t <= at; t += 1 / 60) if (!p.free || t + 1 / 60 > at) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, mouse: [0.5, 0.5] }, 1);
+  for (let t = 0; t <= at; t += 1 / 60) if (!p.free || t + 1 / 60 > at) p.paint({ time: t, keyTime: t, keyCount: 1, keyHeld: 1, endTime: 0, ...handOf(p, t) }, 1);
   const png = await (await paper.convertToBlob({ type: "image/png" })).arrayBuffer();
   tell({ t: "shot", png }, [png]);
 }
@@ -195,7 +204,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
 /** 1つずつ、箱だけで組み立ててみて、だめなら直す */
 function mend(codes: string[]) {
   const gl = new Gl(new OffscreenCanvas(1, 1));
-  const srcOf = (code: string) => { const g = single("", code, "", "hlsl"); return faceShader(g, g.nodes[0]!); };
+  const srcOf = (code: string) => { const g = single("", code, "", "hlsl"); return tryShader(g, g.nodes[0]!); };
   tell({ t: "mended", list: codes.map((code) => (boxOf({ kind: "hlsl", code }).problem ? { code, troubles: [] } : gl.mended(code, srcOf))) });
 }
 
@@ -224,7 +233,7 @@ async function film(effect: Effect) {
     }
     const at = turn.tick(now), kept = s % (steps / fps) === 0;
     // 前のコマに頼らない絵は、残すコマだけを描く
-    if (at && (kept || !p.free)) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, mouse: [0.5, 0.5] }, at.opacity);
+    if (at && (kept || !p.free)) p.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, ...handOf(p, t) }, at.opacity);
     if (!at || p.closed) {
       cut = false;
       break;
@@ -282,7 +291,7 @@ function hear(m: ToWorker) {
       if (how === "start") {
         picture.restart();
         rewatch();
-        [stat, waiting, drawnAt, count] = [noStat(), [], 0, 0];
+        [stat, waiting, drawnAt, count, touch] = [noStat(), [], 0, 0, 0]; // 出たときに置いてあっただけのマウスは、動かすまで、触ったことにしない
       }
       count++;
       waiting.push(m.at);
@@ -296,7 +305,7 @@ function hear(m: ToWorker) {
       held = false;
       return turn?.release(performance.now());
     case "mouse":
-      mouse = m.mouse;
+      [mouse, touch] = [m.mouse, m.touch];
       return;
     case "hurry":
       return turn?.hurry(performance.now());

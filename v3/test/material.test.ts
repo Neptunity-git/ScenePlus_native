@@ -2,13 +2,15 @@
 import { expect, test } from "vitest";
 import { boxOf, nodeOf, single } from "../engine/graph";
 import { PARTS } from "../engine/parts";
-import { SAMPLES } from "../engine/samples";
+import { CLEARS, COVERS, SAMPLES, TOUCHES } from "../engine/samples";
 import { mendCode, MENDS } from "../engine/shader";
 import { toUnity } from "../engine/unity";
 import { setValue } from "../studio/editor/edit";
 import example from "../studio/ask/material/example.hlsl?raw";
 import { askChangeText, askNewText, bake, finishCode, isMaterial, materialOf, readMaterial, SCENES, scenesTold, SHAPING, TOOLS, withoutTools, withTools } from "../studio/ask/material";
 
+/** 箱1つだけの素材 */
+const LONE = [...COVERS, ...CLEARS];
 const water = SAMPLES.find((e) => e.id === "sample:water")!, waterBox = materialOf(water)!;
 /** 一から頼む文の、長さの上限。長いと、貼るのも読まれるのも遅くなる（ADR 0035・0045・0046） */
 const LONGEST = 8800;
@@ -24,9 +26,10 @@ float4 lava(
 }`;
 
 test("初めから入っている素材は、どれも土台にできる。絵の入口がある箱や JavaScript の箱は、できない", () => {
-  for (const e of SAMPLES) expect(materialOf(e), e.name).not.toBeNull();
+  for (const e of LONE) expect(materialOf(e), e.name).not.toBeNull();
+  for (const e of TOUCHES) expect(materialOf(e), `${e.name}：触った跡の箱もついている`).toBeNull();
   const part = (id: string) => ({ ...single("", "").nodes[0]!, ...(({ kind, code }) => ({ kind, code }))(PARTS.find((p) => p.id === id)!) });
-  expect([isMaterial(part("box:glow")), isMaterial(part("box:blankJs")), isMaterial(part("box:ripple"))]).toEqual([false, false, true]);
+  expect([isMaterial(part("box:glow")), isMaterial(part("box:blankJs")), isMaterial(part("box:trace")), isMaterial(part("box:ripple"))]).toEqual([false, false, false, true]);
 });
 test("頼む文は短く、道具・手本・お願いが入る", () => {
   const fresh = askNewText("ほしいもの"), based = askNewText("氷にして", waterBox);
@@ -103,7 +106,7 @@ test("用意してある道具を、AI が自分で書き直していたら、�
   expect(readMaterial(same.replace("float neon(float d, float w)", "float neon(float2 d, float w)"))!.code.match(/float neon\(/g)).toHaveLength(1);
   expect(readMaterial(LAVA.replace("float4 lava", "float3 cellsBig(float2 p) {\n  return p.xyx;\n}\nfloat4 lava").replace("cells(uv", "cellsBig(uv"))!.code).toContain("cellsBig");
   const lines = (code: string) => code.split("\n").sort(); // 道具と同じ中身の関数は、先頭に動くことがある
-  for (const e of SAMPLES) expect(lines(finishCode(materialOf(e)!.code, materialOf(e)!.code)), e.name).toEqual(lines(materialOf(e)!.code));
+  for (const e of LONE) expect(lines(finishCode(materialOf(e)!.code, materialOf(e)!.code)), e.name).toEqual(lines(materialOf(e)!.code));
 });
 test("よくある書き方の違いを、そろえる", () => {
   const m = readMaterial(LAVA.replace("2.4：大きいほど細かい\n) {", "2.4：大きいほど細かい\n{").replace("float fine    //", "float fine)    //").replace("film(hot", "film(float3(0.5) * hot"))!;
@@ -115,7 +118,7 @@ test("手本は、道具を足せば、そのまま素材になる", () => {
   expect(readMaterial(example)).toMatchObject({ name: "苔むした石畳", knobs: 11, problem: null });
 });
 test("つまみで変えた値を、コードの初めの値に写してから頼む", () => {
-  for (const e of SAMPLES) {
+  for (const e of LONE) {
     const n = materialOf(e)!;
     let g = { nodes: e.nodes, wires: e.wires };
     for (const a of boxOf(n).inputs) g = setValue(g, n.id, a, a.type === "color" ? "#123456" : a.min);
