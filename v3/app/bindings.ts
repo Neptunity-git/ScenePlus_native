@@ -64,6 +64,8 @@ export const commands = {
 	catchMouse: (catches: Catches, options?: InvokeOptions) => __TAURI_INVOKE<void>("catch_mouse", { catches }, options),
 	/** 出ているエフェクトが、開いているウィンドウの場所を使うか。使っている間は、変わらなくても1秒ごとに言ってくる */
 	watchWindows: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_windows", { on }, options),
+	/** 出ているエフェクトが、画面の絵を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。絵は、箱の小窓へ直に渡す */
+	watchDesktop: (on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("watch_desktop", { on }, options),
 	/**
 	 * 出ているエフェクト（パネルなら、MONITOR で見せているもの）が、音を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。
 	 * 使う人が許していなければ、聞かない

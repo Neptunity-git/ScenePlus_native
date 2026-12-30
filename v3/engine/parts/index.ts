@@ -11,6 +11,7 @@ import cameraMove from "./cameraMove.hlsl?raw";
 import cameraTrace from "./cameraTrace.hlsl?raw";
 import clouds from "./clouds.hlsl?raw";
 import counter from "./counter.hlsl?raw";
+import desktop from "./desktop.hlsl?raw";
 import distort from "./distort.hlsl?raw";
 import dots from "./dots.hlsl?raw";
 import ending from "./ending.hlsl?raw";
@@ -34,6 +35,7 @@ import photo from "./photo.hlsl?raw";
 import pick from "./pick.hlsl?raw";
 import pile from "./pile.hlsl?raw";
 import pointer from "./pointer.hlsl?raw";
+import pond from "./pond.hlsl?raw";
 import push from "./push.hlsl?raw";
 import rainbow from "./rainbow.hlsl?raw";
 import range from "./range.hlsl?raw";
@@ -70,10 +72,12 @@ export const PARTS: Part[] = [
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("make", "photo", "画像", photo, "写真 ロゴ イラスト ファイル 自分の PNG JPEG"),
+  of("make", "desktop", "画面", desktop, "デスクトップ スクリーン 取り込み キャプチャ 歪み ゆがめる"),
   of("make", "camera", "カメラ", camera, "映像 自分 顔 Web カメラ ウェブカメラ 鏡 ワイプ 実写 ビデオ"),
   { ...of("make", "cameraTrace", "動いた跡", cameraTrace, "手を振る 体 動き ジェスチャー Web カメラ 覚える"), shot: 1.4 },
   of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
   { ...of("make", "pile", "積もる", pile, "雪 花びら 落ち葉 ウィンドウ 窓 つもる 崩れる 払う 覚える"), shot: 1.4 },
+  { ...of("make", "pond", "水面", pond, "波 水 雨 しずく ゆがむ なぞる マウス 覚える"), shot: 1.2 },
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
   of("change", "toKey", "キーの所に出す", toKey, "場所 位置 キーボード 左 右 移動"),
   of("change", "distort", "ゆがみ", distort, "波"),
@@ -123,7 +127,7 @@ export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string }
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:pick": ["ripple"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:pick": ["ripple"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"], "sample:lake": ["pond"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
 const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },

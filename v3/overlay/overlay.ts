@@ -1,6 +1,7 @@
 // 透明な画面。エフェクトを並べるだけ。どのキーで何を出すかは、本体（Rust）が決めて知らせてくる。
 import { commands, events } from "../app/bindings";
 import { DARK, usesCamera } from "../engine/camera";
+import { usesDesktop } from "../engine/desktop";
 import { catchesOf, type Catch, type Effect } from "../engine/effect";
 import { SAMPLES } from "../engine/samples";
 import type { PageHost } from "../engine/pages";
@@ -43,6 +44,13 @@ function askWindows() {
   if (on || watching) void commands.watchWindows(on);
   watching = on;
 }
+/** 画面の絵を使うものが出ている間だけ、撮ってもらう。絵は、箱の小窓へ直に届く */
+let looking = false;
+function askDesktop() {
+  const on = stage.shown().some((id) => { const e = known.get(id); return !!e && usesDesktop(e); });
+  if (on || looking) void commands.watchDesktop(on);
+  looking = on;
+}
 /** 音を使うものが出ている間だけ、聞いてもらう。使う人が許していなければ、何も届かない（ADR 0055） */
 let hearing = false;
 function askSound() {
@@ -52,6 +60,7 @@ function askSound() {
 }
 let sound: Sound = QUIET;
 stage.sound(sound);
+stage.realDesktop();
 /** カメラを使うものが出ている間だけ開く。許していなければ、開かない（本体も断る。ADR 0057）。開けない理由は、パネルの MONITOR のほうで見せる */
 let camera = start.camera;
 const webcam = new Webcam({ onSeen: (s) => stage.camera(s) });
@@ -63,6 +72,7 @@ function askCamera() {
 function ask() {
   askMouse();
   askWindows();
+  askDesktop();
   askSound();
   askCamera();
 }

@@ -4,6 +4,7 @@
 import type { Effect } from "../effect";
 import { single, type Node, type Value } from "../graph";
 import pile from "../parts/pile.hlsl?raw";
+import pond from "../parts/pond.hlsl?raw";
 import trace from "../parts/trace.hlsl?raw";
 import burning from "./burning.hlsl?raw";
 import chrome from "./chrome.hlsl?raw";
@@ -13,11 +14,14 @@ import forge from "./forge.hlsl?raw";
 import fractal from "./fractal.hlsl?raw";
 import frost from "./frost.hlsl?raw";
 import glass from "./glass.hlsl?raw";
+import hole from "./hole.hlsl?raw";
+import lake from "./lake.hlsl?raw";
 import marble from "./marble.hlsl?raw";
 import moss from "./moss.hlsl?raw";
 import petals from "./petals.hlsl?raw";
 import riso from "./riso.hlsl?raw";
 import sand from "./sand.hlsl?raw";
+import smash from "./smash.hlsl?raw";
 import snow from "./snow.hlsl?raw";
 import thunder from "./thunder.hlsl?raw";
 import tube from "./tube.hlsl?raw";
@@ -63,6 +67,12 @@ export const PILES: Effect[] = [
   piled("snow", "積もる雪", snow, {}),
   piled("petals", "積もる花びら", petals, { flutter: 1 }),
 ];
-export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES, ...PILES];
+/** デスクトップそのものが変わるもの（ADR 0058） */
+export const SCREENS: Effect[] = [
+  fed({ id: "box:pond", name: "水面", code: pond }, "lake", "水になる画面", lake, 1.2, {}),
+  { ...of("hole", "ブラックホール", hole, 1.6), show: { mode: "toggle" } },
+  { ...of("smash", "割れる画面", smash, 1.25), show: { mode: "once", seconds: 3.4 } },
+];
+export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES, ...PILES, ...SCREENS];
 /** 素材の箱。触って遊ぶものには、ほかの箱もつながっている */
 export const stuffOf = (e: Effect): Node => e.nodes.find((n) => n.base === e.id)!;

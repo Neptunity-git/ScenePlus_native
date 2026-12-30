@@ -46,6 +46,7 @@ const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bsound(Pc|Mic)\b/, () => "音（soundPc・soundMic）は、いつも 0（鳴っていない）"],
   [/\bcamera(Image|Before)\b/, () => "カメラ（cameraImage・cameraBefore）は、いつも何も映っていない"],
   [/\bcameraMove\b/, () => "カメラの前の動き（cameraMove）は、いつも 0（動いていない）"],
+  [/\bscreenImage\b/, () => "画面の絵（screenImage）は、いつも何も映っていない"],
   [/\bwindowTop\b/, () => "ウィンドウのふち（windowTop）は、いつも画面の下だけ"],
 ];
 
@@ -152,7 +153,7 @@ export function toUnity(e: Effect, sky?: Sky): UnityOut {
   // 「once」は、叩いて seconds 秒で消え始める。押している間・もう一度叩くまでのものは、消さずにずっと出す
   const show = how.mode === "once" ? how.seconds : 0, code = used.map((n) => stripComments(n.code)).join("\n");
   if (sky) return { shader: skyText(e, used, last, sky), fixed: FIXED.filter(([re]) => re.test(code) && !re.test(sky.every ? "keyCount keyTime" : "keyTime")).map(([, say]) => say(hold)) };
-  const without = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold)), fixed = without.filter((f) => /windowTop|soundPc|camera/.test(f));
+  const without = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold)), fixed = without.filter((f) => /windowTop|soundPc|camera|screenImage/.test(f));
   const name = shaderName(e.name);
 
   const shader = `// ScenePlus+ で作ったエフェクト「${name}」を、Unity のシェーダーにしたもの。

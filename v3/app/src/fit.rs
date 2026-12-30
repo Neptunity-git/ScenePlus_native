@@ -64,7 +64,7 @@ fn target() -> Option<RECT> {
     let chosen = list.iter().find(|(s, _)| Some(&s.id) == want.as_ref());
     chosen.or(list.iter().find(|(s, _)| s.primary)).or(list.first()).map(|(_, r)| *r)
 }
-fn window() -> HWND {
+pub fn window() -> HWND {
     HWND(WINDOW.load(Relaxed) as _)
 }
 pub fn now_rect() -> RECT {

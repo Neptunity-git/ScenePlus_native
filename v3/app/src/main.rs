@@ -9,6 +9,7 @@
 mod board;
 mod boxes;
 mod click;
+mod desktop;
 mod effects;
 mod engine;
 mod export;
@@ -448,6 +449,11 @@ fn catch_mouse(saved: State<Saved>, catches: click::Catches) {
 fn watch_windows(on: bool) {
     windows_seen::want(on);
 }
+/// 出ているエフェクトが、画面の絵を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。絵は、箱の小窓へ直に渡す
+#[tauri::command]
+fn watch_desktop(on: bool) {
+    desktop::want(on);
+}
 /// 出ているエフェクト（パネルなら、MONITOR で見せているもの）が、音を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。
 /// 使う人が許していなければ、聞かない
 #[tauri::command]
@@ -530,6 +536,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_on_screen,
             catch_mouse,
             watch_windows,
+            watch_desktop,
             hear_sound,
             microphones,
             report_problem,
@@ -561,7 +568,10 @@ fn open_overlay(app: &tauri::App, args: &str, web: &Option<PathBuf>, screen: Opt
         .focused(false)
         .visible(false)
         .build()?;
-    w.with_webview(|w| guard::guard(w, false))?;
+    w.with_webview(|w| {
+        let _ = desktop::attach(&w);
+        guard::guard(w, false)
+    })?;
     w.set_ignore_cursor_events(true)?;
     fit::start(windows::Win32::Foundation::HWND(w.hwnd()?.0 as _), screen);
     Ok(w.show()?)
@@ -630,6 +640,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
             sound::Heard::Trouble { mic, text } => SoundTrouble { mic, text }.emit(&to),
         };
     });
+    desktop::start(h.clone());
     focus::start(h.clone(), panel);
     if is_demo {
         run_demo(h);

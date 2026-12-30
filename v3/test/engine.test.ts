@@ -1,12 +1,12 @@
 import { expect, test } from "vitest";
 import { howOf, logicalSize, touchable } from "../engine/effect";
 import { boxOf, liveWires, single } from "../engine/graph";
-import { PILES, SAMPLES, stuffOf, TOUCHES } from "../engine/samples";
+import { PILES, SAMPLES, SCREENS, stuffOf, TOUCHES } from "../engine/samples";
 import { Turn } from "../engine/turn";
 
 test("素材は、どれも引数を読み取れて、変えられる値がある", () => {
   expect(new Set(SAMPLES.map((s) => s.id)).size).toBe(SAMPLES.length);
-  for (const s of SAMPLES) {
+  for (const s of SAMPLES.filter((s) => !SCREENS.includes(s))) {
     const stuff = stuffOf(s), plays = [...TOUCHES, ...PILES].includes(s);
     expect([boxOf(stuff).problem, stuff.kind, s.nodes.length, s.show], `${s.name}：箱1つで、消え方は同じ。触って遊ぶものと積もるものは、前のコマを覚える箱がついていて、もう一度叩くまで出る`).toEqual([null, "hlsl", plays ? 3 : 2, plays ? { mode: "toggle" } : { mode: "once", seconds: 4 }]);
     expect([touchable(s), liveWires(s).length]).toEqual([plays, s.wires.length]);

@@ -1,7 +1,7 @@
 // エフェクトの一覧：自分のもの（フォルダに分けられる。ADR 0027）と、初めから入っている素材（ADR 0034）。
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Effect } from "../../engine/effect";
-import { CLEARS, COVERS, PILES, TOUCHES } from "../../engine/samples";
+import { CLEARS, COVERS, PILES, SCREENS, TOUCHES } from "../../engine/samples";
 import type { Folders, Mine } from "../backend";
 import { folderOf, found } from "./folders";
 import { OpenFile } from "../export/Files";
@@ -47,7 +47,7 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
     const where = folderOf(folders, e.id)?.name, box = q ? found(e, q, where) : "";
     return box === null ? [] : [card(e, q || !now ? where : undefined, box && tr`箱：${box}`)];
   };
-  const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit), touches = TOUCHES.flatMap(hit), piles = PILES.flatMap(hit);
+  const mine = (q || !now ? own : own.filter((e) => now.effects.includes(e.id))).flatMap(hit), covers = COVERS.flatMap(hit), clears = CLEARS.flatMap(hit), touches = TOUCHES.flatMap(hit), piles = PILES.flatMap(hit), screens = SCREENS.flatMap(hit);
   return <>
     <div className="listtop" ref={top}>
       <div className="listhead"><button className="small yellow" onClick={onNew}>{tr("＋ 箱をつないで、新しく作る")}</button><button className="small yellow" onClick={onAskAi}>{tr("AI に作ってもらう")}</button><OpenFile onFile={onFile} /></div>
@@ -68,6 +68,7 @@ export function Library({ own, folders, view, onView, card, onNew, onAskAi, onFi
     {clears.length > 0 && <><h2>{tr("素材：うしろが透ける")}</h2><div className="cards samples">{clears}</div></>}
     {touches.length > 0 && <><h2>{tr("素材：マウスでなぞって遊ぶ")}</h2><div className="cards samples">{touches}</div></>}
     {piles.length > 0 && <><h2>{tr("素材：開いているウィンドウに積もる")}</h2><div className="cards samples">{piles}</div></>}
-    {q && !mine.length && !covers.length && !clears.length && !touches.length && !piles.length && <p className="none">{tr("見つかりませんでした")}</p>}
+    {screens.length > 0 && <><h2>{tr("素材：デスクトップそのものが変わる")}</h2><div className="cards samples">{screens}</div></>}
+    {q && !mine.length && !covers.length && !clears.length && !touches.length && !piles.length && !screens.length && <p className="none">{tr("見つかりませんでした")}</p>}
   </>;
 }

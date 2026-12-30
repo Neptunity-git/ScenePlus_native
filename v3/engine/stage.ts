@@ -66,6 +66,7 @@ export class Stage {
     const f = this.frame;
     f.sandbox.value = "allow-scripts"; // allow-same-origin は、決して付けない（ADR 0012 判断4）
     Object.assign(f, page);
+    f.name = "boxes"; // 本体が、画面の絵を渡す相手を、この名前で見つける（app/src/desktop.rs）
     f.title = "エフェクト";
     f.tabIndex = -1;
     f.style.cssText = "position:absolute;inset:0;width:100%;height:100%;border:0;pointer-events:none;background:transparent;color-scheme:normal";
@@ -184,6 +185,10 @@ export class Stage {
   /** 鳴っている音。null なら、見本の拍子で動かす */
   sound(sound: Sound | null) {
     this.send({ t: "sound", sound });
+  }
+  /** 本物の画面の絵を使う（透明な画面だけ）。呼ばなければ、見本の画面で動かす */
+  realDesktop() {
+    this.send({ t: "real" });
   }
   /** カメラに映ったもの。frame は、渡したら、こちらでは使えなくなる */
   camera(seen: Seen) {

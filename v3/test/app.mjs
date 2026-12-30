@@ -73,7 +73,7 @@ try {
   await panel.locator(".folderstrip .tab").waitFor();
   check("開いていたフォルダから始まる", (await panel.locator(".folderstrip .tab").getAttribute("aria-pressed")) === "true" && (await panel.locator(".cards.mine .name").allInnerTexts()).join() === "光る波紋");
   await panel.locator(".folders .tab", { hasText: "全部" }).click();
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 30000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 20, null, { timeout: 30000 });
   await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();

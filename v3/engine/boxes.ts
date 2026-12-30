@@ -2,12 +2,13 @@
 // この中は隔離してある（sandbox・CSP）。外とは postMessage でだけ話す。
 import type { FromBoxes, FromWorker, SoundHeard, Stat, ToBoxes, ToWorker, WindowsMoved } from "./messages";
 import { SAMPLE, usesCamera, type Seen } from "./camera";
+import { Shared, UNSEEN, usesDesktop } from "./desktop";
 import type { Effect } from "./effect";
 import { lookOf } from "./graph";
 import type { Mended } from "./shader";
 import workerCode from "./worker.ts?bundle";
 
-type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number; /** 準備が済んだ */ ready: boolean };
+type Box = { effect: Effect; worker: Worker; canvas: HTMLCanvasElement; on: boolean; askedAt: number; /** 準備が済んだ */ ready: boolean; /** 画面の絵の、何枚めまで渡したか */ given: number; /** 渡したものを、まだ受け取っていない */ full: boolean; /** 使い終えた入れ物 */ spare?: ArrayBuffer };
 const boxes = new Map<string, Box>();
 let front = 0;
 let size = { width: 1, height: 1 };
@@ -27,14 +28,17 @@ function load(effect: Effect) {
   canvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none";
   canvas.width = canvas.height = 1;
   document.body.append(canvas);
-  const box: Box = { effect, worker, canvas, on: false, askedAt: 0, ready: false }, { id } = effect;
+  const box: Box = { effect, worker, canvas, on: false, askedAt: 0, ready: false, given: 0, full: false }, { id } = effect;
   const off = (stat?: Stat) => {
     box.on = false;
     tell({ t: "off", id, stat });
   };
   worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
     if (data.t === "pong") [box.askedAt, box.ready] = [0, true];
-    else if (data.t === "off") off(data.stat);
+    else if (data.t === "took") {
+      [box.full, box.spare] = [false, data.data ?? undefined];
+      showDesktop(box);
+    } else if (data.t === "off") off(data.stat);
     else if (data.t === "problem") tell({ t: "problem", id, line: data.line, text: data.text });
   };
   worker.onerror = (e) => {
@@ -47,6 +51,33 @@ function load(effect: Effect) {
   worker.postMessage({ t: "ping" } satisfies ToWorker);
   boxes.set(id, box);
 }
+// ───── 画面の絵（ADR 0058）。本体が、この小窓と同じメモリに書く。大きいので、使うものにだけ、受け取り終えるのを待ってから、いちばん新しいものを写す ─────
+let shared: Shared | null = null, shownAt = 0, real = false;
+function showDesktop(b: Box) {
+  if (!shared || !b.on || b.full || !usesDesktop(b.effect) || b.given === shared.newest || !shared.newest) return;
+  const data = shared.copy(b.spare);
+  [b.given, b.full, b.spare] = [shared.newest, true, undefined];
+  b.worker.postMessage({ t: "desktop", live: true, width: shared.width, height: shared.height, data, at: shownAt } satisfies ToWorker, [data]);
+}
+type HostMessage = Event & { data: unknown; additionalData: { width: number; height: number }; getBuffer: () => ArrayBuffer };
+const host = (window as { chrome?: { webview?: EventTarget & { releaseBuffer: (b: ArrayBuffer) => void } } }).chrome?.webview;
+let held: ArrayBuffer | null = null;
+host?.addEventListener("sharedbufferreceived", (e) => {
+  const { additionalData: { width, height } } = e as HostMessage;
+  held = (e as HostMessage).getBuffer();
+  shared = new Shared(held, width, height);
+  boxes.forEach((b) => (b.given = 0));
+});
+host?.addEventListener("message", (e) => {
+  const say = String((e as HostMessage).data);
+  if (say !== "end") {
+    shownAt = Number(say.split(" ")[1]);
+    return boxes.forEach(showDesktop);
+  }
+  shared = null;
+  if (held) host.releaseBuffer(held);
+  held = null;
+});
 function unload(id: string) {
   const b = boxes.get(id);
   if (!b) return;
@@ -182,11 +213,18 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
     if (lab?.sees) lab.worker.postMessage({ t: "lab", m } satisfies ToWorker);
     return;
   }
+  if (m.t === "real") return void (real = true);
   const b = boxes.get(m.id);
   if (!b) return m.t === "press" ? tell({ t: "off", id: m.id }) : undefined;
   if (m.t === "press") {
     if (!b.on) for (const now of [windows, sound, ...(usesCamera(b.effect) ? [camera] : [])]) b.worker.postMessage(now satisfies ToWorker);
+    if (real && !b.on && usesDesktop(b.effect)) {
+      // 前に出たときの古い絵を見せない
+      b.worker.postMessage(UNSEEN satisfies ToWorker);
+      b.given = 0;
+    }
     b.on = true;
+    showDesktop(b);
     b.canvas.style.zIndex = String(++front); // あとから叩かれたものほど手前。1つのキーに重ねたものは、重ねた順に届く
   }
   b.worker.postMessage((m.t === "press" ? { t: "press", mouse: m.mouse, place: m.place, at: m.at } : { t: m.t }) satisfies ToWorker);

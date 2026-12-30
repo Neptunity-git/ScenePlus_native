@@ -1,5 +1,6 @@
 // シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
 import type { Seen } from "./camera";
+import type { Desktop } from "./desktop";
 import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Trouble } from "./shader";
 
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
@@ -22,6 +23,8 @@ export class Gl {
   private photos = new Map<string, Photo>();
   /** カメラの、いまの絵と、1つ前の絵 */
   private seen: { last: Seen | null; now: WebGLTexture; old: WebGLTexture; wide: number; any: boolean } | null = null;
+  /** 画面の絵。width と height は、いま用意してある大きさ */
+  private desk: { last: Desktop | null; tex: WebGLTexture; width: number; height: number } | null = null;
   private small: { frame: WebGLFramebuffer; data: Float32Array } | null = null;
 
   constructor(readonly canvas: OffscreenCanvas) {
@@ -191,6 +194,22 @@ export class Gl {
     } else if (c.any) for (const t of [c.now, c.old]) put(t, null);
     c.any = !!frame;
     return c;
+  }
+  /** 画面の絵。新しいものなら読み込む。上下は、届いたときに WebGL の向きになっている */
+  desktop(d: Desktop): WebGLTexture {
+    const { gl } = this, k = (this.desk ??= { last: null, tex: this.texture(), width: 0, height: 0 });
+    if (k.last === d) return k.tex;
+    k.last = d;
+    gl.bindTexture(gl.TEXTURE_2D, k.tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    const { width, height } = d, bytes = d.data ? new Uint8Array(d.data) : new Uint8Array(4);
+    if (k.width === width && k.height === height) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    [k.width, k.height] = [width, height];
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    return k.tex;
   }
   drop(t: WebGLTexture) {
     this.gl.deleteTexture(t);

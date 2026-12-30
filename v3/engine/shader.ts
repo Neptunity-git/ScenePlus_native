@@ -218,7 +218,40 @@ const CAMERA_UNITY = `float4 cameraImage_at(float2 p) { return float4(0.0, 0.0, 
 float4 cameraBefore_at(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }
 #define cameraImageWide ${WIDE}`;
 /** 本物のカメラを使わない所（書き出した HTML）のシェーダーにする */
-export const onlySample = (shader: string) => shader.replace(CAMERA_LIVE, () => CAMERA_SAMPLE);
+export const onlySample = (shader: string) => shader.replace(CAMERA_LIVE, () => CAMERA_SAMPLE).replace(DESKTOP_LIVE, () => DESKTOP_SAMPLE);
+/** 見本の画面。壁紙と、ウィンドウが2つ */
+const DESK = `vec4 deskWindow(vec4 c, vec2 p, vec2 at, vec2 half_, vec3 bar) {
+  vec2 d = abs(p - at) - half_ + 0.02;
+  float far = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.02, top = at.y + half_.y - p.y;
+  c.rgb *= 1.0 - 0.35 * smoothstep(0.12, 0.0, far);
+  vec3 w = top < 0.09 ? bar : vec3(0.95, 0.96, 0.98);
+  vec2 q = p - at + vec2(half_.x, 0.0);
+  float row = (top - 0.15) / 0.075, long_ = fract(sin(floor(row) * 12.9 + at.x * 7.0) * 43758.5) * 0.5 + 0.4;
+  if (row > 0.0 && fract(row) < 0.42 && q.x > 0.08 && q.x < half_.x * 2.0 * long_ && top < half_.y * 2.0 - 0.06) w = vec3(0.32, 0.37, 0.48);
+  return mix(c, vec4(w, 1.0), 1.0 - smoothstep(-0.003, 0.003, far));
+}
+vec4 deskSample(vec2 p) {
+  vec2 e = screenEdge;
+  float hill = 0.22 * sin(p.x * 1.7 + 0.6) - 0.35, near = 0.18 * sin(p.x * 2.6 + 2.4) - 0.62;
+  vec3 c = mix(vec3(0.98, 0.66, 0.46), vec3(0.22, 0.34, 0.68), smoothstep(-0.5, 0.9, p.y));
+  c = mix(c, vec3(1.0, 0.93, 0.76), smoothstep(0.21, 0.2, length(p - vec2(0.55 * e.x, 0.05))));
+  c = mix(c, vec3(0.36, 0.33, 0.6), smoothstep(0.004, -0.004, p.y - hill));
+  c = mix(c, vec3(0.17, 0.18, 0.38), smoothstep(0.004, -0.004, p.y - near));
+  vec4 o = deskWindow(vec4(c, 1.0), p, vec2(-0.42 * e.x, 0.16), vec2(0.44 * e.x, 0.56), vec3(0.2, 0.56, 0.86));
+  o = deskWindow(o, p, vec2(0.42 * e.x, -0.2), vec2(0.38 * e.x, 0.42), vec3(0.9, 0.42, 0.44));
+  return p.y < -0.92 ? vec4(0.09, 0.1, 0.16, 1.0) : o;
+}
+vec2 deskFold(vec2 p) { vec2 q = p / screenEdge * 0.5 + 0.5; return 1.0 - abs(1.0 - mod(q, 2.0)); }`;
+/** 画面の絵を読むところ（ADR 0058）。ゆがめて画面の外を読んだときは、はしで折り返した絵にする。本物を使わない所（desktopLive が 0）では、見本の画面を出し、絵の透けている所のうしろにも敷く（本物の画面の上に出たときと、同じ見え方にする） */
+const DESKTOP_LIVE = `
+uniform sampler2D desktopNow;
+uniform float desktopLive;
+vec4 screenImage_at(vec2 p) { vec2 q = deskFold(p); return desktopLive > 0.5 ? textureLod(desktopNow, q, 0.0) : deskSample((q * 2.0 - 1.0) * screenEdge); }
+vec4 deskUnder(vec4 c, vec2 p) { return desktopLive > 0.5 ? c : c + (1.0 - c.a) * deskSample(p); }`;
+const DESKTOP_SAMPLE = `
+vec4 screenImage_at(vec2 p) { return deskSample((deskFold(p) * 2.0 - 1.0) * screenEdge); }
+vec4 deskUnder(vec4 c, vec2 p) { return c + (1.0 - c.a) * deskSample(p); }`;
+const DESKTOP_UNITY = "float4 screenImage_at(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }";
 /** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
  * own は、いま描こうとしている、前のコマを覚える箱。それだけはコードを動かし、ほかの覚える箱は、描いておいた絵を読む */
 function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): string {
@@ -229,7 +262,7 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): st
   let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
-    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : a.role === "photo" ? `photo${i}_at` : a.role === "camera" ? `${a.name}_at` : w && `box${w.from}_${w.out}`;
+    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : a.role === "photo" ? `photo${i}_at` : a.role === "camera" || a.role === "desktop" ? `${a.name}_at` : w && `box${w.from}_${w.out}`;
     if (a.role === "uv") given.push("uv");
     else if (a.role === "out") given.push(`o_${a.name}`);
     else if (a.type === "image") {
@@ -293,7 +326,8 @@ const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0
   const wires = liveWires(g);
   const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => n.kind === "hlsl" && readsWindows(n.code));
   const camera = list.some((n) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "camera"));
-  return [...(windows ? [WINDOWS] : []), ...(camera ? [unity ? CAMERA_UNITY : SHADOW + CAMERA_LIVE] : []), ...list.map((n) => part(n, wires, past, unity, own))];
+  const desktop = list.some((n) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "desktop"));
+  return [...(desktop ? [unity ? DESKTOP_UNITY : DESK + DESKTOP_LIVE] : []), ...(windows ? [WINDOWS] : []), ...(camera ? [unity ? CAMERA_UNITY : SHADOW + CAMERA_LIVE] : []), ...list.map((n) => part(n, wires, past, unity, own))];
 };
 /** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る。own は、前のコマを覚える箱の、次の1コマを描くとき */
 export const unityParts = (g: Graph, id: number, own = 0) => partsOf(g, [id], false, true, own).join("\n");
@@ -307,8 +341,11 @@ vec4 finish(vec4 c) {
 }
 `;
 /** 画面に出す絵。opacity は、薄くして消すとき */
-export const screenShader = (g: Graph, w: Wire) => `${join(g, [w.from])}${FINISH}uniform float opacity;
-void main() { outColor = finish(box${w.from}_${w.out}(screenUv)) * opacity; }`;
+export const screenShader = (g: Graph, w: Wire) => {
+  const parts = join(g, [w.from]), c = `finish(box${w.from}_${w.out}(screenUv))`;
+  return `${parts}${FINISH}uniform float opacity;
+void main() { outColor = ${parts.includes("vec4 deskUnder(") ? `deskUnder(${c}, screenUv)` : c} * opacity; }`;
+};
 
 /** 前のコマを覚える箱の、次の1コマ。色の決まりに合わせずに、出した数のまま覚える。壊れた数（0 で割ったなど）は、残り続けないように止める */
 export const memoryShader = (g: Graph, n: Node) => `${join(g, [n.id], false, n.id)}
