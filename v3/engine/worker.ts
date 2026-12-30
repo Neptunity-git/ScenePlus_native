@@ -1,4 +1,5 @@
 // エフェクト1つを動かす Worker（ADR 0016 判断5）。使う人のコードは、ここでだけ動く。
+import { demoMove, type Seen } from "./camera";
 import { howOf, type Effect } from "./effect";
 import { cellOf, FILM, gridOf, LONGEST, planOf, SHEET, Thinner } from "./film";
 import { Gl, type Program } from "./gl";
@@ -158,7 +159,7 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false, windows: Rect[] = [], sound: Sound | null = null;
+let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false, windows: Rect[] = [], sound: Sound | null = null, camera: Seen | null = null;
 const hand = new Mouse();
 const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
@@ -192,7 +193,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, windows, sound: sound ?? demoSound(at.time), ...hand.at(now) }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, windows, sound: sound ?? demoSound(at.time), move: camera?.live ? camera.move : demoMove(at.time), camera: camera ?? undefined, ...hand.at(now) }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -232,7 +233,7 @@ async function shoot(effect: Effect, { at, width, height }: ShotSize) {
   await p.ready();
   p.restart();
   for (let t = 0, i = 1; t <= at; t += 1 / 60, i++) {
-    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, keyPlace: MIDDLE, endTime: 0, windows: DEMO, sound: demoSound(t), ...handOf(p, t) };
+    const clock: Clock = { time: t, keyTime: t, keyCount: 1, keyHeld: 1, keyPlace: MIDDLE, endTime: 0, windows: DEMO, sound: demoSound(t), move: demoMove(t), ...handOf(p, t) };
     if (t + 1 / 60 > at) p.paint(clock, 1);
     else if (!p.free) p.skip(clock);
     if (p.free || i % SIGN) continue;
@@ -277,7 +278,7 @@ async function film(effect: Effect) {
     const at = turn.tick(now), kept = s % (steps / fps) === 0;
     // 描くのは、残すコマだけ。前のコマに頼る絵は、間のコマも進めておく
     if (at) {
-      const clock: Clock = { ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: MIDDLE, sound: demoSound(at.time), ...handOf(p, t) };
+      const clock: Clock = { ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: MIDDLE, sound: demoSound(at.time), move: demoMove(at.time), ...handOf(p, t) };
       if (kept) p.paint(clock, at.opacity);
       else if (!p.free) p.skip(clock);
     }
@@ -362,6 +363,10 @@ function hear(m: ToWorker) {
       return;
     case "sound":
       sound = m.sound;
+      return;
+    case "camera":
+      camera?.frame?.close();
+      camera = m;
       return;
     case "hurry":
       return turn?.hurry(performance.now());

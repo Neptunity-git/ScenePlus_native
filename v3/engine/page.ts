@@ -5,19 +5,22 @@ import { boxOf, isPhoto, keeps, liveWires, nodeOf, onScreen, photoOf, returnsOf,
 import { PLACES } from "./keyplace";
 import { SAMPLE_PHOTO } from "./photo";
 import { KEY_MARK, missingKeys } from "./secrets";
-import { COPY, NEAR, memoryShader, readerShader, screenShader, VERTEX } from "./shader";
+import { COPY, NEAR, memoryShader, onlySample, readerShader, screenShader, VERTEX } from "./shader";
 import memoryJs from "./page/memory.js?raw";
 import mixedJs from "./page/mixed.js?raw";
 import needKeyJs from "./page/needkey.js?raw";
 import photoJs from "./page/photo.js?raw";
 import runJs from "./page/run.js?raw";
 import soloJs from "./page/solo.js?raw";
+import cameraJs from "./page/camera.js?raw";
 import soundJs from "./page/sound.js?raw";
 import windowsJs from "./page/windows.js?raw";
+import { readsCamera } from "./camera";
 import { readsSound } from "./sound";
 import { DEMO, LEDGES, ROUND, usesWindows } from "./windows";
 
 const lf = (s: string) => s.replace(/\r/g, "").trimEnd();
+const CAMERA = lf(cameraJs);
 const [MEMORY, MIXED, NEED_KEY, PHOTOS, RUN, SOLO, SOUND, WINDOWS] = [memoryJs, mixedJs, needKeyJs, photoJs, runJs, soloJs, soundJs, windowsJs].map(lf) as [string, string, string, string, string, string, string, string];
 /** HTML の <script> の中に置いても、途中で終わらないようにする */
 const inScript = (s: string) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
@@ -112,11 +115,11 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
     const own = photoOf(n);
     return { id: n.id, name: n.name, url: isPhoto(own) ? own : SAMPLE_PHOTO };
   });
-  const used = onScreen(e), solo = soloOf(e), touch = touchable(e), shaders: string[] = [], parts: string[] = [
+  const used = onScreen(e), solo = soloOf(e), touch = touchable(e), remembers = onScreen(e).some(keeps), shaders: string[] = [], parts: string[] = [
     `// ───── 変えて遊べる値。書き換えて保存し、ブラウザで開き直すと変わる ─────\n${table(VALUES, valueRows(e, used, !!solo))}`,
     `// ───── いつ出て、いつ消えるか ─────\n${table(HOW, howRows(e))}`,
   ];
-  const shader = (id: string, about: string, text: string) => shaders.push(`<!-- ${about} -->\n<script type="x-shader" id="shader-${id}">${readable(e, text)}\n</script>`);
+  const shader = (id: string, about: string, text: string) => shaders.push(`<!-- ${about} -->\n<script type="x-shader" id="shader-${id}">${readable(e, onlySample(text))}\n</script>`);
   if (solo) parts.push(`// ───── エフェクトのコード。ScenePlus+ で書いたものと同じ ─────\n${maker("作る", solo.code)}`, SOLO.replace("CALL", () => callOf(e, solo, true).call), ...(windows ? [windows] : []));
   else {
     shader("screen", "箱のコードをつないだもの。GPU が、画面の点ごとに色を計算する", screenShader(e, last));
@@ -130,17 +133,17 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
       if (read.length) shader(String(n.id), `「${inComment(n.name)}」に、線で届く数と色を計算する`, readerShader(e, read));
       return `  { 番号: ${n.id}, 絵: ${boxOf(n).outputs.some((o) => o.type === "image")}, 線の数: ${read.length}, 返す: {${gives.length ? ` ${gives.join(", ")} ` : ""}}, 作る: 作る_${n.id},\n    呼ぶ: (draw, ctx, 今, 届いた) => ${call} },`;
     });
-    parts.push(`// ───── ${touch ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
+    parts.push(`// ───── ${remembers ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
     parts.push(windows || "const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;  // ウィンドウの場所（windowTop）を使う箱があるときだけ、ここに見本のウィンドウが入る");
     parts.push(photos.length ? PHOTOS.replace("PHOTOS", () => photos.map((p) => p.id).join(", ")) : "const 画像 = {};  // 自分の画像を使う箱があるときだけ、ここで画像を読む");
-    if (touch) {
+    if (remembers) {
       shader("near", "覚えた絵の、どこに何かあるかの粗い地図を作る", NEAR);
       shader("copy", "覚えた絵を、ほかの箱がなめらかに読める形に写す", COPY);
       parts.push(MEMORY);
     }
   }
   parts.push(`const 触れる = ${touch};  // 触った所を覚える箱があるか。あるなら、出ている間は、なぞったり押したりして遊べる
-const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, placeTable(used), used.some((n) => readsSound(n.code)) ? SOUND : "const 音 = () => ({ loud: 0, low: 0, high: 0 });  // 音（soundPc・soundMic）を使う箱があるときだけ、ここに見本の拍子が入る", RUN);
+const 受け取る = {${catchesOf(e).filter((c) => c.by !== "left").map((c) => ` ${c.by}: true`).join(",")} };  // エフェクトが使うもの。right：右クリック、middle：ホイールクリック、wheel：ホイールを回す`, placeTable(used), used.some((n) => readsSound(n.code)) ? SOUND : "const 音 = () => ({ loud: 0, low: 0, high: 0 });  // 音（soundPc・soundMic）を使う箱があるときだけ、ここに見本の拍子が入る", used.some((n) => readsCamera(n.code)) ? CAMERA : "const カメラの動き = (time, w, h) => ({ x: w / 2, y: h / 2, power: 0 });  // カメラ（cameraMove）を使う箱があるときだけ、ここに見本の動きが入る", RUN);
   const body = inScript(parts.join("\n\n")), needsKey = missingKeys(body + shaders.join()).length > 0;
   return { html: `<!DOCTYPE html>
 ${card ? aboutBox(card.name) : ABOUT}

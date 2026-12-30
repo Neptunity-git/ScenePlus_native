@@ -112,10 +112,16 @@ pub struct Settings {
     /// 使うマイク。null なら、Windows でいつも使うことにしているもの
     #[serde(default)]
     pub mic: Option<String>,
+    /// カメラを、エフェクトに使ってよい（ADR 0057）
+    #[serde(default)]
+    pub see_camera: bool,
+    /// 使うカメラ（ブラウザの付けた番号）。null なら、いつものカメラ
+    #[serde(default)]
+    pub camera: Option<String>,
 }
 impl Default for Settings {
     fn default() -> Self {
-        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false, toolbox: ToolboxView::Beginner, hear_pc: false, hear_mic: false, mic: None }
+        Self { version: Self::VERSION, screen: None, toggle_key: ToggleKey::Ctrl, full_screen: false, toolbox: ToolboxView::Beginner, hear_pc: false, hear_mic: false, mic: None, see_camera: false, camera: None }
     }
 }
 
@@ -134,7 +140,7 @@ mod tests {
         let old = r#"{ "version": 1, "screen": "x", "toggleKey": "rightCtrl", "fullScreen": true }"#;
         let s: Settings = serde_json::from_str(old).unwrap();
         assert_eq!(s, Settings { screen: Some("x".into()), toggle_key: ToggleKey::RightCtrl, full_screen: true, ..Settings::default() });
-        assert!(!s.hear_pc && !s.hear_mic, "音は、許すまで聞かない");
+        assert!(!s.hear_pc && !s.hear_mic && !s.see_camera, "音とカメラは、許すまで使わない");
     }
     #[test]
     fn tidies_what_does_not_fit() {

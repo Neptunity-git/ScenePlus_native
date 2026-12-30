@@ -17,7 +17,7 @@ test("lastFrame という絵の入口があれば、覚える箱。線はつな�
   expect(keeps(trace)).toBe(true);
   expect(boxOf(trace).inputs.map((a) => a.name)).toEqual(["size", "stroke", "push", "undo", "burst", "scroll", "back", "blur", "drip"]);
   expect(portsOf(trace).map((a) => a.type)).not.toContain("image");
-  expect(PARTS.filter(keeps).map((p) => p.name)).toEqual(["触った跡", "積もる"]);
+  expect(PARTS.filter(keeps).map((p) => p.name)).toEqual(["動いた跡", "触った跡", "積もる"]);
   expect(keeps(hlsl("float4 a(float2 uv, sampler2D before) { return tex2D(before, uv); }"))).toBe(false);
   expect(boxOf(hlsl("float a(float2 uv, sampler2D lastFrame) { return tex2D(lastFrame, uv).a; }")).problem).toContain("絵1つだけ");
   expect(boxOf(hlsl("float4 a(float2 uv, sampler2D lastFrame, out float b) { b = 1.0; return tex2D(lastFrame, uv); }")).problem).toContain("絵1つだけ");

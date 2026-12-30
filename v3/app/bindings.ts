@@ -78,6 +78,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	cameraChosen: makeEvent<CameraChosen, CameraChosen>("camera-chosen"),
 	clearAll: makeEvent<ClearAll, ClearAll>("clear-all"),
 	effectRemoved: makeEvent<EffectRemoved, EffectRemoved>("effect-removed"),
 	effectSaved: makeEvent<EffectSaved, EffectSaved>("effect-saved"),
@@ -149,6 +150,12 @@ export type Busy = "no" |
  *  どのキーも、パネルが受け取って、そのエフェクトを出す（ADR 0039）
  */
 "making";
+
+/**  カメラを使ってよいか・どのカメラか（ADR 0057）。変わったら、透明な画面に知らせる */
+export type CameraChosen = {
+	ok: boolean,
+	id?: string | null,
+};
 
 /**  出ているエフェクトが使うもの（engine/effect.ts の catchesOf） */
 export type Catches = {
@@ -329,6 +336,7 @@ export type OverlayStart = {
 	effects: string[],
 	/**  使う人が作ったもの */
 	mine: Effect[],
+	camera: CameraChosen,
 	perf: boolean,
 };
 
@@ -379,6 +387,10 @@ export type Settings = {
 	hearMic?: boolean,
 	/**  使うマイク。null なら、Windows でいつも使うことにしているもの */
 	mic?: string | null,
+	/**  カメラを、エフェクトに使ってよい（ADR 0057） */
+	seeCamera?: boolean,
+	/**  使うカメラ（ブラウザの付けた番号）。null なら、いつものカメラ */
+	camera?: string | null,
 };
 
 /**  使う人が選んだ出し方（ADR 0012 判断1）。null のものは、コードを見て決める */

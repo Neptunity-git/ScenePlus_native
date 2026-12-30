@@ -3,10 +3,11 @@
 use crate::{pages, tools};
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
 use tauri::http::Response;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use webview2_com::{take_pwstr, WebResourceRequestedEventHandler};
+use webview2_com::{take_pwstr, PermissionRequestedEventHandler, WebResourceRequestedEventHandler};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use windows_core::{Interface, HSTRING, PWSTR};
 
@@ -39,12 +40,39 @@ pub fn browser_args() -> String {
     ]
     .join(" ")
 }
+/// 使う人が、カメラを許したか（ADR 0057）
+static CAMERA: AtomicBool = AtomicBool::new(false);
+pub fn allow_camera(ok: bool) {
+    CAMERA.store(ok, Relaxed);
+}
+/// カメラを開いてよい頼みか。アプリ自身のページからだけ。使う人のコードが動く小窓（fx.…）からは、許してあっても断る
+fn may_see(url: &str, ok: bool) -> bool {
+    ok && (url == "http://tauri.localhost" || url.starts_with("http://tauri.localhost/"))
+}
+/// カメラとマイクの頼みに、ブラウザの「許可しますか」を出さずに答える。透明な画面では、出ても押せないため。
+/// 答えを WebView2 に覚えさせない：設定でやめたら、次からは必ず断る
+fn answer(a: &ICoreWebView2PermissionRequestedEventArgs) -> windows_core::Result<()> {
+    unsafe {
+        let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+        a.PermissionKind(&mut kind)?;
+        if kind != COREWEBVIEW2_PERMISSION_KIND_CAMERA && kind != COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+            return Ok(());
+        }
+        let mut s = PWSTR::null();
+        a.Uri(&mut s)?;
+        let ok = kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA && may_see(&take_pwstr(s), CAMERA.load(Relaxed));
+        a.SetState(if ok { COREWEBVIEW2_PERMISSION_STATE_ALLOW } else { COREWEBVIEW2_PERMISSION_STATE_DENY })?;
+        a.cast::<ICoreWebView2PermissionRequestedEventArgs3>()?.SetSavesInProfile(false)
+    }
+}
 fn set(w: tauri::webview::PlatformWebview, note: bool) -> windows_core::Result<()> {
     unsafe {
         let env = w.environment();
         let view: ICoreWebView2_22 = w.controller().CoreWebView2()?.cast()?;
         let js = "for (const k of Object.getOwnPropertyNames(window)) if (/^(webkit)?RTC/.test(k)) delete window[k];";
         view.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(js), None)?;
+        let mut token = 0;
+        view.add_PermissionRequested(&PermissionRequestedEventHandler::create(Box::new(|_, a| a.map_or(Ok(()), |a| answer(&a)))), &mut token)?;
         view.AddWebResourceRequestedFilterWithRequestSourceKinds(
             &HSTRING::from("https://*"),
             COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
@@ -72,7 +100,6 @@ fn set(w: tauri::webview::PlatformWebview, note: bool) -> windows_core::Result<(
             };
             a.SetResponse(&r)
         }));
-        let mut token = 0;
         view.add_WebResourceRequested(&refuse, &mut token)
     }
 }
@@ -103,4 +130,17 @@ pub fn fx_page(app: &tauri::AppHandle, host: &str) -> Response<Vec<u8>> {
         .header("content-security-policy", csp)
         .body(page.unwrap_or_default())
         .expect("response")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_our_own_pages_may_see() {
+        assert!(may_see("http://tauri.localhost/", true));
+        assert!(!may_see("http://tauri.localhost/", false), "許すまでは断る");
+        for url in ["http://fx.boxes.localhost/", "http://fx.o-my-1.localhost/", "http://tauri.localhost.example/", "null", ""] {
+            assert!(!may_see(url, true), "{url}");
+        }
+    }
 }

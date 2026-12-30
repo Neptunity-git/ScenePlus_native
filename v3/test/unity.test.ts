@@ -113,7 +113,7 @@ test("名前に \" や改行や / があっても、コメントと名前から�
 test("キーやマウスを使う箱は、スクリプトが無いと決まった値になることを、ファイルに書く", () => {
   const withKey = ALL.map((e) => toUnity(e)).filter((r) => "shader" in r && r.shader.includes("スクリプトが無いときに、決まった値になるもの"));
   expect(withKey.length).toBeGreaterThan(5);
-  for (const r of ALL.map((e) => toUnity(e))) if ("fixed" in r) for (const f of r.fixed) expect(f).toMatch(/windowTop|soundPc/);
+  for (const r of ALL.map((e) => toUnity(e))) if ("fixed" in r) for (const f of r.fixed) expect(f).toMatch(/windowTop|soundPc|camera/);
 });
 
 test("Unity で確かめるためのファイルを置く（UNITY_OUT があるときだけ）", () => {

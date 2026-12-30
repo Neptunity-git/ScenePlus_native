@@ -51,6 +51,7 @@ import { SetBar } from "./panel/SetBar";
 import { copyBox, showBox, stateOf, useShelf } from "./editor/shelf";
 import { SettingsDialog } from "./panel/SettingsDialog";
 import { useHearing } from "./common/HearSound";
+import { useCamera } from "./common/SeeCamera";
 import { Prefs, type PrefsValue } from "./common/prefs";
 import { Tips } from "./common/Tips";
 import { named, namedAll } from "./editor/kinds";
@@ -732,7 +733,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
     setChosen({ id });
   };
   const shown = draft ? [draft.id] : !chosen ? [] : "id" in chosen ? [chosen.id] : b.effectsOn(board, chosen.code);
-  const hearing = useHearing(backend, monitor, settings, effects.filter((e) => shown.includes(e.id)), !!draft, dialog);
+  const seen = effects.filter((e) => shown.includes(e.id)), hearing = useHearing(backend, monitor, settings, seen, !!draft, dialog), camera = useCamera(monitor, settings, seen, !!draft, dialog);
   heardSound.current = hearing.hear;
   const saveSettings = (s: Settings) => {
     setSettings(s);
@@ -766,7 +767,7 @@ export function App({ backend, start }: { backend: Backend; start: PanelStart })
   const pickedNow: Picked = draft && picked && (box || ("wire" in picked && liveWires(draft).some((w) => sameWire(w, picked.wire)))) ? picked : null;
 
   return (
-    <EffectOf value={effectOf}><Lab value={lab}><Prefs value={{ settings, save: saveSettings, sound: hearing.now, mics: backend.microphones, trouble: soundTrouble }}>
+    <EffectOf value={effectOf}><Lab value={lab}><Prefs value={{ settings, save: saveSettings, sound: hearing.now, mics: backend.microphones, camera, trouble: soundTrouble }}>
     <div className={`panel${making ? " making" : ""}${dropping ? " dropping" : ""}`}>
       <Header backend={backend} engine={engine} full={settings.fullScreen} toggleKey={settings.toggleKey} making={isMaking} next={making ? "" : effectOf(nextMake().id)?.name ?? ""} onJump={jump} onSettings={() => setDialog(true)} />
       {making && draft ? (

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Backend, Link, Screen, Settings, ToggleKey, ToolboxView } from "../backend";
 import { MicPick } from "../common/HearSound";
+import { CamPick } from "../common/SeeCamera";
 import { VIEWS } from "../editor/kinds";
 import { tr } from "../common/tr";
 
@@ -39,6 +40,12 @@ export function SettingsDialog({ backend, version, onFail, settings, onSave, onR
         <label className="check"><input type="checkbox" checked={!!settings.hearMic} onChange={(e) => onSave({ ...settings, hearMic: e.target.checked })} />{tr("マイクの音")}</label>
         {settings.hearMic && <MicPick />}
         <p>{tr("使うのは、大きさ・低い音・高い音の3つの数だけです。録音も、送信もしません。聞くのは、音を使うエフェクトが動いている間と、この設定を開いている間だけです。")}</p>
+      </fieldset>
+      <fieldset>
+        <legend>{tr("カメラに映ったもので動くエフェクト")}</legend>
+        <label className="check"><input type="checkbox" checked={!!settings.seeCamera} onChange={(e) => onSave({ ...settings, seeCamera: e.target.checked })} />{tr("カメラを使ってよい")}</label>
+        {settings.seeCamera && <CamPick />}
+        <p>{tr("録画も、送信もしません。カメラを開くのは、カメラを使うエフェクトが動いている間と、この設定を開いている間だけです。")}</p>
       </fieldset>
       <div className="row">
         <button className="magenta" onClick={onReset}>{tr("割り当てを最初に戻す")}</button>

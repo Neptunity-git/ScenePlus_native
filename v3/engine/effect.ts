@@ -1,4 +1,5 @@
 // エフェクト1つの形と、出し方（ADR 0012 判断1）。
+import { readsCamera } from "./camera";
 import { boxOf, keeps, onScreen, shapeOf, stripComments, valueOf, type Graph } from "./graph";
 import type { Sky } from "./sky";
 
@@ -31,8 +32,8 @@ export function howOf(g: Graph & { html?: Html | null }, show: Show = {}): How {
   return { mode: show.mode ?? (usesClose ? "self" : "once"), seconds: show.seconds ?? (all.some(keeps) ? 8 : 3), outSeconds: show.out ?? 1, usesEnd, usesClose };
 }
 
-/** 触って遊べる：触った所を覚える箱が、画面につながっている（ADR 0049） */
-export const touchable = (g: Graph & { html?: Html | null }) => !g.html && onScreen(g).some(keeps);
+/** 触って遊べる：触った所を覚える箱が、画面につながっている（ADR 0049）。カメラの前の動きだけを覚える箱は、触っても変わらないので違う */
+export const touchable = (g: Graph & { html?: Html | null }) => !g.html && onScreen(g).some((n) => keeps(n) && (!readsCamera(n.code) || /\btouch\w*\s*\(/.test(stripComments(n.code))));
 
 /** エフェクトが受け取れる、マウスの操作 */
 export const CATCHES = { left: "左クリック", right: "右クリック", middle: "ホイールクリック", wheel: "ホイール" };

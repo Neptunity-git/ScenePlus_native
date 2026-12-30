@@ -6,13 +6,13 @@ import { freeName } from "../common/effects";
 
 /** プロフェッショナルビューの種類と、そこに入れる箱。どの箱も、どれか1つに入れる */
 const PRO = {
-  "pro-make": ["ジェネレーター", "生成", "image", "ripple dots shape gradation clouds rays stripes letters photo"],
-  "pro-sim": ["シミュレーション", "シム", "image", "trace pile"],
+  "pro-make": ["ジェネレーター", "生成", "image", "ripple dots shape gradation clouds rays stripes letters photo camera"],
+  "pro-sim": ["シミュレーション", "シム", "image", "trace pile cameraTrace"],
   "pro-move": ["トランスフォーム", "変形", "image", "move toKey tile kaleido"],
   "pro-warp": ["ディストーション", "ゆがみ", "image", "distort swirl shatter push"],
   "pro-post": ["ポストプロセッシング", "ポスト", "image", "glow split outline mosaic gray paint"],
   "pro-comp": ["合成・マスク", "合成", "image", "blend mask"],
-  "pro-input": ["入力", "入力", "number", "key keySpot pointer wheel sound"],
+  "pro-input": ["入力", "入力", "number", "key keySpot pointer wheel sound cameraMove"],
   "pro-anim": ["アニメーション", "アニメ", "number", "wave sequence counter gauge spring follow ending"],
   "pro-math": ["数値演算", "演算", "number", "calc range pick"],
   "pro-color": ["カラー", "カラー", "color", "rainbow mixColor trail nextColor"],
@@ -21,7 +21,7 @@ const PRO = {
 type Pro = keyof typeof PRO;
 /** プロフェッショナルビューでの、箱の名前。置いたときに、この名前が付く（あとから分け方を替えても、置いた箱の名前は変わらない） */
 const PRO_NAME: Record<string, string> = {
-  ripple: "リップル", dots: "パーティクル", shape: "シェイプ", clouds: "フラクタルノイズ", rays: "放射ライン", stripes: "ストライプ", letters: "テキスト", photo: "イメージ", trace: "ポインタートレイル", pile: "ウィンドウ堆積",
+  ripple: "リップル", dots: "パーティクル", shape: "シェイプ", clouds: "フラクタルノイズ", rays: "放射ライン", stripes: "ストライプ", letters: "テキスト", photo: "イメージ", camera: "カメラ入力", cameraTrace: "モーショントレイル", cameraMove: "モーション検出", trace: "ポインタートレイル", pile: "ウィンドウ堆積",
   move: "トランスフォーム", toKey: "キー位置に配置", distort: "タービュランス", kaleido: "カレイドスコープ", paint: "カラーオーバーレイ", glow: "グロー", shatter: "シャッター", split: "RGBスプリット", outline: "ストロークとシャドウ", tile: "タイリング", swirl: "ツイスト", mosaic: "ピクセレート", gray: "モノクローム",
   blend: "ブレンド", mask: "マスク", push: "ディスプレイスメント", key: "キートリガー", keySpot: "キーポジション", ending: "リリース", wave: "LFO", pointer: "ポインター", sound: "オーディオレベル", pick: "ピクセルサンプラー", calc: "演算", sequence: "シーケンス", counter: "ステップカウンター", range: "レンジ", gauge: "チャージ", spring: "スプリング", follow: "スムーズフォロー",
   rainbow: "HSVカラー", mixColor: "カラーミックス", trail: "カラーランプ", nextColor: "カラーサイクル", blank: "カスタムHLSL", blankJs: "カスタムJavaScript",

@@ -1,5 +1,6 @@
 // 作っている途中のものを、箱ごとの小さな絵にする係。作る画面を開いている間だけ、専用の Worker の中で動く。
 // 使う人のコードを、パネルの側で動かさないために、絵にしてから渡す（ADR 0016 判断5）。
+import { demoMove, type Move, type Seen } from "./camera";
 import { howOf, onlyValuesDiffer, type Effect } from "./effect";
 import { Gl, type Program } from "./gl";
 import { boxOf, liveWires, lookOf, mainType, nodeOf, type Node } from "./graph";
@@ -38,8 +39,10 @@ class Lab {
   private hand = new Mouse();
   /** 本物の音。null なら、見本の拍子 */
   private sound: Sound | null = null;
-  /** グラフに出すための、これまでの本物の音。あとから計算し直せないので、覚えておく */
-  private heard: { at: number; sound: Sound }[] = [];
+  /** 本物のカメラ。null なら、見本の人影 */
+  private camera: Seen | null = null;
+  /** グラフに出すための、これまでの本物の音と、カメラの動き。あとから計算し直せないので、覚えておく。見本で動かしているほうは null */
+  private heard: { at: number; sound: Sound | null; move: Move | null }[] = [];
   private startAt = performance.now();
   private next = 0;
   private odd = false;
@@ -65,6 +68,10 @@ class Lab {
     else if (m.t === "sound") {
       if (!m.sound || !this.sound) this.heard = [];
       this.sound = m.sound;
+    } else if (m.t === "camera") {
+      this.camera?.frame?.close();
+      if (m.live !== !!this.camera) this.heard = [];
+      this.camera = m.live ? m : null;
     } else if (m.t === "press") {
       this.hand.move(m.mouse);
       if (this.recheck) this.troubles.run.clear();
@@ -151,9 +158,9 @@ class Lab {
   };
   private run(now: number) {
     const net = this.net!, last = this.presses[0], at = this.turn!.tick(now);
-    const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, keyPlace: this.place, endTime: at?.endTime ?? 0, windows: DEMO, sound: this.sound ?? demoSound((now - this.startAt) / 1000), ...this.hand.at(now) };
-    if (this.sound) {
-      this.heard.push({ at: now, sound: this.sound });
+    const clock: Clock = { time: (now - this.startAt) / 1000, keyTime: last ? (now - last.at) / 1000 : 99, keyCount: this.count, keyHeld: this.held ? 1 : 0, keyPlace: this.place, endTime: at?.endTime ?? 0, windows: DEMO, sound: this.sound ?? demoSound((now - this.startAt) / 1000), move: this.camera?.move ?? demoMove((now - this.startAt) / 1000), camera: this.camera ?? undefined, ...this.hand.at(now) };
+    if (this.sound || this.camera) {
+      this.heard.push({ at: now, sound: this.sound, move: this.camera?.move ?? null });
       while (this.heard.length > 2 && this.heard[1]!.at < now - PAST_SECONDS * 1000) this.heard.shift();
     }
     for (const t of [...net.step(clock, ...WIDE), ...net.wrongs]) if (!this.troubles.run.has(t.box)) this.troubles.run.set(t.box, t);
@@ -176,20 +183,22 @@ class Lab {
     const ages = new Float32Array(8).fill(1e6), helds = new Float32Array(8);
     if (now === undefined) ages.forEach((_, i) => { ages[i] = clock.keyTime + i * BEAT; helds[i] = 0.35; });
     else this.presses.forEach((p, i) => { ages[i] = (now - p.at) / 1000; helds[i] = p.until === Infinity ? 1e6 : (p.until - p.at) / 1000; });
-    net.draw(program, clock, w, h, { opacity: 1, now: clock.time, countNow: clock.keyCount, "pressAge[0]": ages, "heldFor[0]": helds, ...this.soundPast(clock.time, now) });
+    net.draw(program, clock, w, h, { opacity: 1, now: clock.time, countNow: clock.keyCount, "pressAge[0]": ages, "heldFor[0]": helds, ...this.past(clock.time, now) });
     void createImageBitmap(this.gl.canvas, 0, H - h, w, h).then(done);
   }
 
-  /** これまでの音を、左はしが PAST_SECONDS 秒前、右はしがいまの、同じ間隔の点にする */
-  private soundPast(time: number, now?: number) {
-    const pc = new Float32Array(SOUND_POINTS * 4), mic = new Float32Array(SOUND_POINTS * 4), live = now !== undefined && this.sound ? this.heard : null;
+  /** これまでの音とカメラの動きを、左はしが PAST_SECONDS 秒前、右はしがいまの、同じ間隔の点にする */
+  private past(time: number, now?: number) {
+    const pc = new Float32Array(SOUND_POINTS * 4), mic = new Float32Array(SOUND_POINTS * 4), moves = new Float32Array(SOUND_POINTS * 4), live = now !== undefined && this.heard.length ? this.heard : null;
     for (let i = 0, k = 0; i < SOUND_POINTS; i++) {
       const ago = PAST_SECONDS * (1 - i / (SOUND_POINTS - 1));
       if (live) while (k < live.length - 1 && live[k + 1]!.at <= now! - ago * 1000) k++;
-      const s = live ? live[k]?.sound : demoSound(Math.max(time - ago, 0));
-      if (s) { pc.set(s.pc, i * 4); mic.set(s.mic, i * 4); }
+      const then = Math.max(time - ago, 0), s = live?.[k]!.sound ?? demoSound(then);
+      pc.set(s.pc, i * 4);
+      mic.set(s.mic, i * 4);
+      moves.set(live?.[k]!.move ?? demoMove(then), i * 4);
     }
-    return { "soundPcPast[0]": { four: pc }, "soundMicPast[0]": { four: mic } };
+    return { "soundPcPast[0]": { four: pc }, "soundMicPast[0]": { four: mic }, "cameraMovePast[0]": { four: moves } };
   }
 
   private look({ key, graph, node, shot }: Tile): Show {
@@ -225,13 +234,13 @@ const HITS = ["KeyG", "KeyP", "KeyZ", "KeyW", "Slash"];
 /** 見本用：決まった間隔でキーを叩き、マウスとホイールを回し、4.4秒ごとに終わりかけたことにする */
 function demoClock(time: number): Clock {
   const count = Math.floor(time / BEAT), keyTime = time - count * BEAT;
-  return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, keyPlace: placeOf(HITS[count % HITS.length]!, MIDDLE), endTime: Math.max((time % 4.4) - 3.3, 0), windows: DEMO, sound: demoSound(time), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)], touch: 1, wheel: TURNS * Math.sin(time * 1.6) };
+  return { time, keyTime, keyCount: count, keyHeld: keyTime < 0.35 ? 1 : 0, keyPlace: placeOf(HITS[count % HITS.length]!, MIDDLE), endTime: Math.max((time % 4.4) - 3.3, 0), windows: DEMO, sound: demoSound(time), move: demoMove(time), mouse: [0.5 + 0.45 * Math.sin(time * 2), 0.5 - 0.45 * Math.cos(time * 1.3)], touch: 1, wheel: TURNS * Math.sin(time * 1.6) };
 }
 /** 道具箱の絵の時計。past は、マウスを乗せてからの秒。素材は、4.4秒で消えるのと同じ間隔で、叩き直す。触った所を覚える箱がついていれば、お手本の指でなぞる */
 function tileClock(net: Net, shot: number | undefined, past: number): Clock {
   if (shot === undefined) return demoClock(STILL + past);
   const time = (shot + past) % 4.4;
-  return { time, keyTime: time, keyCount: 1 + Math.floor((shot + past) / 4.4), keyHeld: 0, keyPlace: MIDDLE, endTime: 0, windows: DEMO, sound: demoSound(time), ...(net.guided ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 }) };
+  return { time, keyTime: time, keyCount: 1 + Math.floor((shot + past) / 4.4), keyHeld: 0, keyPlace: MIDDLE, endTime: 0, windows: DEMO, sound: demoSound(time), move: demoMove(time), ...(net.guided ? guide(time) : { mouse: [0.5, 0.5], touch: 0, wheel: 0 }) };
 }
 /** 見本用：覚えておく箱を、初めから、止まっている絵の時刻まで動かして、いまの絵や値とグラフを作る */
 function* warm(net: Net, shot?: number): Generator<void> {

@@ -1,7 +1,7 @@
 // 音を使うエフェクト（ADR 0055）：聞いてよいかをたずねるところ・使うマイクを選ぶところ・届いている音の大きさ・本物の音を MONITOR に届けるところ。
 import { useContext, useEffect, useRef, useState, type RefObject } from "react";
 import type { Effect } from "../../engine/effect";
-import { onScreen, type Node } from "../../engine/graph";
+import { mainType, onScreen, type Node } from "../../engine/graph";
 import { hearsOf, hearsOfBox, QUIET, type Level, type Sound } from "../../engine/sound";
 import type { Backend, Mic, Settings } from "../backend";
 import type { MonitorHandle } from "./Monitor";
@@ -14,14 +14,12 @@ export function HearSound({ effect, node }: { effect: Effect; node?: Node }) {
   const PC = tr("PC で鳴っている音"), MIC = tr("マイクの音");
   const all = [...(needs.pc ? [PC] : []), ...(needs.mic ? [MIC] : [])], lacks = [...(needs.pc && !settings.hearPc ? [PC] : []), ...(needs.mic && !settings.hearMic ? [MIC] : [])];
   if (!all.length) return null;
-  // 許してあっても、つながっていなければ、画面では何も動かない。気づけるように知らせる
-  const loose = node && !onScreen(effect).some((n) => n.id === node.id) && <p className="loose">{tr("この箱は、まだ画面の絵につながっていません。● から線を引いて、ほかの箱の ● につないでください。")}</p>;
   if (lacks.length) return (
     <div className="hears off">
       <p>{tr`${lacks.join("と、")}に合わせて動くエフェクトです。いまは、見本の拍子で動かしています。`}</p>
       <button className="yellow" onClick={() => save({ ...settings, hearPc: settings.hearPc || needs.pc, hearMic: settings.hearMic || needs.mic })}>{tr`${lacks.join("と、")}を使ってよい`}</button>
       <p className="about">{tr("使うのは、大きさ・低い音・高い音の3つの数だけです。録音も、送信もしません。音を使うエフェクトが動いている間だけ聞きます。")}</p>
-      {loose}
+      <Loose effect={effect} node={node} />
     </div>
   );
   return (
@@ -29,9 +27,14 @@ export function HearSound({ effect, node }: { effect: Effect; node?: Node }) {
       <p>{tr`${all.join("と、")}に合わせて動きます。やめるときは、設定で変えられます。`}</p>
       {needs.pc && <Meter of="pc" label={PC} />}
       {needs.mic && <MicPick />}
-      {loose}
+      <Loose effect={effect} node={node} />
     </div>
   );
+}
+/** 許してあっても、つながっていなければ、画面では何も動かない。気づけるように知らせる */
+export function Loose({ effect, node }: { effect: Effect; node?: Node }) {
+  if (!node || onScreen(effect).some((n) => n.id === node.id)) return null;
+  return <p className="loose">{mainType(node) === "image" ? tr("この箱は、まだ画面につながっていません。■ から線を引いて、「画面」か、ほかの箱の ■ につないでください。") : tr("この箱は、まだ画面の絵につながっていません。● から線を引いて、ほかの箱の ● につないでください。")}</p>;
 }
 
 /** いま届いている音の大きさ。エフェクトに渡しているものと、同じ数 */

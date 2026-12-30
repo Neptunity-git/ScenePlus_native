@@ -1,5 +1,6 @@
 // エフェクトを並べて動かす側。箱専用の小窓を1枚持ち、出す・止める・片付けるを頼む（ADR 0012 判断2）。
 // 透明な画面と、パネルの中の見本（MONITOR・一覧の絵）の両方で使う。Tauri の機能は使わない。
+import type { Seen } from "./camera";
 import { onlyValuesDiffer, shotOf, type Effect } from "./effect";
 import type { FilmPart } from "./film";
 import { placeOf } from "./keyplace";
@@ -99,8 +100,8 @@ export class Stage {
     this.pages.destroy();
     this.box.remove();
   }
-  private send(m: ToBoxes) {
-    void this.ready.then(() => this.frame.contentWindow?.postMessage(m, "*"));
+  private send(m: ToBoxes, move: Transferable[] = []) {
+    void this.ready.then(() => this.frame.contentWindow?.postMessage(m, "*", move));
   }
   private use(id: string) {
     const effect = this.effects.get(id);
@@ -183,6 +184,10 @@ export class Stage {
   /** 鳴っている音。null なら、見本の拍子で動かす */
   sound(sound: Sound | null) {
     this.send({ t: "sound", sound });
+  }
+  /** カメラに映ったもの。frame は、渡したら、こちらでは使えなくなる */
+  camera(seen: Seen) {
+    this.send(seen, seen.frame ? [seen.frame] : []);
   }
   /** 出ているものを、すぐに消す。選ばなければ、全部 */
   clear(only?: string[]) {

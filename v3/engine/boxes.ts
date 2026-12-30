@@ -1,6 +1,7 @@
 // 箱のエフェクト専用の小窓の中（1枚だけ置く。ADR 0016 判断5）。エフェクトごとに Worker を1つ動かす。
 // この中は隔離してある（sandbox・CSP）。外とは postMessage でだけ話す。
 import type { FromBoxes, FromWorker, SoundHeard, Stat, ToBoxes, ToWorker, WindowsMoved } from "./messages";
+import { SAMPLE, usesCamera, type Seen } from "./camera";
 import type { Effect } from "./effect";
 import { lookOf } from "./graph";
 import type { Mended } from "./shader";
@@ -14,6 +15,8 @@ let size = { width: 1, height: 1 };
 let windows: WindowsMoved = { t: "windows", rects: [] };
 /** 鳴っている音。同じく、叩いたときに渡す */
 let sound: SoundHeard = { t: "sound", sound: null };
+/** カメラの、いちばん新しいコマ。同じく、叩いたときに渡す */
+let camera: Seen = SAMPLE;
 const tell = (m: FromBoxes, move: Transferable[] = []) => parent.postMessage(m, "*", move);
 // data: の住所で作ると、Worker ごとに別の持ち主の扱いになり、互いに話せない（blob: だと話せてしまう）
 const newWorker = () => new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(workerCode));
@@ -124,7 +127,7 @@ function endFilm(n: number, fail?: string) {
 }
 
 // ───── 作っている途中のものを、箱ごとの小さな絵にする係。作る画面を開いている間だけ動かす ─────
-let lab: { worker: Worker; askedAt: number; look: string } | null = null;
+let lab: { worker: Worker; askedAt: number; look: string; /** カメラを使う箱がある */ sees: boolean } | null = null;
 /** 固まったときの中身。同じものは、もう動かさない */
 let stuck = "";
 function closeLab() {
@@ -137,7 +140,7 @@ function toLab(m: Extract<ToBoxes, { t: "lab" }>["m"]) {
   if (look !== null && look === stuck) return;
   if (!lab && (look !== null || m.t === "tiles")) {
     const worker = newWorker();
-    lab = { worker, askedAt: 0, look: "" };
+    lab = { worker, askedAt: 0, look: "", sees: false };
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
       if (data.t === "pong") { if (lab) lab.askedAt = 0; }
       else if (data.t === "lab") tell({ t: "lab", m: data.m }, "face" in data.m ? [data.m.face] : []);
@@ -145,6 +148,10 @@ function toLab(m: Extract<ToBoxes, { t: "lab" }>["m"]) {
   }
   if (lab && look !== null) lab.look = look;
   lab?.worker.postMessage({ t: "lab", m } satisfies ToWorker);
+  if (!lab || m.t !== "open") return;
+  const saw = lab.sees;
+  lab.sees = usesCamera(m.effect, true);
+  if (lab.sees && !saw) lab.worker.postMessage({ t: "lab", m: camera } satisfies ToWorker);
 }
 
 addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
@@ -167,10 +174,18 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
     sound = m;
     return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
   }
+  if (m.t === "camera") {
+    // 1コマは大きいので、使うものにだけ、写しを配る
+    camera.frame?.close();
+    camera = m;
+    boxes.forEach((b) => b.on && usesCamera(b.effect) && b.worker.postMessage(m satisfies ToWorker));
+    if (lab?.sees) lab.worker.postMessage({ t: "lab", m } satisfies ToWorker);
+    return;
+  }
   const b = boxes.get(m.id);
   if (!b) return m.t === "press" ? tell({ t: "off", id: m.id }) : undefined;
   if (m.t === "press") {
-    if (!b.on) for (const now of [windows, sound]) b.worker.postMessage(now satisfies ToWorker);
+    if (!b.on) for (const now of [windows, sound, ...(usesCamera(b.effect) ? [camera] : [])]) b.worker.postMessage(now satisfies ToWorker);
     b.on = true;
     b.canvas.style.zIndex = String(++front); // あとから叩かれたものほど手前。1つのキーに重ねたものは、重ねた順に届く
   }
