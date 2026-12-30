@@ -938,9 +938,10 @@ async function ask() {
   check("気になるところを、AI に直してもらう文にできる", (await copied()).includes("もとのお願い：\n叩くとハートが出る") && (await copied()).includes("前の答え：\n```\n// 名前: どきどきハート") && (await copied()).includes("- " + (await text(".found li")) + "\n\n## 答えの形\n"), (await copied()).slice(-400));
   await shot("40-ask");
   await start.click();
+  await until(() => document.querySelectorAll(".wires .line").length === 3); // 遅い PC では、線が引かれるまで間がある
   await page.waitForTimeout(700);
   await page.locator(".monitor .view").click();
-  check("箱に分かれて並び、すぐ動く", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await title()) === "どきどきハート" && (await painted()) > 0.05, [await title(), await painted()]);
+  check("箱に分かれて並び、すぐ動く", (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await title()) === "どきどきハート" && (await painted()) > 0.05, [await title(), await painted(), await page.locator(".node").count(), await page.locator(".wires .line").count()]);
   await shot("41-asked");
   await open("AI に頼む");
   await page.getByLabel("変えたいところ").fill("ゆっくりにして");
@@ -976,7 +977,7 @@ async function ask() {
   await shot("42-ask-box");
   check("線がそのままなら、何も言わない", (await page.locator(".found li").count()) === 0 && (await text(".found")).includes("新しいコードが読めました"), await text(".found"));
   await open("この答えで、箱を変える");
-  await page.waitForTimeout(500);
+  await page.waitForFunction(() => document.querySelector("[aria-label=箱のコード]")?.value.includes("* 0.9"), null, { timeout: 5000 }).catch(() => {}); // 遅い PC では、欄に届くまで間がある
   check("その箱だけが変わる", (await code.inputValue()).includes("* 0.9") && (await page.locator(".node").count()) === 4 && (await page.locator(".wires .line").count()) === 3 && (await page.locator(".trouble").count()) === 0, await text(".trouble"));
   await open("戻す");
   const back = await page.waitForFunction((s) => document.querySelector("[aria-label=箱のコード]")?.value === s, old, { timeout: 3000 }).then(() => true, () => false); // 欄に届くまで、少し間がある
@@ -1019,7 +1020,8 @@ async function askMaterial() {
   await shot("43-ask-material");
   await use.click();
   await page.locator(".makebar").waitFor();
-  await page.waitForTimeout(1500);
+  for (let i = 0; i < 20 && (await painted()) <= 0.3; i++) await page.waitForTimeout(300); // 描く準備が済むまで、間がある
+  await page.waitForTimeout(500);
   const code = page.getByLabel("箱のコード"), now = await code.inputValue();
   check("作ってもらった素材が、選ばれた状態で開いて動く", (await text(".node.picked .head b")) === "溶岩" && (await page.getByLabel("エフェクトの名前").inputValue()) === "溶岩" && (await painted()) > 0.3 && (await page.locator(".trouble").count()) === 0, [await painted(), await text(".trouble")]);
   check("使った道具が足され、書き方の違いは、コードのほうが直っている", now.includes("float3 cells(float2 p) {") && now.includes("float3 base = float3(") && now.includes("float3 q = frac(float3(") && now.includes("float i = float(i_n);") && now.includes("= #ff5a08：") && !now.includes("float stars("), now);
