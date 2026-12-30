@@ -72,7 +72,7 @@ export const PARTS: Part[] = [
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("make", "photo", "画像", photo, "写真 ロゴ イラスト ファイル 自分の PNG JPEG"),
-  of("make", "desktop", "画面", desktop, "デスクトップ スクリーン 取り込み キャプチャ 歪み ゆがめる"),
+  of("make", "desktop", "画面を撮る", desktop, "画面 デスクトップ スクリーン 取り込み キャプチャ 歪み ゆがめる"),
   of("make", "camera", "カメラ", camera, "映像 自分 顔 Web カメラ ウェブカメラ 鏡 ワイプ 実写 ビデオ"),
   { ...of("make", "cameraTrace", "動いた跡", cameraTrace, "手を振る 体 動き ジェスチャー Web カメラ 覚える"), shot: 1.4 },
   of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
@@ -118,7 +118,7 @@ export const PARTS: Part[] = [
   of("own", "blankJs", "からの箱（JavaScript）", blankJs, "", "js"),
 ];
 /** 初めから入っている素材を、箱として使うときの形。道具箱では「素材」に並ぶ */
-export const MATERIALS: Part[] = SAMPLES.map((s) => ({ id: s.id, name: s.name, cat: "make", kind: stuffOf(s).kind, code: stuffOf(s).code, also: "素材", shot: s.shot }));
+export const MATERIALS: Part[] = SAMPLES.map((s) => ({ id: s.id, name: stuffOf(s).name, cat: "make", kind: stuffOf(s).kind, code: stuffOf(s).code, also: "素材 " + s.name, shot: s.shot }));
 export const partOf = (id: string) => PARTS.find((p) => p.id === id);
 /** もとにした箱のコード。元に戻すときに使う */
 export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string } | null {
@@ -127,7 +127,7 @@ export function firstCodeOf(n: Pick<Node, "base">): { kind: Kind; code: string }
 
 // ───── 道具箱の小さな絵：箱を1つだけ動かして見せるための、箱と線 ─────
 /** 絵を受け取る箱に、見本として渡す箱（書いていなければ、図形・波紋の順） */
-const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:pick": ["ripple"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"], "sample:lake": ["pond"] };
+const FEED: Record<string, string[]> = { "box:kaleido": ["dots"], "box:pick": ["ripple"], "box:mask": ["gradation", "shape"], "box:push": ["ripple", "shape"], "box:split": ["letters"], "box:distort": ["ripple"], "box:swirl": ["stripes"], "box:gray": ["gradation"], "sample:frost": ["trace"], "sample:moss": ["trace"], "sample:forge": ["trace"], "sample:snow": ["pile"], "sample:petals": ["pile"], "sample:lake": ["pond", "desktop"], "sample:hole": ["desktop"], "sample:smash": ["desktop"] };
 /** 初めの値のままでは違いが見えない箱の、見本用の値。move は、ゆらぎで動かす値 [名前, 0 のとき, 1 のとき] */
 const TRY: Record<string, { values?: Record<string, Value>; move?: [string, number, number] }> = {
   "box:move": { values: { size: 0.8 }, move: ["x", -1, 1] }, "box:glow": { values: { size: 0.2 }, move: ["power", 0.5, 4] }, "box:shape": { move: ["turn", 0, 1] }, "box:gauge": { values: { up: 0.45, down: 0.15 } },

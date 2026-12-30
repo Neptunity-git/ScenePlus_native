@@ -9,12 +9,18 @@ import { SAMPLES, SCREENS, stuffOf } from "../engine/samples";
 import { screenShader } from "../engine/shader";
 import { toUnity } from "../engine/unity";
 
-const plain: Effect = { id: "x", name: "x", ...single("画面", partOf("box:desktop")!.code, "box:desktop", "hlsl") };
+const plain: Effect = { id: "x", name: "x", ...single("画面を撮る", partOf("box:desktop")!.code, "box:desktop", "hlsl") };
 
-test("画面の絵を使うのは、「画面」の箱と、3つの素材だけ。線はつなげない", () => {
-  expect(PARTS.filter((p) => readsDesktop(p.code)).map((p) => p.name)).toEqual(["画面"]);
+test("画面の絵を読むのは、「画面を撮る」の箱だけ。3つの素材は、その絵を受け取る（ほかの絵もつなげる）", () => {
+  expect(PARTS.filter((p) => readsDesktop(p.code)).map((p) => p.name)).toEqual(["画面を撮る"]);
   expect(SAMPLES.filter((s) => usesDesktop(s))).toEqual(SCREENS);
-  for (const s of SCREENS) expect(boxOf(stuffOf(s)).inputs.map((a) => a.name)).not.toContain("screenImage");
+  for (const s of SCREENS) {
+    const stuff = stuffOf(s), wire = s.wires.find((w) => w.to === stuff.id && w.slot === "picture");
+    expect(readsDesktop(stuff.code), s.name).toBe(false);
+    expect(boxOf(stuff).inputs.map((a) => a.name)).toContain("picture");
+    expect(s.nodes.find((n) => n.id === wire?.from)?.base).toBe("box:desktop");
+    expect(usesDesktop({ ...s, wires: s.wires.filter((w) => w !== wire) }), "画面を外せば、撮らない").toBe(false);
+  }
   expect(readsDesktop("// screenImage のこと")).toBe(false);
 });
 test("画面につながっていなければ撮らない。HTML のエフェクトのためにも撮らない", () => {
