@@ -1,5 +1,6 @@
 // 使う人の画像（ADR 0054）：選んだファイルを、箱の値に入れる形（data: の文字）にする。
 import { PHOTO, photoOf, takesPhoto, type Node } from "../../engine/graph";
+import { tr } from "./tr";
 
 /** 長いほうの辺の、いちばん多い点の数。これより大きい写真は、縮めて入れる */
 const MOST = 1280;
@@ -32,7 +33,7 @@ export async function readPhoto(file: File): Promise<string> {
     const webp = paper.toDataURL("image/webp", 0.92), png = paper.toDataURL("image/png");
     return png.length < webp.length * 1.5 ? png : webp;
   } catch {
-    throw new Error("この画像は読めませんでした。PNG・JPEG・WebP・GIF・SVG のどれかで試してください");
+    throw new Error(tr("この画像は読めませんでした。PNG・JPEG・WebP・GIF・SVG のどれかで試してください"));
   } finally {
     URL.revokeObjectURL(from);
   }
@@ -40,7 +41,7 @@ export async function readPhoto(file: File): Promise<string> {
 /** Unity が読める PNG にする */
 export async function pngOf(url: string): Promise<Uint8Array<ArrayBuffer>> {
   const img = await load(url), blob = await new Promise<Blob | null>((ok) => draw(img, img.naturalWidth, img.naturalHeight).toBlob(ok, "image/png"));
-  if (!blob) throw new Error("画像を PNG にできませんでした");
+  if (!blob) throw new Error(tr("画像を PNG にできませんでした"));
   return new Uint8Array(await blob.arrayBuffer());
 }
 /** 箱を作り直しても（生成AI に全体を変えてもらったときなど）、選んであった画像を引き継ぐ。同じ名前の箱から。無ければ、前に画像が1枚だけのときは、それを使う */

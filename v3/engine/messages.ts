@@ -3,6 +3,7 @@ import type { Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
 import type { Mended, Trouble } from "./shader";
+import type { Sound } from "./sound";
 import type { Hand } from "./touch";
 import type { Rect } from "./windows";
 
@@ -18,6 +19,7 @@ export type ToLab =
   | { t: "press"; key: string; mouse: At }
   | { t: "release"; key: string }
   | Moved
+  | SoundHeard
   /** 道具箱の絵を作る。node は、見せる箱 */
   | { t: "tiles"; list: Tile[] }
   /** マウスを乗せている間だけ、道具箱の絵を動かす */
@@ -32,6 +34,8 @@ export type FromLab =
 
 /** 開いているウィンドウの場所が変わった */
 export type WindowsMoved = { t: "windows"; rects: Rect[] };
+/** 鳴っている音が変わった。null なら、本物は聞かずに、見本の拍子で動かす */
+export type SoundHeard = { t: "sound"; sound: Sound | null };
 
 /** Worker へ */
 export type ToWorker =
@@ -49,6 +53,7 @@ export type ToWorker =
   | { t: "release" }
   | Moved
   | WindowsMoved
+  | SoundHeard
   | { t: "hurry" }
   | { t: "stop" }
   | { t: "ping" };
@@ -79,6 +84,7 @@ export type ToBoxes =
   | { t: "lab"; m: ToLab | { t: "close" } }
   | Moved
   | WindowsMoved
+  | SoundHeard
   | { t: "press"; id: string; mouse: At; place: At; at: number }
   | { t: "release" | "hurry" | "stop"; id: string };
 /** 小窓から */

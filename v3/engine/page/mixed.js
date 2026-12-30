@@ -3,6 +3,7 @@ const canvas = document.querySelector("#screen"), gl = canvas.getContext("webgl2
 if (!gl) throw new Error("このブラウザでは、シェーダー（WebGL2）が使えません");
 const 出た = {};   // JavaScript の箱が、最後に return で返した数と色
 
+const 三つの数 = ({ loud, low, high }) => [loud, low, high];
 const 間の数 = (a, b, t) => a + (b - a) * t;
 const 色の文字 = (c) => "#" + [0, 1, 2].map((i) => Math.round(Math.min(Math.max(c[i], 0), 1) * 255).toString(16).padStart(2, "0")).join("");
 const ペン = document.createElement("canvas").getContext("2d");
@@ -80,7 +81,7 @@ const 最初から = () => {
 };
 const 描く = (今, 濃さ) => {
   const { width, height } = canvas, { time, endTime, keyCount, keyHeld } = 今;
-  const 渡す = { time, endTime, keyCount, keyHeld, keyTime: Math.min(今.keyTime, 99), mouse: [今.mouse.x / 今.w, 1 - 今.mouse.y / 今.h], keyPlace: [今.keyPlace.x / 今.w, 1 - 今.keyPlace.y / 今.h], mouseWheel: 今.mouseWheel, screenEdge: [今.w / 720, 今.h / 720], opacity: 濃さ, ...画像, ...ウィンドウのふち(今.w / 720, 今.h / 720) };
+  const 渡す = { time, endTime, keyCount, keyHeld, keyTime: Math.min(今.keyTime, 99), mouse: [今.mouse.x / 今.w, 1 - 今.mouse.y / 今.h], keyPlace: [今.keyPlace.x / 今.w, 1 - 今.keyPlace.y / 今.h], mouseWheel: 今.mouseWheel, soundPc: 三つの数(今.soundPc), soundMic: 三つの数(今.soundMic), screenEdge: [今.w / 720, 今.h / 720], opacity: 濃さ, ...画像, ...ウィンドウのふち(今.w / 720, 今.h / 720) };
   for (const 箱 of 箱の一覧) if (箱.絵) 渡す[`tex${箱.番号}`] = 箱.texture;
   for (const 箱 of 箱の一覧) {
     if (箱.覚える) { 進める(箱, 今, 渡す); continue; }   // 前のコマを覚える箱があるときだけ、「進める」が下に書いてある

@@ -6,12 +6,13 @@ import { Memory, Pace } from "./memory";
 import type { At } from "./messages";
 import { SAMPLE_PHOTO } from "./photo";
 import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
+import { named, QUIET, type Sound } from "./sound";
 import type { Hand } from "./touch";
 import { floorOf, footing, ledgesOf, readsWindows, usesWindows, type Rect } from "./windows";
 
 /** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1。touch は、触った所を覚える箱だけが使う */
 /** keyPlace：最後に叩いたキーの場所（keyplace.ts） */
-export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number; /** 開いているウィンドウ（windows.ts）。手前から順。無ければ、画面の下だけ */ windows?: readonly Rect[] } & Hand;
+export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number; /** 開いているウィンドウ（windows.ts）。手前から順。無ければ、画面の下だけ */ windows?: readonly Rect[]; /** 鳴っている音（sound.ts）。無ければ、何も鳴っていない */ sound?: Sound } & Hand;
 
 type Draw = (...args: unknown[]) => unknown;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -85,7 +86,7 @@ export class JsBox {
     this.rects = rects;
     const given: Record<string, unknown> = {
       ctx, w, h, time: clock.time, dt: Math.min(Math.max(clock.time - this.last, 0), 0.1), keyTime: clock.keyTime, keyCount: clock.keyCount, keyHeld: clock.keyHeld,
-      mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, keyPlace: { x: clock.keyPlace[0] * w, y: clock.keyPlace[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; }, ...ground,
+      mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, soundPc: named((clock.sound ?? QUIET).pc), soundMic: named((clock.sound ?? QUIET).mic), keyPlace: { x: clock.keyPlace[0] * w, y: clock.keyPlace[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; }, ...ground,
     };
     this.last = clock.time;
     this.take(this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : wired[a.name] ?? valueOf(node, a)))));
@@ -260,7 +261,7 @@ export class Net {
   /** シェーダーの uniform の名前から、入れるものを引く */
   private giver(clock: Clock, width: number, height: number): (name: string) => Given {
     const { w, h } = logicalSize(width, height);
-    const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, screenEdge: [w / 720, h / 720] };
+    const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, soundPc: (clock.sound ?? QUIET).pc, soundMic: (clock.sound ?? QUIET).mic, screenEdge: [w / 720, h / 720] };
     return (name) => {
       if (name === "windowLedge[0]") return { four: ledgesOf(clock.windows ?? [], w / 720, h / 720) };
       if (name === "windowFloor") return floorOf(clock.windows ?? [], h / 720);

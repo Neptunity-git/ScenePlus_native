@@ -7,6 +7,7 @@ import { CodeArea, isKeyword } from "../code/CodeArea";
 import { shortUrl, toolsIn } from "../ask/html";
 import { Row, Slider, type Edit } from "./Make";
 import type { MonitorHandle } from "../common/Monitor";
+import { tr } from "../common/tr";
 
 /** 足りない道具を調べ直す回数 */
 const ROUNDS = 6;
@@ -17,7 +18,7 @@ export function useTools(backend: Backend, monitor: RefObject<MonitorHandle | nu
   told.current = onDone;
   const bring = useCallback(async (e: Effect) => {
     setTaking(e.id);
-    say("道具（three.js など）を、この PC に取り込んでいます…");
+    say(tr("道具（three.js など）を、この PC に取り込んでいます…"));
     const got = new Set<string>(), failed = new Map<string, string>(), take = async (html: string | null) => {
       const t = await backend.takeTools(html);
       t.got.forEach((u) => { got.add(u); failed.delete(u); });
@@ -32,9 +33,9 @@ export function useTools(backend: Backend, monitor: RefObject<MonitorHandle | nu
         if (!(await take(null))) break;
       }
       const [first] = failed;
-      say(first ? `取り込めない道具がありました：${shortUrl(first[0])}（${first[1]}）` : got.size ? `道具を取り込みました（ファイル ${got.size}つ）。もう、ネットが無くても動きます` : "道具は、もう全部取り込んであります");
+      say(first ? tr`取り込めない道具がありました：${shortUrl(first[0])}（${first[1]}）` : got.size ? tr`道具を取り込みました（ファイル ${got.size}つ）。もう、ネットが無くても動きます` : tr("道具は、もう全部取り込んであります"));
     } catch (why) {
-      say(`道具を取り込めませんでした：${(why as Error).message}`);
+      say(tr`道具を取り込めませんでした：${(why as Error).message}`);
     } finally {
       await backend.watchTools(false).catch(() => {});
       setTaking(null);
@@ -60,7 +61,7 @@ export function HtmlCode({ effect, notes, onText }: { effect: Mine; notes: PageN
   useEffect(() => () => send(now.current), []);
   const bad = new Set(notes.filter((n) => n.is === "error" && n.line > 0).map((n) => n.line));
   return <>
-    <div className="codehead"><b>HTML</b><span>書き換えると、すぐに開き直します（{text.split("\n").length}行）</span></div>
+    <div className="codehead"><b>HTML</b><span>{tr("書き換えると、すぐに開き直します（")}{text.split("\n").length}{tr("行）")}</span></div>
     {text.length <= LONG ? <CodeArea label="HTML" text={text} bad={bad} paint={(t) => (isKeyword(t.text) ? "word" : undefined)} suggest={() => null} onType={setText} onCalm={() => send(now.current)} />
       : <textarea className="longcode" aria-label="HTML" spellCheck={false} wrap="off" value={text} onBlur={() => send(text)}
         onChange={(e) => { const s = e.target.value; setText(s); clearTimeout(timer.current); timer.current = window.setTimeout(() => send(s), CALM); }} />}
@@ -82,23 +83,23 @@ export function HtmlPanel({ effect, notes, taking, onEdit, onTakeTools }: Props)
   const missing = notes.filter((n) => n.is === "missing" && !blocked.includes(host(n))), wrong = notes.filter((n) => n.is === "error");
   return (
     <div className="box htmlpanel">
-      <h2>出し方</h2>
-      <select aria-label="出し方" value={how.mode} onChange={(e) => show({ mode: e.target.value as Mode }, "出し方")}>
-        {(Object.keys(MODES) as Mode[]).filter((m) => m !== "self" || how.usesClose).map((m) => <option key={m} value={m}>{MODES[m]}</option>)}
+      <h2>{tr("出し方")}</h2>
+      <select aria-label={tr("出し方")} value={how.mode} onChange={(e) => show({ mode: e.target.value as Mode }, "出し方")}>
+        {(Object.keys(MODES) as Mode[]).filter((m) => m !== "self" || how.usesClose).map((m) => <option key={m} value={m}>{tr(MODES[m])}</option>)}
       </select>
-      {how.mode === "once" && <Row arg={{ name: "", label: "消えるまでの秒", tip: "最後に叩いてから、消え始めるまで" }}><Slider label="消えるまでの秒" min={0.5} max={60} value={how.seconds} onChange={(seconds) => show({ seconds }, "秒")} /></Row>}
+      {how.mode === "once" && <Row arg={{ name: "", label: tr("消えるまでの秒"), tip: tr("最後に叩いてから、消え始めるまで") }}><Slider label={tr("消えるまでの秒")} min={0.5} max={60} value={how.seconds} onChange={(seconds) => show({ seconds }, "秒")} /></Row>}
       <label className="check"><input type="checkbox" checked={effect.html!.clear} onChange={(e) => onEdit((now) => ({ ...now, html: { ...now.html!, clear: e.target.checked } }), "背景")} />
-        <span><b>ページの背景を透明にする</b>うしろのデスクトップが見えます。canvas で塗ってある背景は、消えません</span></label>
-      {wrong.length > 0 && <><h2>うまく動かないところ</h2>{wrong.slice(0, 4).map((n, i) => <p key={i} className="trouble">{n.line > 0 && `${n.line}行目：`}{n.text}</p>)}</>}
-      {blocked.length > 0 && <p className="about">外と通信しようとしたので、止めました（{blocked.slice(0, 3).join("、")}）。エフェクトは、外と通信できません。何もしなくて大丈夫です。</p>}
+        <span><b>{tr("ページの背景を透明にする")}</b>{tr("うしろのデスクトップが見えます。canvas で塗ってある背景は、消えません")}</span></label>
+      {wrong.length > 0 && <><h2>{tr("うまく動かないところ")}</h2>{wrong.slice(0, 4).map((n, i) => <p key={i} className="trouble">{n.line > 0 && tr`${n.line}行目：`}{n.text}</p>)}</>}
+      {blocked.length > 0 && <p className="about">{tr`外と通信しようとしたので、止めました（${blocked.slice(0, 3).join("、")}）。エフェクトは、外と通信できません。何もしなくて大丈夫です。`}</p>}
       {(tools.length > 0 || taking || missing.length > 0) && <>
-        <h2>取り込んだ道具</h2>
-        {taking ? <p className="about" role="status">道具を取り込んでいます…</p> : <>
+        <h2>{tr("取り込んだ道具")}</h2>
+        {taking ? <p className="about" role="status">{tr("道具を取り込んでいます…")}</p> : <>
           <ul>{tools.slice(0, 8).map((u) => <li key={u}>{shortUrl(u)}</li>)}</ul>
-          {missing.length > 0 ? <p className="trouble">読めなかったもの：{missing.slice(0, 4).map((n) => shortUrl(n.text)).join("、")}</p> : <p className="about">この PC にしまってあるので、ネットが無くても動きます。</p>}
-          <button className="small" onClick={onTakeTools}>もう一度取り込む</button></>}
+          {missing.length > 0 ? <p className="trouble">{tr`読めなかったもの：${missing.slice(0, 4).map((n) => shortUrl(n.text)).join("、")}`}</p> : <p className="about">{tr("この PC にしまってあるので、ネットが無くても動きます。")}</p>}
+          <button className="small" onClick={onTakeTools}>{tr("もう一度取り込む")}</button></>}
       </>}
-      <p className="about">叩くと <code>keydown</code>、離すと <code>keyup</code> がページに届きます。<code>close()</code> を呼ぶと消えます。</p>
+      <p className="about">{tr("叩くと ")}<code>keydown</code>{tr("、離すと ")}<code>keyup</code>{tr(" がページに届きます。")}<code>close()</code>{tr(" を呼ぶと消えます。")}</p>
     </div>
   );
 }

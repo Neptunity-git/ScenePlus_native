@@ -5,6 +5,7 @@ import { FILM, lengthOf, LONGEST } from "../../engine/film";
 import type { Backend, Exported, OpenHow } from "../backend";
 import { guideText, type Filmed } from "./filmGuide";
 import type { MonitorHandle } from "../common/Monitor";
+import { tr } from "../common/tr";
 
 export type Filming = { made: Exported; frames: number; expect: number; done: Filmed | null };
 
@@ -19,10 +20,10 @@ export function useFilmOut(backend: Backend, monitor: RefObject<MonitorHandle | 
     let made: Exported;
     try {
       // 1枚描いてみて、動かないものは書き出さない
-      if (!(await m.shot(effect))) return say("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください");
+      if (!(await m.shot(effect))) return say(tr("うまく動いていないところがあるので、書き出せません。中身を直してから、もう一度押してください"));
       made = await backend.startFrames(effect.name);
     } catch (why) {
-      return say(`書き出せませんでした：${(why as Error).message}`);
+      return say(tr`書き出せませんでした：${(why as Error).message}`);
     } finally {
       starting.current = false;
     }
@@ -40,7 +41,7 @@ export function useFilmOut(backend: Backend, monitor: RefObject<MonitorHandle | 
     const end = m.film(effect, async (part) => {
       if (!mine()) return;
       try {
-        if (part.is === "fail") return fail(`書き出せませんでした：${part.text}`);
+        if (part.is === "fail") return fail(tr`書き出せませんでした：${part.text}`);
         if (part.is === "frame") {
           await backend.putFrames({ is: "frame", n: part.n }, new Blob([part.png]));
           if (mine()) setFilming((f) => f && { ...f, frames: part.n });
@@ -48,7 +49,7 @@ export function useFilmOut(backend: Backend, monitor: RefObject<MonitorHandle | 
           sheet = { cols: part.cols, rows: part.rows, count: part.count };
           await backend.putFrames({ is: "sheet", cols: part.cols, rows: part.rows }, new Blob([part.png]));
         } else if (!part.frames) {
-          fail("絵が1枚も描かれなかったので、書き出しませんでした");
+          fail(tr("絵が1枚も描かれなかったので、書き出しませんでした"));
         } else {
           const done: Filmed = { name, how, frames: part.frames, cut: part.cut, sheet };
           await backend.putFrames({ is: "guide" }, new Blob([guideText(done)]));
@@ -57,7 +58,7 @@ export function useFilmOut(backend: Backend, monitor: RefObject<MonitorHandle | 
           setFilming((f) => f && { ...f, frames: part.frames, done });
         }
       } catch (why) {
-        fail(`書き出せませんでした：${(why as Error).message}`);
+        fail(tr`書き出せませんでした：${(why as Error).message}`);
       }
     });
     stop.current = end;
@@ -69,7 +70,7 @@ export function useFilmOut(backend: Backend, monitor: RefObject<MonitorHandle | 
     stop.current = null;
     void backend.endFrames(false);
     setFilming(null);
-    say("書き出すのをやめました。途中まで作った画像は消しました");
+    say(tr("書き出すのをやめました。途中まで作った画像は消しました"));
   }, [backend, say]);
   return { filming, start, cancel, close: () => setFilming(null) };
 }
@@ -79,28 +80,28 @@ export function FilmDialog({ f, onOpen, onCancel, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null), { made, done } = f;
   useEffect(() => { dialog.current!.showModal(); }, []);
   if (!done) return (
-    <dialog ref={dialog} className="exported" aria-label="画像に書き出しています" onClose={onCancel}>
-      <h1>画像に書き出しています</h1>
-      <p>「{made.folder}」のフォルダの <b>{made.file}</b> に、1コマずつ置いています。</p>
+    <dialog ref={dialog} className="exported" aria-label={tr("画像に書き出しています")} onClose={onCancel}>
+      <h1>{tr("画像に書き出しています")}</h1>
+      <p>{tr`「${made.folder}」のフォルダの `}<b>{made.file}</b>{tr(" に、1コマずつ置いています。")}</p>
       <progress max={f.expect} value={Math.min(f.frames, f.expect)} />
-      <p className="about">{f.frames} コマ目（だいたい {f.expect} コマ）</p>
-      <div className="row"><span className="space" /><button onClick={() => dialog.current!.close()}>やめる</button></div>
+      <p className="about">{tr`${f.frames} コマ目（だいたい ${f.expect} コマ）`}</p>
+      <div className="row"><span className="space" /><button onClick={() => dialog.current!.close()}>{tr("やめる")}</button></div>
     </dialog>
   );
   const { sheet } = done;
   return (
-    <dialog ref={dialog} className="exported" aria-label="書き出しました" onClose={onClose}>
-      <h1>書き出しました</h1>
-      <p>「{made.folder}」のフォルダに、<b>{made.file}</b> を作りました。背景が透明な画像が {done.frames} 枚{sheet && "と、コマ割り画像が1枚"}入っています。{done.cut && `長いので、${LONGEST}秒で切りました。`}</p>
-      <div className="row"><button className="yellow" onClick={() => onOpen("browser")}>フォルダを開く</button></div>
-      <h2>この画像でできること</h2>
+    <dialog ref={dialog} className="exported" aria-label={tr("書き出しました")} onClose={onClose}>
+      <h1>{tr("書き出しました")}</h1>
+      <p>{tr`「${made.folder}」のフォルダに、`}<b>{made.file}</b>{tr` を作りました。背景が透明な画像が ${done.frames} 枚`}{sheet && tr("と、コマ割り画像が1枚")}{tr("入っています。")}{done.cut && tr`長いので、${LONGEST}秒で切りました。`}</p>
+      <div className="row"><button className="yellow" onClick={() => onOpen("browser")}>{tr("フォルダを開く")}</button></div>
+      <h2>{tr("この画像でできること")}</h2>
       <ul>
-        <li><b>動画に重ねる</b>：DaVinci Resolve などの動画編集ソフトに読み込むと、番号の続く画像が1本の動画になります。ほかの映像の上に置くと、透明なところから下の映像が見えます</li>
-        <li><b>Blender で使う</b>：Video Sequencer の「Add → Image/Sequence」で、画像を全部選んで読み込みます</li>
-        {sheet && <li><b>Unity の粒にする</b>：コマ割り画像を、Particle System の「Texture Sheet Animation」に入れます（Tiles は X={sheet.cols}、Y={sheet.rows}）</li>}
+        <li><b>{tr("動画に重ねる")}</b>{tr("：DaVinci Resolve などの動画編集ソフトに読み込むと、番号の続く画像が1本の動画になります。ほかの映像の上に置くと、透明なところから下の映像が見えます")}</li>
+        <li><b>{tr("Blender で使う")}</b>{tr("：Video Sequencer の「Add → Image/Sequence」で、画像を全部選んで読み込みます")}</li>
+        {sheet && <li><b>{tr("Unity の粒にする")}</b>{tr`：コマ割り画像を、Particle System の「Texture Sheet Animation」に入れます（Tiles は X=${sheet.cols}、Y=${sheet.rows}）`}</li>}
       </ul>
-      <p className="about">くわしい使い方は、フォルダの中の「使い方.txt」に書きました。</p>
-      <div className="row"><span className="space" /><button onClick={() => dialog.current!.close()}>閉じる</button></div>
+      <p className="about">{tr("くわしい使い方は、フォルダの中の「使い方.txt」に書きました。")}</p>
+      <div className="row"><span className="space" /><button onClick={() => dialog.current!.close()}>{tr("閉じる")}</button></div>
     </dialog>
   );
 }

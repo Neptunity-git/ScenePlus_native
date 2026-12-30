@@ -9,6 +9,7 @@ import type { Mine, MyBox } from "../backend";
 import { looksHtml, titleOf } from "../ask/html";
 import { connect, setTo, setValue } from "../editor/edit";
 import { showBox, type BoxLook } from "../editor/shelf";
+import { tr } from "../common/tr";
 
 const HEAD = `<!-- ───── ここから下は、ScenePlus+ で箱に戻すためのデータ。消しても、このページは動く ───── -->\n<script type="application/json" id="sceneplus">\n`;
 const TAIL = `\n</script>\n`;
@@ -36,7 +37,7 @@ async function seal(e: Effect, own: MyBox["values"] | undefined, notSecret: Read
   const data = { what: box ? "box" : "effect", version: VERSION, mark: await markOf(made.html), name, show, shot, nodes, wires, own: clean.own };
   const html = made.html.replace(/<\/body>\n<\/html>\n$/, (end) => `\n${HEAD}${JSON.stringify(data).replace(/</g, "\\u003c")}${TAIL}${end}`);
   const left = secrets.find((k) => html.includes(k.text)); // 抜き残しがあれば、渡さない
-  return left ? { problem: `「${left.name}」の鍵を、抜ききれませんでした` } : { html, secrets };
+  return left ? { problem: tr`「${left.name}」の鍵を、抜ききれませんでした` } : { html, secrets };
 }
 /** 人に渡す HTML を作る。secrets：抜いた鍵。notSecret は、鍵ではないと使う人が言ったもの */
 export const pack = (e: Effect, notSecret: ReadonlySet<string> = new Set()) => seal(e, undefined, notSecret);
@@ -134,16 +135,16 @@ export type GotHtml = { what: "html"; name: string; html: Html; keys: string[] }
 export type Unpacked = (GotEffect & { plain: GotHtml }) | GotBox | GotHtml;
 /** fileName は、ページに名前が無いときに使う */
 export async function unpack(text: string, fileName = ""): Promise<Unpacked | { problem: string }> {
-  if (text.length > MAX_SIZE) return { problem: "ファイルが大きすぎます" };
+  if (text.length > MAX_SIZE) return { problem: tr("ファイルが大きすぎます") };
   const html = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n"), from = html.lastIndexOf(HEAD), to = html.indexOf(TAIL, from);
   // clear：書き出したページは、暗い背景の上に絵を重ねている。アプリの中では、うしろが見えるほうがよい
   const plain = (clear: boolean): GotHtml => ({ what: "html", name: titleOf(html) || fileName.replace(/\.html?$/i, "").slice(0, 40) || "もらった HTML", html: { text: html, clear }, keys: missingKeys(html) });
-  if (from < 0 || to < 0) return looksHtml(html) ? plain(false) : { problem: "HTML のファイルではないようです。ScenePlus+ に入れられるのは、HTML のファイルだけです" };
-  const broken = { problem: "箱のデータが壊れていて、読めませんでした" };
+  if (from < 0 || to < 0) return looksHtml(html) ? plain(false) : { problem: tr("HTML のファイルではないようです。ScenePlus+ に入れられるのは、HTML のファイルだけです") };
+  const broken = { problem: tr("箱のデータが壊れていて、読めませんでした") };
   let data: unknown;
   try { data = JSON.parse(html.slice(from + HEAD.length, to)); } catch { return broken; }
   if (!isObject(data)) return broken;
-  if ((data.what !== "effect" && data.what !== "box") || !isNumber(data.version) || data.version > VERSION) return { problem: "新しい ScenePlus+ で作られたファイルのようです。アプリを新しくしてください" };
+  if ((data.what !== "effect" && data.what !== "box") || !isNumber(data.version) || data.version > VERSION) return { problem: tr("新しい ScenePlus+ で作られたファイルのようです。アプリを新しくしてください") };
   const read = readData(data);
   if (!read) return broken;
   const body = html.slice(0, from - 1) + html.slice(to + TAIL.length), { e, lost } = takeRows(read, body), touched = lost || (await markOf(body)) !== data.mark;

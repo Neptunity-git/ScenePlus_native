@@ -21,25 +21,26 @@ npm run start            画面をまとめて、本体を作り、起動する�
 
 | フォルダ | 中身 |
 |---|---|
-| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。前のコマを覚える箱（「触った跡」。[ADR 0049](../docs/decisions/0049-touch-trace-box.md)）を進めるのは `memory.ts`、触り方の形とお手本の指は `touch.ts`。使う人の画像を受け取る箱（[ADR 0054](../docs/decisions/0054-own-image-box.md)）の見本の絵は `photo.ts`。どのキーがキーボードのどこにあるかは `keyplace.ts`（[ADR 0051](../docs/decisions/0051-key-place-boxes.md)）。開いているウィンドウの、見えている上のふちを取り出すのは `windows.ts`（[ADR 0052](../docs/decisions/0052-pile-on-open-windows.md)）。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`（`memory.ts` を直したら、同じ計算の `page/memory.js` も直す。`npm run test:page` が、絵の違いを見つける）、鍵を抜くのは `secrets.ts` |
+| `engine/` | エフェクトを動かす・描く。Tauri の機能は使わない。初めから入っている素材のコードは `engine/samples/`、箱は `engine/parts/`（1ファイルに1つ）。箱とつながりの形は `graph.ts`、1つのシェーダーにまとめるのは `shader.ts`、作る画面の小さな絵は `lab.ts`。前のコマを覚える箱（「触った跡」。[ADR 0049](../docs/decisions/0049-touch-trace-box.md)）を進めるのは `memory.ts`、触り方の形とお手本の指は `touch.ts`。使う人の画像を受け取る箱（[ADR 0054](../docs/decisions/0054-own-image-box.md)）の見本の絵は `photo.ts`。音を使う箱（[ADR 0055](../docs/decisions/0055-sound-box.md)）が要る音と、見本の拍子は `sound.ts`。どのキーがキーボードのどこにあるかは `keyplace.ts`（[ADR 0051](../docs/decisions/0051-key-place-boxes.md)）。開いているウィンドウの、見えている上のふちを取り出すのは `windows.ts`（[ADR 0052](../docs/decisions/0052-pile-on-open-windows.md)）。Unity の `.shader` は `unity.ts`、ワールドを囲む背景にするときの計算は `sky.ts`。HTML をまるごとエフェクトにしたものを動かすのは `pages.ts`（外の側）と `bridge.ts`（ページの前に足す橋渡し）。HTML への書き出しは `page.ts` で、書き出した HTML にそのまま入る決まり文句は `engine/page/`（`memory.ts` を直したら、同じ計算の `page/memory.js` も直す。`npm run test:page` が、絵の違いを見つける）、鍵を抜くのは `secrets.ts` |
 | `studio/` | コントロールパネル（React）。中は、下の表 |
 | `overlay/` | 透明な画面。エフェクトを並べるだけ |
-| `app/` | Rust の本体。キー（`hook.rs`）・クリックとホイール（`click.rs`。使うエフェクトが出ている間、使うものだけを受け取る。[ADR 0050](../docs/decisions/0050-right-click-and-wheel.md)）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・開いているウィンドウの場所（`windows_seen.rs`。使うエフェクトが出ている間だけ調べる）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
+| `app/` | Rust の本体。キー（`hook.rs`）・クリックとホイール（`click.rs`。使うエフェクトが出ている間、使うものだけを受け取る。[ADR 0050](../docs/decisions/0050-right-click-and-wheel.md)）・入力欄の見分け（`focus.rs`）・行き先の判断（`engine.rs`）・窓合わせ（`fit.rs`）・開いているウィンドウの場所（`windows_seen.rs`。使うエフェクトが出ている間だけ調べる）・PC の音とマイクの大きさ（`sound.rs`。許されていて、使うエフェクトが出ている間だけ聞く。[ADR 0055](../docs/decisions/0055-sound-box.md)）・守り（`guard.rs`）・HTML のエフェクトのページを渡す所（`pages.rs`）・道具の取り込み（`tools.rs`）・保存（`store.rs`。作ったものの棚は `shelf.rs`、フォルダ分けは `folders.rs`）・書き出したファイルを置いて開く（`export.rs`） |
 | `release/` | 人に配るもの：一緒に入れる文（`readme.txt`）・公開の文（`notes.md`）・部品の使用条件を集める `notices.mjs`・まとめて作る `pack.mjs` |
 
 ### `studio/` の中
 
 直下は、画面の組み立て（`App.tsx`）・見た目（`style.css`）・本体への入り口だけ。本体を呼ぶのは `backend.ts` からだけで、ふつうのブラウザで開くと `browser.ts` が代わりをする。
+画面に出す文は、初心者ビューの言葉で書いて `tr("…")` に入れる。名前などを差し込むときは ``tr`「${name}」を…` `` と書く（通し忘れは `npm test` が見つける）。
 新しいファイルは、下のどれかに置く。`.tsx` は描く部品、`.ts` は画面に触らない計算（テストはこちらに書く）。
 
 | フォルダ | 中身 | 主なファイル |
 |---|---|---|
 | `panel/` | パネル：キーボードと、エフェクトの一覧 | `Keyboard.tsx`・`board.ts`（割り当ての変え方）・`SetBar.tsx`・`Library.tsx`・`FolderTabs.tsx` と `folders.ts`（フォルダとさがし方）・`Detail.tsx`（右下の欄）・`SettingsDialog.tsx` |
-| `editor/` | エディター：ノードの画面・道具箱・枠 | `Nodes.tsx` と `layout.ts`（置き場所の計算）・`Make.tsx`（上の帯と右の欄）・`edit.ts`（箱と線の変え方）・`history.ts`・`Workspace.tsx` と `dock.ts`（動かせる枠）・`Toolbox.tsx`・`Tile.tsx`・`kinds.ts`・`shelf.ts`（自分の箱）・`Join.tsx`（線を放すと出る小窓）・`HtmlPane.tsx`（HTML をまるごとの画面） |
+| `editor/` | エディター：ノードの画面・道具箱・枠 | `Nodes.tsx` と `layout.ts`（置き場所の計算）・`Make.tsx`（上の帯と右の欄）・`edit.ts`（箱と線の変え方）・`history.ts`・`Workspace.tsx` と `dock.ts`（動かせる枠）・`Toolbox.tsx`・`Tile.tsx`・`kinds.ts`（箱の種類。分け方は2つ。[ADR 0056](../docs/decisions/0056-two-toolbox-views.md)）・`shelf.ts`（自分の箱）・`Join.tsx`（線を放すと出る小窓）・`HtmlPane.tsx`（HTML をまるごとの画面） |
 | `code/` | コードを書く欄 | `Script.tsx` と `code.ts`（つなぎ方のコード）・`BoxCode.tsx`（箱のコード）・`CodeArea.tsx`・`suggest.ts`（補完）・`words.ts`（言葉と説明） |
 | `ask/` | 生成AI に頼む文と、答えの読み取り | ノードごと：`AskAi.tsx`・`draft.ts`・`guide.md`（質感・反応・形の箱に分けて作らせる。[ADR 0047](../docs/decisions/0047-split-works-into-skin-reaction-shape.md)。答えの書き間違いの読み替えと、形を立体に見せる道具は [ADR 0048](../docs/decisions/0048-shape-tools-and-forgiving-reader.md)）。素材1つ：`material.ts`・`material/`（頼む文と、AI に呼ばせる道具の関数）。箱1つ：`AskBox.tsx`・`newbox.ts`・`box/`（[ADR 0038](../docs/decisions/0038-ask-ai-for-a-new-box.md)）。HTML：`html.ts`・`html/ask.md`。箱1つと作品の両方で、要るときだけ入れる：`windows.md`（ウィンドウの場所の使い方。[ADR 0052](../docs/decisions/0052-pile-on-open-windows.md) 判断8）。どれでも使う：`AskParts.tsx`・`answer.ts` |
 | `export/` | 書き出しと、もらったファイル | `pack.ts`（箱のデータを入れる・読む）・`Files.tsx`・`ExportMenu.tsx`・`FilmOut.tsx`（連番画像）・`UnityOut.tsx`（Unity に入れる `.unitypackage`。中身は `engine/unity.ts`・`engine/unitypack.ts`・`engine/unity/ScenePlusTouch.cs`。[ADR 0053](../docs/decisions/0053-unity-touch-package.md)）・`SkyOut.tsx`（ワールドの背景） |
-| `common/` | あちこちで使うもの | `effects.ts`（作ったエフェクト）・`Monitor.tsx`・`trying.ts`（画面に出してみる）・`Header.tsx`・`Name.tsx`・`Tips.tsx`・`Toast.tsx`・`photo.ts`（選んだ画像を縮めて、箱の値にする） |
+| `common/` | あちこちで使うもの | `effects.ts`（作ったエフェクト）・`Monitor.tsx`・`trying.ts`（画面に出してみる）・`Header.tsx`・`Name.tsx`・`Tips.tsx`・`Toast.tsx`・`photo.ts`（選んだ画像を縮めて、箱の値にする）・`HearSound.tsx`（音を使ってよいかをたずねる欄と、マイクを選ぶ欄）・`prefs.ts`（設定を、離れた部品から読む）・`tr.ts`（画面の言葉。[ADR 0056](../docs/decisions/0056-two-toolbox-views.md)） |
 
 `app/bindings.ts` は、Rust の定義から自動で作る。命令や知らせを変えたら `npm run bindings` を動かして、一緒にコミットする。
 
@@ -49,8 +50,8 @@ npm run start            画面をまとめて、本体を作り、起動する�
 npm run types            型
 npm test                 割り当て・出番・箱の読み取り・つなぎ方・コードの読み書き・補完・AI の答えの読み取り（作品と、素材1つと、新しい箱1つ）・道具箱の自分の箱・エフェクトのフォルダ・値の変え方・戻す・枠の並べ方・JavaScript の数と色・HTML の書き出しと読み戻し（エフェクトと、箱1つ）・鍵を抜くところ・連番画像の段取り
 npm run web              画面をまとめて dist/ に置く（下の5つの前に要る）
-npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。8つに分けて同時に動かす。
-                         1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html・keys・photo）
+npm run test:screen      画面を出さない Edge で、パネルを操作する（test/out/ に写真が残る）。9つに分けて同時に動かす。
+                         1つだけなら npm run test:screen -- html（panel・nodes・ask・boxes・files・html・keys・photo・sound）
 npm run test:page        書き出した HTML が、アプリの中と同じ絵になるかを、点ごとに比べる（約1分。test/out/page/ に HTML が残る）。
                          片方だけなら npm run test:page -- pictures（絵を比べる）／ clock（本物の時計で動かす）
 cargo test --manifest-path app/Cargo.toml     保存・キー・判断

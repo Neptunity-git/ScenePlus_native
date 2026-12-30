@@ -1,6 +1,6 @@
 // 箱のエフェクト専用の小窓の中（1枚だけ置く。ADR 0016 判断5）。エフェクトごとに Worker を1つ動かす。
 // この中は隔離してある（sandbox・CSP）。外とは postMessage でだけ話す。
-import type { FromBoxes, FromWorker, Stat, ToBoxes, ToWorker, WindowsMoved } from "./messages";
+import type { FromBoxes, FromWorker, SoundHeard, Stat, ToBoxes, ToWorker, WindowsMoved } from "./messages";
 import type { Effect } from "./effect";
 import { lookOf } from "./graph";
 import type { Mended } from "./shader";
@@ -12,6 +12,8 @@ let front = 0;
 let size = { width: 1, height: 1 };
 /** 開いているウィンドウの場所。出ていないものには、叩いたときに渡す */
 let windows: WindowsMoved = { t: "windows", rects: [] };
+/** 鳴っている音。同じく、叩いたときに渡す */
+let sound: SoundHeard = { t: "sound", sound: null };
 const tell = (m: FromBoxes, move: Transferable[] = []) => parent.postMessage(m, "*", move);
 // data: の住所で作ると、Worker ごとに別の持ち主の扱いになり、互いに話せない（blob: だと話せてしまう）
 const newWorker = () => new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(workerCode));
@@ -161,10 +163,14 @@ addEventListener("message", ({ data: m, source }: MessageEvent<ToBoxes>) => {
     windows = m;
     return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
   }
+  if (m.t === "sound") {
+    sound = m;
+    return boxes.forEach((b) => b.on && b.worker.postMessage(m satisfies ToWorker));
+  }
   const b = boxes.get(m.id);
   if (!b) return m.t === "press" ? tell({ t: "off", id: m.id }) : undefined;
   if (m.t === "press") {
-    if (!b.on) b.worker.postMessage(windows satisfies ToWorker);
+    if (!b.on) for (const now of [windows, sound]) b.worker.postMessage(now satisfies ToWorker);
     b.on = true;
     b.canvas.style.zIndex = String(++front); // あとから叩かれたものほど手前。1つのキーに重ねたものは、重ねた順に届く
   }

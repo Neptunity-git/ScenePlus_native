@@ -2,8 +2,9 @@
 import { useContext, useEffect, useRef } from "react";
 import { boxOf, mainType, MARK, TYPE_NAME } from "../../engine/graph";
 import type { Tile as Demo } from "../../engine/messages";
-import { demoOf, MATERIALS, type Part } from "../../engine/parts";
+import { demoOf, MATERIALS, partOf, type Part } from "../../engine/parts";
 import { Lab } from "../common/lab";
+import { tr } from "../common/tr";
 
 /** 引っぱっている箱の番号を入れる名前 */
 export const BOX_DATA = "text/x-box";
@@ -39,7 +40,9 @@ export function matches(p: Part, query: string): boolean {
 }
 function tipOf(p: Part): string {
   const b = boxOf(p);
-  return [p.name, b.about, ...(b.outputs.length > 1 ? b.outputs.map((o) => `${MARK[o.type]} ${o.label}：${o.tip || TYPE_NAME[o.type]}`) : [])].join("\n");
+  // 用意された箱の説明は、画面の言葉に合わせる。名前を替えてあれば、もとの名前も添える
+  const own = p.base !== undefined, first = partOf(p.id)?.name;
+  return [p.name, own ? b.about : tr(b.about), ...(first && first !== p.name ? [`初心者ビューでの名前：${first}`] : []), ...(b.outputs.length > 1 ? b.outputs.map((o) => `${MARK[o.type]} ${o.label}：${o.tip || tr(TYPE_NAME[o.type])}`) : [])].join("\n");
 }
 
 type Props = { part: Part; onAdd: (p: Part) => void; onUsed?: () => void; /** 名前の下に、小さく出す */ note?: string };

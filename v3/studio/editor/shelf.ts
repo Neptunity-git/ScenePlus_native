@@ -6,6 +6,7 @@ import { firstCodeOf, PARTS, partOf, showOf, type Cat, type Part } from "../../e
 import type { Backend, MyBox } from "../backend";
 import { plainName } from "../code/code";
 import { freeName, newId } from "../common/effects";
+import { tr } from "../common/tr";
 
 /** 箱の種類。使う人には聞かず、口の形から決める */
 export function catOf(b: { kind: MyBox["kind"]; code: string }): Cat {
@@ -51,10 +52,10 @@ export function useShelf(backend: Backend, first: MyBox[], onFail: (why: string)
   told.current = onFail;
   const keep = useCallback((b: MyBox) => {
     setList((l) => (l.some((x) => x.id === b.id) ? l.map((x) => (x.id === b.id ? b : x)) : [...l, b]));
-    backend.saveBox(b).catch((e: Error) => told.current(`保存できませんでした：${e.message}`));
+    backend.saveBox(b).catch((e: Error) => told.current(tr`保存できませんでした：${e.message}`));
   }, [backend]);
   const remove = useCallback((id: string) => {
-    backend.removeBox(id).then(() => setList((l) => l.filter((b) => b.id !== id)), (e: Error) => told.current(`消せませんでした：${e.message}`));
+    backend.removeBox(id).then(() => setList((l) => l.filter((b) => b.id !== id)), (e: Error) => told.current(tr`消せませんでした：${e.message}`));
   }, [backend]);
   return { list, keep, remove };
 }

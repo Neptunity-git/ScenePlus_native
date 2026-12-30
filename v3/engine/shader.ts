@@ -1,6 +1,7 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
 import { boxOf, keeps, liveWires, nodeOf, PHOTO, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { readsSound } from "./sound";
 import { roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
 import { LEDGES, readsWindows } from "./windows";
 
@@ -42,17 +43,21 @@ uniform float endTime;
 uniform vec2 keyPlace;
 uniform vec2 mouse;
 uniform float mouseWheel;
+uniform vec3 soundPc;
+uniform vec3 soundMic;
 uniform vec2 screenEdge;
 in vec2 screenUv;
 out vec4 outColor;
 vec4 emptyImage(vec2 p) { return vec4(0.0); }
 `;
 /** 数の動きをグラフにするとき：時刻とキーの値を、横の位置ごとに「その時の値」に置き換えて計算する */
-const PAST = `uniform float now;
+const past = (sound: boolean) => `uniform float now;
 uniform float countNow;
 uniform float pressAge[8];
 uniform float heldFor[8];
-float agoNow = 0.0;
+${sound ? `uniform vec4 soundPcPast[${SOUND_POINTS}];
+uniform vec4 soundMicPast[${SOUND_POINTS}];
+` : ""}float agoNow = 0.0;
 void at(float ago) {
   agoNow = ago; time = now - ago; keyTime = 99.0; keyCount = countNow; keyHeld = 0.0;
   for (int i = 0; i < 8; i++) {
@@ -61,11 +66,17 @@ void at(float ago) {
     keyTime = min(keyTime, since);
     if (since < heldFor[i]) keyHeld = 1.0;
   }
-}
+${sound ? `  float s = clamp(1.0 - ago / ${PAST_SECONDS}.0, 0.0, 1.0) * ${SOUND_POINTS - 1}.0;
+  int a = int(s), b = min(a + 1, ${SOUND_POINTS - 1});
+  soundPc = mix(soundPcPast[a], soundPcPast[b], fract(s)).rgb;
+  soundMic = mix(soundMicPast[a], soundMicPast[b], fract(s)).rgb;
+` : ""}}
 `;
 /** グラフに出す長さ（秒）と、JavaScript の箱の数を、その間に何点ぶん記録して渡すか */
 export const PAST_SECONDS = 3, PAST_POINTS = 128;
-const PAST_HEAD = HEAD.replace(/uniform float (time|keyTime|keyCount|keyHeld);/g, "float $1;") + PAST;
+/** 音は、その間に何点ぶん記録して渡すか */
+export const SOUND_POINTS = 64;
+const pastHead = (sound: boolean) => HEAD.replace(/uniform float (time|keyTime|keyCount|keyHeld);/g, "float $1;").replace(/uniform vec3 (soundPc|soundMic);/g, sound ? "vec3 $1;" : "$&") + past(sound);
 /** 頂点のシェーダー。screenUv は、真ん中が 0、上下が ±1 より少し外まで（ADR 0011 判断2） */
 export const VERTEX = `#version 300 es
 uniform vec2 screenEdge;
@@ -230,7 +241,7 @@ float windowTopWas(vec2 uv, out vec2 move, out vec4 speed) {
   return d;
 }`;
 /** ids の箱と、その上流を、関数の並びにする */
-const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? PAST_HEAD : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
+const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? pastHead(upstream(ids, liveWires(g)).some((id) => { const n = nodeOf(g, id)!; return n.kind === "hlsl" && readsSound(n.code); })) : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
 const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0) => {
   const wires = liveWires(g);
   const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => n.kind === "hlsl" && readsWindows(n.code));

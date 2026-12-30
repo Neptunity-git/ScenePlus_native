@@ -5,9 +5,11 @@ import { boxOf, MARK, portsOf } from "../../engine/graph";
 import type { Part } from "../../engine/parts";
 import type { MyBox } from "../backend";
 import { joinOf, type End } from "./edit";
-import { CATS, GROUPS, partsIn, type Group } from "./kinds";
+import { CATS, groupsOf, named, partsIn, type Group } from "./kinds";
+import { useView } from "../common/prefs";
 import { inOrder, toPart } from "./shelf";
 import { matches, Tile, usePictures } from "./Tile";
+import { tr } from "../common/tr";
 
 type Props = {
   end: End;
@@ -23,10 +25,11 @@ type Props = {
 };
 export function Join({ end, from, x, y, mine, onPick, onKeep, onClose }: Props) {
   const root = useRef<HTMLDivElement>(null), [query, setQuery] = useState(""), [only, setOnly] = useState<Group | null>(null);
+  const view = useView(), groups = groupsOf(view);
   const all = [...inOrder(mine).map((box) => ({ box, part: toPart(box), group: "mine" as Group })), 
     // 素材は、絵の入口から引いたときだけ並べる（値の口がどれにもあるので、いつも並べると、ほかの箱が見つけにくい）
-    ...GROUPS.filter((c) => c !== "stuff" || (end.dir === "in" && end.type === "image")).flatMap((group) => partsIn(group).map((part) => ({ box: null, part, group })))].filter((o) => joinOf(end, o.part));
-  const kinds = GROUPS.filter((c) => all.some((o) => o.group === c)), shown = all.filter((o) => matches(o.part, query) && (!only || o.group === only));
+    ...groups.filter((c) => c !== "stuff" || (end.dir === "in" && end.type === "image")).flatMap((group) => partsIn(group).map((part) => ({ box: null, part: named(part, view), group })))].filter((o) => joinOf(end, o.part));
+  const kinds = groups.filter((c) => all.some((o) => o.group === c)), shown = all.filter((o) => matches(o.part, query) && (!only || o.group === only));
   usePictures(all.map((o) => o.part));
   const pick = ({ box, part }: (typeof all)[number]) => { onPick(part); if (box) onKeep({ ...box, used: Date.now() }); };
   /** 同じ形の口がいくつもある箱は、どこにつながるかを出す */
@@ -58,19 +61,19 @@ export function Join({ end, from, x, y, mine, onPick, onKeep, onClose }: Props) 
     };
   }, []);
   return createPortal(
-    <div className="join" ref={root} role="dialog" aria-label="つながる箱">
-      <p className={end.type}>「{from}」に<b>つながる箱</b></p>
-      <input type="text" autoFocus placeholder="さがす（Enter で、先頭の箱を足す）" aria-label="つながる箱をさがす" value={query} onChange={(e) => setQuery(e.target.value)}
+    <div className="join" ref={root} role="dialog" aria-label={tr("つながる箱")}>
+      <p className={end.type}>{tr`「${from}」に`}<b>{tr("つながる箱")}</b></p>
+      <input type="text" autoFocus placeholder={tr("さがす（Enter で、先頭の箱を足す）")} aria-label={tr("つながる箱をさがす")} value={query} onChange={(e) => setQuery(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && shown[0]) pick(shown[0]); }} />
-      {kinds.length > 1 && <div className="kinds" role="group" aria-label="種類でしぼる">
-        {[null, ...kinds].map((k) => <button key={k ?? "all"} className={`small ${k ? CATS[k][2] : ""}`} aria-pressed={k === only} onClick={() => setOnly(k)}>{k ? CATS[k][1] : "全部"}</button>)}
+      {kinds.length > 1 && <div className="kinds" role="group" aria-label={tr("種類でしぼる")}>
+        {[null, ...kinds].map((k) => <button key={k ?? "all"} className={`small ${k ? CATS[k][2] : ""}`} aria-pressed={k === only} onClick={() => setOnly(k)}>{k ? tr(CATS[k][1]) : tr("全部")}</button>)}
       </div>}
       <div className="parts">
         {kinds.filter((c) => shown.some((o) => o.group === c)).map((c) => (
-          <div key={c}><h2>{CATS[c][0]}</h2>
+          <div key={c}><h2>{tr(CATS[c][0])}</h2>
             <div className="tiles">{shown.filter((o) => o.group === c).map((o) => <Tile key={o.part.id} part={o.part} note={noteOf(o.part)} onAdd={() => pick(o)} />)}</div></div>
         ))}
-        {!shown.length && <p className="none">見つかりませんでした</p>}
+        {!shown.length && <p className="none">{tr("見つかりませんでした")}</p>}
       </div>
     </div>,
     document.body,

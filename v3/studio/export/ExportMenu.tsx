@@ -1,5 +1,6 @@
 // 「書き出す」のボタン。押すと、書き出し方を選ぶ小さな窓が出る。パネルと作る画面の両方で使う
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { tr } from "../common/tr";
 
 export type ExportWays = {
   /** HTML ファイルにする */
@@ -48,11 +49,11 @@ export function ExportMenu({ className, onlyHtml = false, ...ways }: ExportWays 
     return () => { removeEventListener("pointerdown", outside, true); removeEventListener("keydown", key, true); removeEventListener("resize", away); };
   }, [at]);
   return <>
-    <button ref={button} className={className} aria-label="書き出す" aria-haspopup="menu" aria-expanded={!!at} title={onlyHtml ? "人に渡せる、1つのファイルにする" : "HTML・画像・Unity・ワールドの背景のどれかにして、ほかで使えるようにする"} onClick={toggle}>書き出す ▾</button>
-    {at && <div ref={menu} className="exportmenu" role="menu" aria-label="書き出し方" style={{ left: at.x, width: WIDTH, [at.up ? "bottom" : "top"]: at.y }}>
+    <button ref={button} className={className} aria-label={tr("書き出す")} aria-haspopup="menu" aria-expanded={!!at} title={onlyHtml ? tr("人に渡せる、1つのファイルにする") : tr("HTML・画像・Unity・ワールドの背景のどれかにして、ほかで使えるようにする")} onClick={toggle}>{tr("書き出す ▾")}</button>
+    {at && <div ref={menu} className="exportmenu" role="menu" aria-label={tr("書き出し方")} style={{ left: at.x, width: WIDTH, [at.up ? "bottom" : "top"]: at.y }}>
       {WAYS.filter((w) => !onlyHtml || w.run === "onHtml").map((w) => (
-        <button key={w.run} role="menuitem" aria-label={`${w.label} に書き出す`} onClick={() => { close(false); ways[w.run](); }}>
-          <b>{w.label}</b><span>{w.about}</span>
+        <button key={w.run} role="menuitem" aria-label={tr`${tr(w.label)} に書き出す`} onClick={() => { close(false); ways[w.run](); }}>
+          <b>{tr(w.label)}</b><span>{tr(w.about)}</span>
         </button>
       ))}
     </div>}

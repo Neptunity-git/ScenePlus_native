@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type CSSProperties,
 import { HTML, kindOf, kindPane, layout, move, openKind, PANES, panesIn, pushBar, readTree, spotAt, standard, standardHtml, STRIP, take, type Bar, type Leaf, type Pane, type Rect, type Spot, type Tree } from "./dock";
 import { drag } from "../common/drag";
 import { GROUPS, type Group } from "./kinds";
+import { tr } from "../common/tr";
 
 /** 上の2本の帯の高さ（style.css の .panel と合わせる） */
 const TOP = 108;
@@ -53,7 +54,7 @@ export function useDock(isHtml: boolean): Dock {
 
   const all: Rect = { x: 0, y: TOP, w: size.w, h: Math.max(size.h - TOP, 1) }, tree = own ?? (isHtml ? standardHtml : standard)(all.w, all.h), { leaves, bars } = layout(tree, all);
   const keep = (t: Tree | null) => { setOwn(t); save(t, isHtml); };
-  const title = (p: Pane) => (isHtml && HTML[p]) || PANES[p].title;
+  const title = (p: Pane) => tr((isHtml && HTML[p]) || PANES[p].title);
   const show = (p: Pane) => setFront((f) => [p, ...f.filter((x) => x !== p)]);
   const onOf = ({ tabs }: Leaf) => front.find((p) => tabs.includes(p)) ?? tabs[0]!;
   const leafOf = (p: Pane) => leaves.find((l) => l.tabs.includes(p));
@@ -79,14 +80,14 @@ export function useDock(isHtml: boolean): Dock {
       <div key={l.tabs[0]} className="strip" role="tablist" style={{ ...box(l.rect), height: STRIP }}>
         {l.tabs.map((p) => (
           <Fragment key={p}>
-            <button role="tab" data-pane={p} aria-selected={p === onOf(l)} data-tip={`${title(p)}\nつかんで引っぱると、左右の順番を変えたり、ほかの場所へ動かしたりできます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)} onPointerDown={(e) => grab(e, p)}>{title(p)}</button>
-            {kindOf(p) && <button className="shut" aria-label={`「${PANES[p].title}」の枠を閉じる`} title="この枠を閉じる（箱は、道具箱に残ります）" onClick={() => keep(take(tree, p))}>×</button>}
+            <button role="tab" data-pane={p} aria-selected={p === onOf(l)} data-tip={tr`${title(p)}\nつかんで引っぱると、左右の順番を変えたり、ほかの場所へ動かしたりできます。大きさは、枠の境目を引っぱって変えます。`} onClick={() => show(p)} onPointerDown={(e) => grab(e, p)}>{title(p)}</button>
+            {kindOf(p) && <button className="shut" aria-label={tr`「${title(p)}」の枠を閉じる`} title={tr("この枠を閉じる（箱は、道具箱に残ります）")} onClick={() => keep(take(tree, p))}>×</button>}
           </Fragment>
         ))}
       </div>
     ))}
     {bars.map((b: Bar) => (
-      <div key={[...b.path, b.at].join()} className={b.row ? "bar upright" : "bar"} role="separator" aria-orientation={b.row ? "vertical" : "horizontal"} aria-label="枠の大きさを変える" style={box(b.rect)}
+      <div key={[...b.path, b.at].join()} className={b.row ? "bar upright" : "bar"} role="separator" aria-orientation={b.row ? "vertical" : "horizontal"} aria-label={tr("枠の大きさを変える")} style={box(b.rect)}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
           e.preventDefault();
