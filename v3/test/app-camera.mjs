@@ -23,7 +23,7 @@ const eventually = async (f, seconds = 6) => { for (const end = Date.now() + sec
 try {
   let browser;
   for (let i = 0; !browser && i < 40; i++) browser = await chromium.connectOverCDP("http://127.0.0.1:9339").catch(() => wait(250));
-  const find = async (end) => { for (let i = 0; i < 60; i++, await wait(100)) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => new URL(p.url()).pathname === end); if (p) return p; } };
+  const find = async (end) => { for (let i = 0; i < 60; i++, await wait(100)) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().replace(/^\w+:\/\/[^/]+/, "") === end); if (p) return p; } };
   const overlay = await find("/overlay.html"), panel = (await find("/index.html")) ?? (await find("/"));
   await panel.locator(".cards.mine .card").waitFor();
   const see = (page) => page.evaluate(() => navigator.mediaDevices.getUserMedia({ video: true }).then((s) => { const t = s.getTracks()[0], { label } = t; t.stop(); return label; }, (e) => "×" + e.name));

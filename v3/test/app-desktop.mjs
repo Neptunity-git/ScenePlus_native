@@ -14,6 +14,8 @@ const effect = (id, name, nodes, wires) => {
   fs.writeFileSync(path.join(dir, "effects", id, "effect.json"), JSON.stringify({ version: 2, id, name, show: { mode: "toggle", seconds: null, out: null }, shot: 0.5, nodes: [...nodes, { id: 9, name: "画面", base: "", kind: "screen", code: "", values: {}, to: {}, x: 230, y: 0 }], wires }));
 };
 effect("my-d1", "そのまま", [node(1, "desktop", code("desktop"))], [{ from: 1, out: "out", to: 9, slot: "picture" }]);
+// 画面を使わない、ふつうのエフェクト。左半分を赤くする
+effect("my-d2", "左が赤", [node(1, "red", "float4 red(float2 uv) { float on = step(uv.x, 0.0); return float4(on, 0.0, 0.0, on); }", "")], [{ from: 1, out: "out", to: 9, slot: "picture" }]);
 // パネルを全画面で出して、うしろのものが写らないようにする
 fs.writeFileSync(path.join(dir, "settings.json"), JSON.stringify({ version: 1, screen: null, toggleKey: "ctrl", fullScreen: true }));
 const app = spawn(process.env.EXE ?? path.join(root, "app/target/release/sceneplus.exe"), ["demo", dir, "wait"], { stdio: "inherit", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9340" } });
@@ -34,11 +36,12 @@ const flip = (a) => Array.from({ length: 9 }, (_, y) => a.slice((8 - y) * 64, (9
 try {
   let browser;
   for (let i = 0; !browser && i < 40; i++) browser = await chromium.connectOverCDP("http://127.0.0.1:9340").catch(() => wait(250));
-  const find = async (end) => { for (let i = 0; i < 60; i++, await wait(100)) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => new URL(p.url()).pathname === end); if (p) return p; } };
-  const overlay = await find("/overlay.html"), panel = (await find("/index.html")) ?? (await find("/"));
+  const find = async (end) => { for (let i = 0; i < 60; i++, await wait(100)) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => p.url().replace(/^\w+:\/\/[^/]+/, "") === end); if (p) return p; } };
+  const others = await find("/overlay.html"), overlay = await find("/overlay.html?glass"), panel = (await find("/index.html")) ?? (await find("/"));
   await panel.locator(".cards.mine .card").first().waitFor();
   await wait(1500);
-  await panel.locator(".cards.mine .card").first().click();
+  const pick = (name) => panel.locator(".cards.mine .card", { hasText: name }).click();
+  await pick("そのまま");
   // 画面が変わらないと、新しい絵は届かない。はしの1点を動かし続ける
   await panel.evaluate(() => { const d = document.createElement("div"); d.style.cssText = "position:fixed;right:0;bottom:0;width:4px;height:4px;z-index:9999"; document.body.append(d); (function turn(t) { d.style.background = `hsl(${t % 360} 90% 50%)`; requestAnimationFrame(turn); })(0); });
   const out = panel.getByRole("button", { name: "画面に出してみる" });
@@ -50,6 +53,21 @@ try {
     await out.click();
     await wait(700);
   }
+  // 窓は2枚（ADR 0058 判断3）。撮った絵にほかのエフェクトが映るなら、録画にも映る（撮り方が同じ）
+  const red = (a) => { const at = (x) => a.slice((4 * 16 + x) * 4, (4 * 16 + x) * 4 + 4); return [at(3), at(12)].map(([r, g, b, o]) => o > 250 && r > 200 && g < 60 && b < 60); };
+  await pick("左が赤");
+  await out.click();
+  await wait(800);
+  await pick("そのまま");
+  await out.click();
+  await wait(1500);
+  const back = await small(others, await others.screenshot({ omitBackground: true })), front = await small(overlay, await overlay.screenshot({ omitBackground: true }));
+  check("ふつうのエフェクトは、うしろの窓に出る", red(back).join() === "true,false" && back[(4 * 16 + 12) * 4 + 3] === 0, back.slice(4 * 64, 5 * 64));
+  check("画面を撮っている間も、ふつうのエフェクトは、撮った絵（＝録画）に映る", red(front).join() === "true,false", front.slice(4 * 64, 5 * 64));
+  await out.click();
+  await pick("左が赤");
+  await out.click();
+  await wait(700);
   // 素材の重さ。いちばん大きい、いまの画面で、2.5 秒ずつ
   for (const name of ["水になる画面", "ブラックホール", "割れる画面"]) {
     await panel.locator(".cards.samples .card", { hasText: name }).click();

@@ -1,7 +1,7 @@
 // 画面の絵を撮り続けて、エフェクトの小窓に渡す（ADR 0058）。使うエフェクトが出ている間だけ撮る。保存も送信もしない。
 // 渡し方：小窓と同じメモリを見る（WebView2 の SharedBuffer）。撮った絵をそこへ直に書き、「何枚めを書いたか」だけを知らせる。
-// 自分のエフェクトが写り込まないように、撮っている間は、透明な画面を「撮影から除く」（ADR 0017 判断1）
-use crate::fit;
+// 画面を使うエフェクトだけを、別の透明な窓（glass）に出し、その窓だけを「撮影から除く」。自分を撮り続けないため。ほかのエフェクトは、録画にも、この絵にも映る（ADR 0058 判断3）
+use crate::{asks::SILENT, fit};
 use std::cell::RefCell;
 use std::sync::atomic::{fence, AtomicBool, AtomicU32, Ordering::Relaxed, Ordering::Release};
 use std::sync::mpsc::{channel, RecvTimeoutError};
@@ -26,12 +26,10 @@ use windows::Win32::System::Performance::{QueryPerformanceCounter, QueryPerforma
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
-use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE, WDA_NONE};
+use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
 
 static WANT: AtomicBool = AtomicBool::new(false);
 static ASKED_AT: AtomicU32 = AtomicU32::new(0);
-/// 透明な画面は、使う間、1秒ごとに言い直してくる。これだけ途切れたら（ミリ秒）、撮るのをやめる
-const SILENT: u32 = 3000;
 /// 使わなくなってから、やめるまで（ミリ秒）。続けて叩いたときに、撮り始めを待たせない
 const LINGER: u32 = 2000;
 
@@ -128,8 +126,8 @@ fn say(app: &AppHandle, text: String) {
         VIEW.with_borrow(|v| v.boxes.as_ref().map(|b| unsafe { b.PostWebMessageAsString(&HSTRING::from(text)) }));
     });
 }
-/// 終わるときに、メモリを返して、録画にも映るように戻す
-struct Closing<'a>(&'a AppHandle, HWND);
+/// 終わるときに、メモリを返す
+struct Closing<'a>(&'a AppHandle);
 impl Drop for Closing<'_> {
     fn drop(&mut self) {
         say(self.0, "end".into());
@@ -138,7 +136,6 @@ impl Drop for Closing<'_> {
                 let _ = unsafe { s.Close() };
             }
         });
-        let _ = unsafe { SetWindowDisplayAffinity(self.1, WDA_NONE) };
     }
 }
 
@@ -177,9 +174,9 @@ fn when(ticks: i64) -> f64 {
 /// 撮り続ける。いらなくなったか、画面の大きさや、出す画面が変わったら戻る
 fn shoot(app: &AppHandle, gpu: &Gpu) -> Result<()> {
     unsafe {
-        let window = fit::window();
+        let window = fit::glass();
         SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE)?;
-        let _closing = Closing(app, window);
+        let _closing = Closing(app);
         let _ = DwmFlush(); // 除いた画面が、1回描かれるのを待つ
         let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY);
         let item: GraphicsCaptureItem = windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?.CreateForMonitor(monitor)?;

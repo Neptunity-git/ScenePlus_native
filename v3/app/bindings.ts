@@ -340,6 +340,8 @@ export type OverlayStart = {
 	mine: Effect[],
 	camera: CameraChosen,
 	perf: boolean,
+	/**  画面を変えるエフェクトだけを出す窓か。違えば、ほかのエフェクトだけを出す（ADR 0058 判断3） */
+	glass: boolean,
 };
 
 export type PanelAct = "hide" | "toggleFullScreen" | "close";

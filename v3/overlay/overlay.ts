@@ -1,4 +1,5 @@
 // 透明な画面。エフェクトを並べるだけ。どのキーで何を出すかは、本体（Rust）が決めて知らせてくる。
+// 窓は2枚あり、どちらもこのコードで動く。知らせは両方に届くので、自分の受け持ちだけを出す（ADR 0058 判断3）
 import { commands, events } from "../app/bindings";
 import { DARK, usesCamera } from "../engine/camera";
 import { usesDesktop } from "../engine/desktop";
@@ -12,7 +13,9 @@ import { Webcam } from "../engine/webcam";
 import { usesWindows } from "../engine/windows";
 
 const start = await commands.startOverlay();
-const known = new Map<string, Effect>([...SAMPLES, ...start.mine].map((e) => [e.id, e]));
+/** この窓の受け持ちか。画面を変えるエフェクトは、もう1枚（glass）が受け持つ */
+const ours = (e: Effect) => usesDesktop(e) === start.glass;
+const known = new Map<string, Effect>([...SAMPLES, ...start.mine].filter(ours).map((e) => [e.id, e]));
 let using = start.effects;
 let shown = "";
 const pages: PageHost = {
@@ -60,7 +63,7 @@ function askSound() {
 }
 let sound: Sound = QUIET;
 stage.sound(sound);
-stage.realDesktop();
+if (start.glass) stage.realDesktop();
 /** カメラを使うものが出ている間だけ開く。許していなければ、開かない（本体も断る。ADR 0057）。開けない理由は、パネルの MONITOR のほうで見せる */
 let camera = start.camera;
 const webcam = new Webcam({ onSeen: (s) => stage.camera(s) });
@@ -78,7 +81,10 @@ function ask() {
 }
 setInterval(ask, 1000);
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
-const prepare = () => stage.prepare([...using.flatMap((id) => known.get(id) ?? []), ...[...known.values()].filter((e) => !using.includes(e.id))], using.length);
+const prepare = () => {
+  const now = using.flatMap((id) => known.get(id) ?? []);
+  stage.prepare([...now, ...[...known.values()].filter((e) => !now.includes(e))], now.length);
+};
 prepare();
 
 await events.keyHit.listen(({ payload: { code, down, effects, mouse, at } }) => {
@@ -99,7 +105,8 @@ await events.prepare.listen(({ payload }) => {
   prepare();
 });
 await events.effectSaved.listen(({ payload: { effect } }) => {
-  known.set(effect.id, effect);
+  if (ours(effect)) known.set(effect.id, effect);
+  else known.delete(effect.id); // 直しているうちに、もう1枚の受け持ちになった
   prepare();
   ask();
 });
