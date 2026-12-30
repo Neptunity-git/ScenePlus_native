@@ -6,6 +6,9 @@ import blank from "./blank.hlsl?raw";
 import blankJs from "./blankJs.js?raw";
 import blend from "./blend.hlsl?raw";
 import calc from "./calc.hlsl?raw";
+import camera from "./camera.hlsl?raw";
+import cameraMove from "./cameraMove.hlsl?raw";
+import cameraTrace from "./cameraTrace.hlsl?raw";
 import clouds from "./clouds.hlsl?raw";
 import counter from "./counter.hlsl?raw";
 import distort from "./distort.hlsl?raw";
@@ -67,6 +70,8 @@ export const PARTS: Part[] = [
   of("make", "stripes", "しま模様", stripes, "ストライプ ボーダー 縞"),
   of("make", "letters", "文字", letters, "テキスト", "js"),
   of("make", "photo", "画像", photo, "写真 ロゴ イラスト ファイル 自分の PNG JPEG"),
+  of("make", "camera", "カメラ", camera, "映像 自分 顔 Web カメラ ウェブカメラ 鏡 ワイプ 実写 ビデオ"),
+  { ...of("make", "cameraTrace", "動いた跡", cameraTrace, "手を振る 体 動き ジェスチャー Web カメラ 覚える"), shot: 1.4 },
   of("make", "trace", "触った跡", trace, "なぞる こする 指 マウス クリック 右クリック ホイール 霜 コケ 溶ける 覚える"),
   { ...of("make", "pile", "積もる", pile, "雪 花びら 落ち葉 ウィンドウ 窓 つもる 崩れる 払う 覚える"), shot: 1.4 },
   of("change", "move", "動かす", move, "移動 回転 拡大 透明"),
@@ -92,6 +97,7 @@ export const PARTS: Part[] = [
   of("number", "pointer", "マウス", pointer, "カーソル"),
   of("number", "wheel", "ホイール", wheel, "マウス 回す スクロール 目盛り"),
   of("number", "sound", "音", sound, "音楽 マイク 声 ドラム ベース 拍子 ビート リズム オーディオ"),
+  of("number", "cameraMove", "カメラの動き", cameraMove, "手を振る 体 ジェスチャー Web カメラ 反応 動いた所 場所"),
   of("number", "pick", "絵を数にする", pick, "触った跡 明るさ 濃さ 変換 サンプル 取り出す 場所ごと"),
   of("number", "calc", "計算", calc, "足し算 かけ算 逆 反転"),
   of("number", "sequence", "順番に進む", sequence, "時間 タイマー 遅れ 待つ アニメ"),
@@ -140,7 +146,7 @@ export function demoOf(p: Part, asIs = false): Graph {
   const move = tried?.move;
   if (move) drive(move[0], "soft", move[1], move[2]);
   // 受け取った数を変えるだけの箱は、動く数を渡さないと何も起きない
-  const a = type && type !== "image" && !/\b(time|mouse\w*|key\w+|endTime)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);
+  const a = type && type !== "image" && !/\b(time|mouse\w*|key\w+|endTime|cameraMove)\b/.test(p.code) && box.inputs.find((x) => x.type === "number" && x.port);
   if (a) drive(a.name, type === "color" ? "saw" : "soft", a.min, a.max);
   return g;
 }

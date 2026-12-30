@@ -168,7 +168,7 @@ function stuck(g: Graph, n: Node): string | null {
 /** 数や色の箱が、入口に線が来るのを待っているだけで、自分では動かない */
 function waiting(g: Graph, n: Node): boolean {
   const { inputs, problem } = boxOf(n);
-  return n.kind !== "screen" && !problem && mainType(n) !== "image" && inputs.some((a) => a.port) && !liveWires(g).some((w) => w.to === n.id) && !/\b(time|mouse\w*|key\w+|sound\w+|endTime|dt|random)\b/.test(stripComments(n.code));
+  return n.kind !== "screen" && !problem && mainType(n) !== "image" && inputs.some((a) => a.port) && !liveWires(g).some((w) => w.to === n.id) && !/\b(time|mouse\w*|key\w+|sound\w+|cameraMove|endTime|dt|random)\b/.test(stripComments(n.code));
 }
 const quote = (list: Node[]) => list.map((n) => `「${n.name}」`).join("");
 

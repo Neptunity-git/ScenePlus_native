@@ -1,11 +1,13 @@
 // 透明な画面。エフェクトを並べるだけ。どのキーで何を出すかは、本体（Rust）が決めて知らせてくる。
 import { commands, events } from "../app/bindings";
+import { DARK, usesCamera } from "../engine/camera";
 import { catchesOf, type Catch, type Effect } from "../engine/effect";
 import { SAMPLES } from "../engine/samples";
 import type { PageHost } from "../engine/pages";
 import { Stage } from "../engine/stage";
 import type { Touch } from "../engine/touch";
 import { hearsOf, QUIET, type Sound } from "../engine/sound";
+import { Webcam } from "../engine/webcam";
 import { usesWindows } from "../engine/windows";
 
 const start = await commands.startOverlay();
@@ -50,10 +52,19 @@ function askSound() {
 }
 let sound: Sound = QUIET;
 stage.sound(sound);
+/** カメラを使うものが出ている間だけ開く。許していなければ、開かない（本体も断る。ADR 0057）。開けない理由は、パネルの MONITOR のほうで見せる */
+let camera = start.camera;
+const webcam = new Webcam({ onSeen: (s) => stage.camera(s) });
+stage.camera(DARK);
+function askCamera() {
+  if (camera.ok && stage.shown().some((id) => { const e = known.get(id); return !!e && usesCamera(e); })) webcam.want(camera.id ?? null);
+  else webcam.rest(!camera.ok);
+}
 function ask() {
   askMouse();
   askWindows();
   askSound();
+  askCamera();
 }
 setInterval(ask, 1000);
 // 用意していないもの（別のセットのもの・パネルで試すもの）も、叩かれたら出せるように、全部を渡しておく
@@ -68,6 +79,10 @@ await events.windowsMoved.listen(({ payload }) => stage.windows(payload.rects));
 await events.soundHeard.listen(({ payload: { mic, levels } }) => {
   sound = { ...sound, [mic ? "mic" : "pc"]: levels };
   stage.sound(sound);
+});
+await events.cameraChosen.listen(({ payload }) => {
+  camera = payload;
+  askCamera();
 });
 await events.prepare.listen(({ payload }) => {
   using = payload.effects;

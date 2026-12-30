@@ -3,6 +3,7 @@ import { useRef, type ReactNode } from "react";
 import { partOf } from "../../engine/parts";
 import { readsSound } from "../../engine/sound";
 import { HearSound } from "../common/HearSound";
+import { SeeCamera } from "../common/SeeCamera";
 import { useView } from "../common/prefs";
 import { CATS, groupOf, named } from "./kinds";
 import { howOf, MODES, type Mode } from "../../engine/effect";
@@ -70,6 +71,7 @@ export function BoxPanel({ effect, node: n, shelf, onEdit, onPick, onKeep, onGiv
       <NameInput label={tr("箱の名前")} name={n.name} onName={rename} />
       {box.about && <p className="about">{box.about.startsWith(`${n.name}：`) ? box.about.slice(n.name.length + 1) : box.about}</p>}
       {readsSound(n.code) && <HearSound effect={effect} node={n} />}
+      <SeeCamera effect={effect} node={n} />
       {(box.inputs.length > 0 || box.args.some((a) => a.role === "photo")) && <h2>{tr("変えられる値")}</h2>}
       {box.args.filter((a) => a.role === "photo").map((a) => <Row key={a.name} arg={a}>
         <PhotoInput label={a.label} now={photoOf(n)} onFile={(f) => onPhoto(n.id, f)} onClear={() => onEdit((e) => { const { [PHOTO]: _, ...values } = nodeOf(e, n.id)!.values; return setNode(e, n.id, { values }); }, mark("画像を外す"))} />

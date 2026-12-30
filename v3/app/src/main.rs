@@ -124,6 +124,17 @@ struct SoundTrouble {
     mic: bool,
     text: String,
 }
+/// カメラを使ってよいか・どのカメラか（ADR 0057）。変わったら、透明な画面に知らせる
+#[derive(Serialize, Deserialize, Type, Event, Clone, Debug, PartialEq)]
+struct CameraChosen {
+    ok: bool,
+    id: Option<String>,
+}
+impl CameraChosen {
+    fn of(s: &Settings) -> Self {
+        Self { ok: s.see_camera, id: s.camera.clone() }
+    }
+}
 /// 使うエフェクトが変わった。先に用意しておく
 #[derive(Serialize, Deserialize, Type, Event, Clone, Debug)]
 struct Prepare {
@@ -338,13 +349,18 @@ fn open_exported(saved: State<Saved>, how: OpenHow) -> Result<(), String> {
     }
 }
 #[tauri::command]
-fn set_settings(saved: State<Saved>, settings: Settings) -> Result<Settings, String> {
+fn set_settings(app: AppHandle, saved: State<Saved>, settings: Settings) -> Result<Settings, String> {
     let settings = Settings { version: Settings::VERSION, ..settings };
     store::save(&saved.dir.join("settings.json"), &settings)?;
     hook::set_toggle_key(settings.toggle_key);
     sound::choose(settings.mic.clone());
     sound::allow(settings.hear_pc, settings.hear_mic);
     let before = std::mem::replace(&mut *saved.settings.lock().unwrap(), settings.clone());
+    guard::allow_camera(settings.see_camera);
+    let camera = CameraChosen::of(&settings);
+    if camera != CameraChosen::of(&before) {
+        let _ = camera.emit(&app);
+    }
     if before.screen != settings.screen {
         fit::choose(settings.screen.clone());
     }
@@ -401,6 +417,7 @@ struct OverlayStart {
     effects: Vec<String>,
     /// 使う人が作ったもの
     mine: Vec<Effect>,
+    camera: CameraChosen,
     perf: bool,
 }
 #[tauri::command]
@@ -408,7 +425,7 @@ fn start_overlay(saved: State<Saved>) -> OverlayStart {
     OVERLAY.store(true, Relaxed);
     let effects = saved.board.lock().unwrap().effects();
     let mine = saved.effects.lock().unwrap().clone();
-    OverlayStart { effects, mine, perf: saved.perf.is_some() }
+    OverlayStart { effects, mine, camera: CameraChosen::of(&saved.settings.lock().unwrap()), perf: saved.perf.is_some() }
 }
 static MOVING: AtomicBool = AtomicBool::new(false);
 /// 透明な画面が開いたか
@@ -518,7 +535,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             report_problem,
             perf_note
         ])
-        .events(collect_events![KeyHit, MouseMoved, WindowsMoved, SoundHeard, SoundTrouble, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
+        .events(collect_events![KeyHit, MouseMoved, WindowsMoved, SoundHeard, SoundTrouble, CameraChosen, Prepare, EffectSaved, EffectRemoved, ClearAll, TakeDown, OnScreen, Problem, FullScreenChanged, EngineState])
 }
 
 // ───── はじめ ─────
@@ -595,6 +612,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     hook::set_toggle_key(settings.toggle_key);
     sound::choose(settings.mic.clone());
     sound::allow(settings.hear_pc, settings.hear_mic);
+    guard::allow_camera(settings.see_camera);
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
     app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), frames: Mutex::new(None), perf });
 

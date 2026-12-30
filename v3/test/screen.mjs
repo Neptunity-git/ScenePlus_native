@@ -1,6 +1,6 @@
 // 画面を出さない Edge で、まとめた画面（dist/）を開いて確かめる。本体（Rust）は無いので、studio/browser.ts が代わりをする。
 // 使い方：npm run web && npm run test:screen　（test/out/ に、画面の写真が残る）
-// 9つに分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
+// 10 に分けて、同時に動かす。1つだけなら npm run test:screen -- files　（名前は、下の GROUPS）
 import { spawn } from "node:child_process";
 import { edge } from "./edge.mjs";
 import { preview } from "vite";
@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 
 const root = path.resolve(import.meta.dirname, ".."), out = path.join(root, "test/out");
 fs.mkdirSync(out, { recursive: true });
-const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys", "photo", "sound"], part = process.argv[2];
+const NAMES = ["panel", "nodes", "ask", "boxes", "files", "html", "keys", "photo", "sound", "camera"], part = process.argv[2];
 if (!part) {
   // GitHub の PC は遅いので、1つずつ
   const waiting = [...NAMES], bad = [];
@@ -31,7 +31,8 @@ if (!NAMES.includes(part)) throw new Error(`${part}：${NAMES.join("・")} の�
 const port = 4179 + NAMES.indexOf(part);
 const server = await preview({ root, configFile: false, logLevel: "warn", preview: { port, strictPort: true, host: "127.0.0.1" } });
 // html では、道具の置き場所の代わりをする。隔離した小窓が別のプロセスだと、playwright が頼みを横取りできないので、分けない（アプリでは分かれる）
-const browser = await edge(...(part === "html" ? ["--disable-features=IsolateSandboxedIframes"] : []));
+// camera では、ブラウザの中の偽物のカメラ2台（緑の地に、動く絵）を使う。本物のカメラは開かない
+const browser = await edge(...(part === "html" ? ["--disable-features=IsolateSandboxedIframes"] : []), "--use-fake-device-for-media-stream=device-count=2");
 const page = await browser.newPage({ viewport: { width: 1180, height: 780 } });
 const errors = [];
 page.on("pageerror", (e) => errors.push(String(e)));
@@ -658,7 +659,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の48種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 48, [bad, count]);
+  check("道具箱の51種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 51, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -2061,6 +2062,64 @@ async function soundPart() {
   await page.getByRole("button", { name: "閉じる", exact: true }).click();
   check("設定を閉じると、使っていない音は聞かない", await until(() => window.hears_ === ""), await hears());
 }
+/** カメラを使う箱（ADR 0057）。映るのは、ブラウザの中の偽物のカメラ */
+async function cameraPart() {
+  /** 箱の絵の、真ん中の色の平均 */
+  const color = (name) => nodeNamed(name).locator("canvas").evaluate((c) => {
+    const p = new OffscreenCanvas(c.width, c.height).getContext("2d");
+    p.drawImage(c, 0, 0);
+    const d = p.getImageData(c.width * 0.1, c.height * 0.1, c.width * 0.8, c.height * 0.8).data, sum = [0, 0, 0, 0];
+    for (let i = 0; i < d.length; i++) sum[i % 4] += d[i];
+    return sum.map((v) => Math.round(v / (d.length / 4)));
+  });
+  const green = ([r, g, b]) => g > r + 30 && g > b + 30, allow = page.getByRole("button", { name: "カメラを使ってよい" });
+  const streams = () => page.evaluate(() => window.streams_.map((s) => [s.getTracks()[0].readyState, s.getTracks()[0].label])), live = async () => (await streams()).filter(([s]) => s === "live").length;
+  await page.context().grantPermissions([]);
+  await page.evaluate(() => {
+    window.streams_ = [];
+    const { mediaDevices: m } = navigator, open = m.getUserMedia.bind(m);
+    m.getUserMedia = async (how) => { const s = await open(how); window.streams_.push(s); return s; };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await build("名前: 鏡", "箱: カメラ", "箱: モザイク", "つなぐ: カメラ -> モザイク.絵", "つなぐ: モザイク -> 画面", "出し方: もう一度叩くまで");
+  let c = [];
+  check("許す前は、見本の人影が出る", await eventually(async () => { c = await color("カメラ"); return c[3] > 240 && !green(c); }, null, 10), [c, await text(".trouble")]);
+  await nodeNamed("カメラ").locator(".head b").click();
+  check("許してよいかを、たずねる。許すまでは、開かない", (await text(".hears.off")).includes("カメラに映ったもので動く") && (await streams()).length === 0, [await text(".hears"), await streams()]);
+  await shot("c1-ask");
+  await allow.click();
+  check("Windows で禁止されていると、直し方を知らせる", await eventually(async () => (await text(".hears .trouble")).includes("プライバシーとセキュリティ"), null, 5), await text(".hears"));
+  check("禁止されている間は、何も映らない", await eventually(async () => (await color("カメラ"))[3] === 0, null, 5), await color("カメラ"));
+  await page.context().grantPermissions(["camera"]);
+  check("使えるようになると、自分で開き直して、映る", await eventually(async () => green((c = await color("カメラ"))), null, 10), [c, await text(".hears"), await streams()]);
+  check("つないだ先と、MONITOR にも映る", (await eventually(async () => green(await color("モザイク")), null, 5)) && (await painted()) > 0.9, [await color("モザイク"), await painted()]);
+  check("知らせは消える", (await text(".hears .trouble")) === "", await text(".hears"));
+  await shot("c2-live");
+  const pick = page.getByLabel("使うカメラ"), names = await pick.locator("option").allInnerTexts();
+  check("つながっているカメラの名前が並ぶ", names.length === 3 && names[0] === "いつものカメラ", names);
+  await pick.selectOption({ index: 2 });
+  check("選んだカメラに替わり、前のカメラは閉じる", await eventually(async () => { const s = await streams(); return s.length === 2 && s[0][0] === "ended" && s[1][0] === "live" && names[2].startsWith(s[1][1]); }, null, 5), [await streams(), names]);
+  await page.getByRole("button", { name: "パネル", exact: true }).click();
+  await page.locator(".cards.samples .card").first().click({ timeout: 5000 });
+  check("カメラを使わないものを見ている間は、閉じる", await eventually(async () => (await live()) === 0, null, 5), await streams());
+  await page.getByRole("button", { name: /設定$/ }).click();
+  check("設定を開いている間は、映りを確かめられる", (await eventually(async () => (await live()) === 1, null, 5)) && (await eventually(() => page.locator("dialog video.cam").evaluate((v) => v.videoWidth > 0), null, 5)), await streams());
+  await page.locator("dialog .cam").scrollIntoViewIfNeeded();
+  await shot("c3-settings");
+  await page.getByRole("checkbox", { name: "カメラを使ってよい", exact: true }).uncheck();
+  check("設定でやめると、すぐに閉じる", (await eventually(async () => (await live()) === 0, null, 3)) && (await page.locator("dialog .cam").count()) === 0, await streams());
+  await page.getByRole("button", { name: "閉じる", exact: true }).click();
+  // 動きの箱：偽物のカメラの絵は動き続けるので、跡と数が出る
+  await build("名前: 手を振る", "箱: カメラの動き", "箱: 動いた跡", "箱: 図形", "つなぐ: カメラの動き.動きの大きさ -> 図形.大きさ", "つなぐ: 図形 -> 画面", "出し方: もう一度叩くまで");
+  check("見本でも、動いた跡が付く", await eventually(async () => (await color("動いた跡"))[3] > 2, null, 10), [await color("動いた跡"), await text(".trouble")]);
+  await shot("c4-moves");
+  await nodeNamed("動いた跡").locator(".head b").click();
+  await allow.click();
+  check("本物でも、動いた跡が付く", (await eventually(async () => (await live()) === 1, null, 5)) && (await page.waitForTimeout(2500), await eventually(async () => { c = await color("動いた跡"); return c[3] > 1 && c[3] < 200; }, null, 8)), [c, await streams()]);
+  await shot("c5-moves-live");
+  await page.locator(".toolbox .tile", { hasText: /^カメラ$/ }).click();
+  check("置いただけで、つないでいなければ、知らせる", await eventually(async () => (await text(".loose")).includes("まだ画面につながっていません"), null, 3), [await text(".hears"), await text(".node .head b")]);
+}
 /** 触った跡を、絵を数にする箱を通して、ふつうの箱の値につなぐ */
 async function touchNumber() {
   await build("名前: 触るとふくらむ", "箱: 触った跡", "箱: 絵を数にする", "箱: 光の粒", "つなぐ: 触った跡 -> 絵を数にする.絵", "つなぐ: 絵を数にする.濃さ -> 光の粒.粒の大きさ", "つなぐ: 光の粒 -> 画面", "値: 光の粒.粒の大きさ = 0.05..0.5", "出し方: もう一度叩くまで");
@@ -2119,6 +2178,7 @@ async function twoViews() {
 }
 const GROUPS = {
   photo: [photoPart],
+  camera: [cameraPart],
   sound: [soundPart, touchNumber, twoViews],
   html: [htmlPart],
   keys: [keysPart, touching, keySpots],

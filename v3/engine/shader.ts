@@ -1,6 +1,7 @@
 // つながった箱を、1つのシェーダーの文にまとめる。文字を組み立てるだけで、描かない。
 // 箱の HLSL は、書いたまま使う。HLSL と GLSL（ブラウザのシェーダーの言葉）の違いは、初めの #define で吸収する。
 import { boxOf, keeps, liveWires, nodeOf, PHOTO, portsOf, returnsOf, stripComments, upstream, type Graph, type Node, type Out, type PortType, type Wire } from "./graph";
+import { readsCamera } from "./camera";
 import { readsSound } from "./sound";
 import { roundOf, SKY_SINCE, skyMath, type Sky } from "./sky";
 import { LEDGES, readsWindows } from "./windows";
@@ -45,18 +46,20 @@ uniform vec2 mouse;
 uniform float mouseWheel;
 uniform vec3 soundPc;
 uniform vec3 soundMic;
+uniform vec3 cameraMove;
 uniform vec2 screenEdge;
 in vec2 screenUv;
 out vec4 outColor;
 vec4 emptyImage(vec2 p) { return vec4(0.0); }
 `;
 /** 数の動きをグラフにするとき：時刻とキーの値を、横の位置ごとに「その時の値」に置き換えて計算する */
-const past = (sound: boolean) => `uniform float now;
+const past = (sound: boolean, camera: boolean) => `uniform float now;
 uniform float countNow;
 uniform float pressAge[8];
 uniform float heldFor[8];
 ${sound ? `uniform vec4 soundPcPast[${SOUND_POINTS}];
 uniform vec4 soundMicPast[${SOUND_POINTS}];
+` : ""}${camera ? `uniform vec4 cameraMovePast[${SOUND_POINTS}];
 ` : ""}float agoNow = 0.0;
 void at(float ago) {
   agoNow = ago; time = now - ago; keyTime = 99.0; keyCount = countNow; keyHeld = 0.0;
@@ -66,17 +69,18 @@ void at(float ago) {
     keyTime = min(keyTime, since);
     if (since < heldFor[i]) keyHeld = 1.0;
   }
-${sound ? `  float s = clamp(1.0 - ago / ${PAST_SECONDS}.0, 0.0, 1.0) * ${SOUND_POINTS - 1}.0;
+${sound || camera ? `  float s = clamp(1.0 - ago / ${PAST_SECONDS}.0, 0.0, 1.0) * ${SOUND_POINTS - 1}.0;
   int a = int(s), b = min(a + 1, ${SOUND_POINTS - 1});
-  soundPc = mix(soundPcPast[a], soundPcPast[b], fract(s)).rgb;
+` : ""}${sound ? `  soundPc = mix(soundPcPast[a], soundPcPast[b], fract(s)).rgb;
   soundMic = mix(soundMicPast[a], soundMicPast[b], fract(s)).rgb;
+` : ""}${camera ? `  cameraMove = mix(cameraMovePast[a], cameraMovePast[b], fract(s)).rgb;
 ` : ""}}
 `;
 /** グラフに出す長さ（秒）と、JavaScript の箱の数を、その間に何点ぶん記録して渡すか */
 export const PAST_SECONDS = 3, PAST_POINTS = 128;
-/** 音は、その間に何点ぶん記録して渡すか */
+/** 音とカメラの動きは、その間に何点ぶん記録して渡すか */
 export const SOUND_POINTS = 64;
-const pastHead = (sound: boolean) => HEAD.replace(/uniform float (time|keyTime|keyCount|keyHeld);/g, "float $1;").replace(/uniform vec3 (soundPc|soundMic);/g, sound ? "vec3 $1;" : "$&") + past(sound);
+const pastHead = (sound: boolean, camera: boolean) => HEAD.replace(/uniform float (time|keyTime|keyCount|keyHeld);/g, "float $1;").replace(/uniform vec3 (soundPc|soundMic);/g, sound ? "vec3 $1;" : "$&").replace("uniform vec3 cameraMove;", camera ? "vec3 cameraMove;" : "$&") + past(sound, camera);
 /** 頂点のシェーダー。screenUv は、真ん中が 0、上下が ±1 より少し外まで（ADR 0011 判断2） */
 export const VERTEX = `#version 300 es
 uniform vec2 screenEdge;
@@ -175,6 +179,46 @@ ${unity ? `#define wide${i} (photo${i}_TexelSize.z / photo${i}_TexelSize.w)\n` :
   float4 c = ${unity ? `tex2Dlod(photo${i}, float4(saturate(q), 0.0, max(log2(fine), 0.0)))` : `textureLod(photo${i}, q, max(log2(fine), 0.0))`};${unity ? "\n  c.rgb = SP_Color(c) * c.a; // Unity の画像は、色に不透明さが掛かっていない" : ""}
   return c * saturate(min(edge.x, edge.y) + 0.5);
 }`;
+/** 見本の人影の、横÷縦 */
+const WIDE = "1.7778";
+/** 見本の人影。手を振っている。camera.ts の demoMove と同じ動き */
+const SHADOW = `vec4 cameraSample(vec2 p, float t) {
+  vec2 edge = 1.0 - smoothstep(vec2(${WIDE} - 0.004, 0.996), vec2(${WIDE}, 1.0), abs(p));
+  vec2 body = p + vec2(0.05 * sin(t * 1.1), 0.02 * cos(t * 2.2)), hand = vec2((0.32 + 0.24 * sin(t * 3.0)) * ${WIDE}, 0.24 + 0.12 * cos(t * 1.7));
+  float head = length((body - vec2(0.0, 0.2)) / vec2(0.27, 0.34)), chest = length((body - vec2(0.0, -1.0)) / vec2(0.72, 0.78)), neck = length((body - vec2(0.0, -0.2)) / vec2(0.13, 0.25));
+  vec2 arm = hand - vec2(0.55, -0.75), way = p - vec2(0.55, -0.75);
+  float sleeve = length(way - arm * clamp(dot(way, arm) / dot(arm, arm), 0.0, 1.0)), palm = length(p - hand);
+  vec3 skin = vec3(0.93, 0.72, 0.58), cloth = vec3(0.16, 0.62, 0.66), c = mix(vec3(0.13, 0.17, 0.27), vec3(0.36, 0.42, 0.56), p.y * 0.5 + 0.5);
+  c = mix(c, skin * 0.85, 1.0 - smoothstep(0.96, 1.0, neck));
+  c = mix(c, cloth, 1.0 - smoothstep(0.985, 1.0, chest));
+  c = mix(c, vec3(0.2, 0.13, 0.12), 1.0 - smoothstep(0.98, 1.0, length((body - vec2(0.0, 0.29)) / vec2(0.31, 0.36))));
+  c = mix(c, skin, 1.0 - smoothstep(0.98, 1.0, max(head, (body.y - 0.38) * 1.2 + 1.0)));
+  c = mix(c, vec3(0.12), 1.0 - smoothstep(0.024, 0.032, length(vec2(abs(body.x) - 0.1, body.y - 0.2))));
+  c = mix(c, cloth * 0.85, 1.0 - smoothstep(0.1, 0.108, sleeve));
+  c = mix(c, skin, 1.0 - smoothstep(0.15, 0.158, palm));
+  return vec4(c, 1.0) * edge.x * edge.y;
+}
+`;
+/** カメラの絵を読むところ（ADR 0057）。鏡のように、左右は逆にする。本物を使わない所（cameraLive が 0）では、見本の人影を出す */
+const CAMERA_LIVE = `uniform sampler2D cameraNow;
+uniform sampler2D cameraOld;
+uniform float cameraLive;
+uniform float cameraWide;
+vec4 cameraRead(sampler2D tex, vec2 p) {
+  vec2 q = vec2(-p.x / cameraWide, p.y) * 0.5 + 0.5, edge = min(q, 1.0 - q) * vec2(textureSize(tex, 0));
+  return textureLod(tex, q, 0.0) * clamp(min(edge.x, edge.y) + 0.5, 0.0, 1.0);
+}
+vec4 cameraImage_at(vec2 p) { return cameraLive > 0.5 ? cameraRead(cameraNow, p) : cameraSample(p, time); }
+vec4 cameraBefore_at(vec2 p) { return cameraLive > 0.5 ? cameraRead(cameraOld, p) : cameraSample(p, time - 0.033); }
+#define cameraImageWide (cameraLive > 0.5 ? cameraWide : ${WIDE})`;
+const CAMERA_SAMPLE = `vec4 cameraImage_at(vec2 p) { return cameraSample(p, time); }
+vec4 cameraBefore_at(vec2 p) { return cameraSample(p, time - 0.033); }
+#define cameraImageWide ${WIDE}`;
+const CAMERA_UNITY = `float4 cameraImage_at(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }
+float4 cameraBefore_at(float2 p) { return float4(0.0, 0.0, 0.0, 0.0); }
+#define cameraImageWide ${WIDE}`;
+/** 本物のカメラを使わない所（書き出した HTML）のシェーダーにする */
+export const onlySample = (shader: string) => shader.replace(CAMERA_LIVE, () => CAMERA_SAMPLE);
 /** 箱1つぶん。出口1つが、box番号_出口名 という関数1つになる。unity なら、Unity の .shader に入れる形（色は float4 で受け取り、SP_Color で画面の色に戻す）。
  * own は、いま描こうとしている、前のコマを覚える箱。それだけはコードを動かし、ほかの覚える箱は、描いておいた絵を読む */
 function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): string {
@@ -185,7 +229,7 @@ function part(n: Node, wires: Wire[], past: boolean, unity = false, own = 0): st
   let code = unity ? castWide(n.code) : n.code;
   const images: string[] = [], ports = portsOf(n);
   for (const a of box.args) {
-    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : a.role === "photo" ? `photo${i}_at` : w && `box${w.from}_${w.out}`;
+    const w = ports.includes(a as never) ? wires.find((x) => x.to === i && x.slot === a.name) : undefined, from = a.role === "given" ? `last${i}` : a.role === "photo" ? `photo${i}_at` : a.role === "camera" ? `${a.name}_at` : w && `box${w.from}_${w.out}`;
     if (a.role === "uv") given.push("uv");
     else if (a.role === "out") given.push(`o_${a.name}`);
     else if (a.type === "image") {
@@ -241,11 +285,15 @@ float windowTopWas(vec2 uv, out vec2 move, out vec4 speed) {
   return d;
 }`;
 /** ids の箱と、その上流を、関数の並びにする */
-const join = (g: Graph, ids: number[], past = false, own = 0) => [past ? pastHead(upstream(ids, liveWires(g)).some((id) => { const n = nodeOf(g, id)!; return n.kind === "hlsl" && readsSound(n.code); })) : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
+const join = (g: Graph, ids: number[], past = false, own = 0) => {
+  const some = (reads: (code: string) => boolean) => upstream(ids, liveWires(g)).some((id) => { const n = nodeOf(g, id)!; return n.kind === "hlsl" && reads(n.code); });
+  return [past ? pastHead(some(readsSound), some(readsCamera)) : HEAD, ...partsOf(g, ids, past, false, own)].join("\n");
+};
 const partsOf = (g: Graph, ids: number[], past: boolean, unity: boolean, own = 0) => {
   const wires = liveWires(g);
   const list = upstream(ids, wires).map((id) => nodeOf(g, id)!).filter((n) => n.kind !== "screen"), windows = !unity && list.some((n) => n.kind === "hlsl" && readsWindows(n.code));
-  return [...(windows ? [WINDOWS] : []), ...list.map((n) => part(n, wires, past, unity, own))];
+  const camera = list.some((n) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "camera"));
+  return [...(windows ? [WINDOWS] : []), ...(camera ? [unity ? CAMERA_UNITY : SHADOW + CAMERA_LIVE] : []), ...list.map((n) => part(n, wires, past, unity, own))];
 };
 /** Unity の .shader に入れる、箱の関数の並び（unity.ts）。JavaScript の箱は入れられないので、先に断っておく。#line の印は残る。own は、前のコマを覚える箱の、次の1コマを描くとき */
 export const unityParts = (g: Graph, id: number, own = 0) => partsOf(g, [id], false, true, own).join("\n");

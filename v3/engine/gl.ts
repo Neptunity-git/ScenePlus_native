@@ -1,4 +1,5 @@
 // シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
+import type { Seen } from "./camera";
 import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Trouble } from "./shader";
 
 export type Program = { prog: WebGLProgram; uniforms: Map<string, WebGLUniformLocation> };
@@ -19,6 +20,8 @@ export class Gl {
   private vertex: WebGLShader;
   private known = new Map<string, Program | Trouble[]>();
   private photos = new Map<string, Photo>();
+  /** カメラの、いまの絵と、1つ前の絵 */
+  private seen: { last: Seen | null; now: WebGLTexture; old: WebGLTexture; wide: number; any: boolean } | null = null;
   private small: { frame: WebGLFramebuffer; data: Float32Array } | null = null;
 
   constructor(readonly canvas: OffscreenCanvas) {
@@ -168,6 +171,26 @@ export class Gl {
     this.photos.set(url, made);
     made.ready = read().catch(() => {}); // 壊れた画像は、透明のまま
     return made;
+  }
+  /** カメラの絵。新しいコマなら、いまの絵を1つ前に回して、読み込む */
+  camera(seen: Seen): { now: WebGLTexture; old: WebGLTexture; wide: number } {
+    const { gl } = this, put = (t: WebGLTexture, frame: ImageBitmap | null) => {
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      if (frame) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    };
+    const c = (this.seen ??= { last: null, now: this.texture(), old: this.texture(), wide: 16 / 9, any: true });
+    if (c.last === seen) return c;
+    c.last = seen;
+    const { frame } = seen;
+    if (frame) {
+      [c.now, c.old] = [c.old, c.now];
+      put(c.now, frame);
+      if (!c.any) put(c.old, frame); // 映り始めは、比べるものが無い。全体が動いたことにしない
+      c.wide = frame.width / frame.height;
+    } else if (c.any) for (const t of [c.now, c.old]) put(t, null);
+    c.any = !!frame;
+    return c;
   }
   drop(t: WebGLTexture) {
     this.gl.deleteTexture(t);

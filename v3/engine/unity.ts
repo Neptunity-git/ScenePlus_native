@@ -44,6 +44,8 @@ const FIXED: [RegExp, (hold: boolean) => string][] = [
   [/\bmouse\b/, () => "マウスの位置（mouse）は、いつも真ん中"],
   [/\bmouseWheel\b/, () => "回したホイール（mouseWheel）は、いつも 0（回していない）"],
   [/\bsound(Pc|Mic)\b/, () => "音（soundPc・soundMic）は、いつも 0（鳴っていない）"],
+  [/\bcamera(Image|Before)\b/, () => "カメラ（cameraImage・cameraBefore）は、いつも何も映っていない"],
+  [/\bcameraMove\b/, () => "カメラの前の動き（cameraMove）は、いつも 0（動いていない）"],
   [/\bwindowTop\b/, () => "ウィンドウのふち（windowTop）は、いつも画面の下だけ"],
 ];
 
@@ -150,7 +152,7 @@ export function toUnity(e: Effect, sky?: Sky): UnityOut {
   // 「once」は、叩いて seconds 秒で消え始める。押している間・もう一度叩くまでのものは、消さずにずっと出す
   const show = how.mode === "once" ? how.seconds : 0, code = used.map((n) => stripComments(n.code)).join("\n");
   if (sky) return { shader: skyText(e, used, last, sky), fixed: FIXED.filter(([re]) => re.test(code) && !re.test(sky.every ? "keyCount keyTime" : "keyTime")).map(([, say]) => say(hold)) };
-  const without = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold)), fixed = without.filter((f) => /windowTop|soundPc/.test(f));
+  const without = FIXED.filter(([re]) => re.test(code)).map(([, say]) => say(hold)), fixed = without.filter((f) => /windowTop|soundPc|camera/.test(f));
   const name = shaderName(e.name);
 
   const shader = `// ScenePlus+ で作ったエフェクト「${name}」を、Unity のシェーダーにしたもの。
@@ -191,7 +193,7 @@ ${used.flatMap((n) => properties(e, n)).join("\n")}
       float _SPLoop, _SPTime, _SPShow, _SPOut, _SPAspect;
       static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
       static float2 keyPlace, mouse, screenEdge;
-      static float3 soundPc, soundMic;
+      static float3 soundPc, soundMic, cameraMove;
       // ここの5つは、スクリプト（ScenePlusTouch）が付いているときだけ、毎コマ届く
       float _SPOn, _SPSince, _SPCount, _SPHeld, _SPWheel;
       float4 _SPPlace; // xy が最後に叩いた所、zw がいま指している所。左下が 0,0、右上が 1,1
@@ -209,6 +211,7 @@ ${COMMON}
         mouse = on ? _SPPlace.zw : float2(0.5, 0.5);
         mouseWheel = on ? _SPWheel : 0.0;
         soundPc = soundMic = float3(0.0, 0.0, 0.0);
+        cameraMove = float3(0.5, 0.5, 0.0);
         screenEdge = float2(_SPAspect, 1.0);
         float over = _SPShow > 0.0 ? max(keyTime - _SPShow, 0.0) : 0.0;
         endTime = ${ends ? "over" : "0.0"};
@@ -319,7 +322,7 @@ ${ride ? `    [Toggle] _SPRide ("前へ進む（乗り物の窓のような背�
       float4 _SPBack;
       static float time, keyTime, keyCount, keyHeld, endTime, mouseWheel;
       static float2 keyPlace, mouse, screenEdge;
-      static float3 soundPc, soundMic;
+      static float3 soundPc, soundMic, cameraMove;
 ${COMMON}
       // ───── 見回した向き（SP_At）と、画面の場所の、行き来 ─────
 ${body(skyMath(true))}
@@ -359,6 +362,7 @@ ${FINISH}
         keyPlace = mouse = float2(0.5, 0.5);
         mouseWheel = 0.0;
         soundPc = soundMic = float3(0.0, 0.0, 0.0);
+        cameraMove = float3(0.5, 0.5, 0.0);
         screenEdge = float2(16.0 / 9.0, 1.0);
         float4 o = SP_Finish(box${last.from}_${last.out}(SP_Place(SP_At)));
         // ここまでは画面の色。Unity の色の設定に合わせる

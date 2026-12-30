@@ -10,9 +10,11 @@ export type PrefsValue = {
   sound: RefObject<Sound | null>;
   /** つながっているマイクを調べる */
   mics: () => Promise<Mic[]>;
+  /** カメラ。開いていれば stream がある。trouble は、許されているのに開けない理由 */
+  camera: { stream: MediaStream | null; trouble: string | null };
   /** 許されているのに聞けない理由 */
   trouble: { mic: boolean; text: string } | null;
 };
-export const Prefs = createContext<PrefsValue>({ settings: { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false }, save: () => {}, sound: { current: null }, mics: async () => [], trouble: null });
+export const Prefs = createContext<PrefsValue>({ settings: { version: 1, screen: null, toggleKey: "ctrl", fullScreen: false }, save: () => {}, sound: { current: null }, mics: async () => [], camera: { stream: null, trouble: null }, trouble: null });
 /** 初心者ビューか、プロフェッショナルビューか */
 export const useView = (): ToolboxView => useContext(Prefs).settings.toolbox ?? "beginner";

@@ -91,7 +91,7 @@ const コマ = () => {
     描く({
       w, h, 倍率, time, dt, endTime,
       keyTime: (今 - 叩いた) / 1000, keyCount: 回数, keyHeld: 押している.size ? 1 : 0, keyPlace: { x: 叩いた所[0] * w, y: 叩いた所[1] * h },
-      mouse: { x: 指す所[0] * w, y: 指す所[1] * h }, mouseWheel: 回り, soundPc: 音(time), soundMic: 音(time), touch,
+      mouse: { x: 指す所[0] * w, y: 指す所[1] * h }, mouseWheel: 回り, soundPc: 音(time), soundMic: 音(time), cameraMove: カメラの動き(time, w, h), touch,
       close: () => { 閉じた = true; },
     }, 濃さ);
   } catch (e) {

@@ -1,4 +1,5 @@
 // 外の画面（透明な画面・パネル）と、箱専用の小窓と、その中の Worker のやりとり
+import type { Seen } from "./camera";
 import type { Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
@@ -20,6 +21,7 @@ export type ToLab =
   | { t: "release"; key: string }
   | Moved
   | SoundHeard
+  | Seen
   /** 道具箱の絵を作る。node は、見せる箱 */
   | { t: "tiles"; list: Tile[] }
   /** マウスを乗せている間だけ、道具箱の絵を動かす */
@@ -54,6 +56,7 @@ export type ToWorker =
   | Moved
   | WindowsMoved
   | SoundHeard
+  | Seen
   | { t: "hurry" }
   | { t: "stop" }
   | { t: "ping" };
@@ -85,6 +88,8 @@ export type ToBoxes =
   | Moved
   | WindowsMoved
   | SoundHeard
+  /** カメラの絵。使うものにだけ配る。作っている途中のものの係（lab）にも、ここから配る */
+  | Seen
   | { t: "press"; id: string; mouse: At; place: At; at: number }
   | { t: "release" | "hurry" | "stop"; id: string };
 /** 小窓から */
