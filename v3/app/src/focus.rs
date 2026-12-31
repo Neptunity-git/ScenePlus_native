@@ -2,6 +2,7 @@
 // UI Automation（画面の読み上げソフトなどが使う、画面の部品を調べる仕組み）で、フォーカスのある部品を短い間隔で調べる。
 // 見るのは、部品の種類だけ。部品の中の文字や、押したキーは読まないし、記録しない。
 use crate::engine::{self, Front, Verdict};
+use std::cell::RefCell;
 use std::time::Duration;
 use tauri::AppHandle;
 use windows::core::Interface;
@@ -20,6 +21,10 @@ fn class_of(h: HWND) -> String {
 struct Watcher {
     uia: IUIAutomation,
     cache: IUIAutomationCacheRequest,
+    /// 前に調べた部品。中身は使わず、次に調べ終わるまで持っておくだけ。
+    /// 手放すと、Windows は相手のアプリとの連絡口を毎回作って捨てる。捨てる途中で相手から知らせが届くと、
+    /// Windows の部品（uiautomationcore.dll）がメモリを壊し、アプリごと落ちる
+    last: RefCell<Option<IUIAutomationElement>>,
 }
 impl Watcher {
     fn new() -> windows::core::Result<Self> {
@@ -44,7 +49,7 @@ impl Watcher {
             ] {
                 cache.AddProperty(p)?;
             }
-            Ok(Self { uia, cache })
+            Ok(Self { uia, cache, last: RefCell::new(None) })
         }
     }
     fn judge(&self, front: HWND) -> Verdict {
@@ -58,6 +63,7 @@ impl Watcher {
                 return Typing;
             }
             let Ok(el) = self.uia.GetFocusedElementBuildCache(&self.cache) else { return Unknown };
+            let _before = self.last.replace(Some(el.clone()));
             let flag = |p| el.GetCachedPropertyValue(p).ok().and_then(|v| bool::try_from(&v).ok()).unwrap_or(false);
             let kind = el.CachedControlType().unwrap_or_default();
             let class = el.CachedClassName().map(|s| s.to_string()).unwrap_or_default();
