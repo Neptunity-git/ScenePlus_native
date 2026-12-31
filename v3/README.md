@@ -62,7 +62,7 @@ npm run test:app:camera  本体で、カメラを使うエフェクトを確か�
 npm run test:app:desktop 本体で、画面の絵を使うエフェクトを確かめる（約20秒。パネルが全画面で出る。画面の絵は保存しない。スクリーンセーバーが出ていると測れない）
 ```
 
-- 下の2つ以外は、push すると CI（`.github/workflows/v3.yml`）でも動く。失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
+- ふだんは、変えたところに関わるものだけを手元で動かす。CI（`.github/workflows/v3.yml`）は、配るときだけ動かす（版のタグを付けるか、`gh workflow run v3.yml --ref ブランチ`）。名前が `test:app` で始まるもの以外が動き、失敗すると、その組の写真が `out-…` という名前で残る（`gh run download` で受け取る）
 - CI でだけ失敗するのは、たいてい、GitHub の PC に GPU が無くて遅いため。手元でまねる方法は `test/edge.mjs` の初めに書いてある
 - 生成AI に渡す文は、必ず `asCode`（`studio/ask/answer.ts`）を通す。絵の言葉で終わる文は、コードの代わりに画像が返ってくることがある（[ADR 0046](../docs/decisions/0046-ask-for-code-not-pictures.md)）
 - 生成AI に頼む文を変えたら、`test/compare/` で確かめる：頼む文を作り、軽いモデルに答えさせ、絵を並べて見る。素材は `make-prompts.mjs` で作った文に答えさせ、`look.mjs` で並べる（重さも測れる。道具を書き直したとき、前の絵と変わっていないかは `diff.mjs`、道具なしと比べるなら `render.mjs`）。お題に合う道具の組と、合う言葉の表は `studio/ask/material/scenes.md`。HTML は `html.mjs`、新しい箱1つは `box.mjs`、箱を組み合わせた作品は `nodes.mjs`（前の頼む文の答えと並べて見られる。触って遊ぶものは、マウスでなぞって撮る）。つまみが本当に効くかは、`node test/compare/knobs.mjs 素材.hlsl` で測る
@@ -73,7 +73,7 @@ npm run test:app:desktop 本体で、画面の絵を使うエフェクトを確�
 ## 人に配る
 
 1. 版を上げる：`app/tauri.conf.json`・`app/Cargo.toml`（`cargo check` で `Cargo.lock` も変わる）・`release/readme.txt`・`release/notes.md`
-2. push する。CI の確認が全部通ると、続けてインストーラーと ZIP を作り、きれいな PC で「入れる → 開く → 消す」を試す（`release/try.ps1`）
+2. push して、`gh workflow run v3.yml --ref ブランチ` で CI を動かす。確認が全部通ると、続けてインストーラーと ZIP を作り、きれいな PC で「入れる → 開く → 消す」を試す（`release/try.ps1`）
 3. `gh run download <番号> -n ScenePlus-v3 -D <フォルダ>` で受け取り、`gh release create v<版> --draft --prerelease --target <コミット> --title <名前> --notes-file notes.md <ファイル>` で下書きを作る。`--prerelease` を付けると、v2 が「最新」のままになる
 4. 下書きを見て、公開のボタンを押すのは発案者（[ADR 0037](../docs/decisions/0037-beta-release.md)）
 

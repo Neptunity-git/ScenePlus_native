@@ -1,12 +1,12 @@
 name: v3
 
-# v3 の確認。PR を作らないので、push で動かす（docs/decisions/0016 判断8）
+# v3 の確認と、配るファイル作り。ふだんの push では動かさない（docs/decisions/0016 判断8 の追記）。
+# 動くのは、版のタグを付けたときと、手で頼んだとき（gh workflow run v3.yml --ref ブランチ）だけ
 on:
   workflow_dispatch:
   push:
-    paths:
-      - "v3/**"
-      - ".github/workflows/v3.yml"
+    tags:
+      - "v3.*"
 
 jobs:
   check:
