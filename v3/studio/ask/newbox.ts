@@ -7,14 +7,14 @@ import color from "./box/color.md?raw";
 import image from "./box/image.md?raw";
 import number from "./box/number.md?raw";
 import rules from "./box/rules.md?raw";
-import { stale, wantsWindows, WINDOWS_TEXT, withGround } from "./draft";
+import { fitTo, stale, withGiven } from "./draft";
 import { finishCode, HANDY_TEXT, withoutTools, wrongText } from "./material";
 import { catOf } from "../editor/shelf";
 
 const lf = (s: string) => s.replace(/\r/g, "");
 const KINDS: Record<PortType, string> = { image: lf(image).replace("{{TOOLS}}", () => HANDY_TEXT), number: lf(number), color: lf(color) };
-/** about：お願いと、いまのコード。ウィンドウの場所の説明は、要るときだけ入れる */
-const ruleOf = (type: PortType, about: string) => lf(rules).replace("{{KIND}}", () => KINDS[type]).replace(/\{\{ウィンドウ\}\}\n([\s\S]*?)\{\{\/ウィンドウ\}\}\n/, (_, s: string) => (wantsWindows(about) ? s.replace("{{WINDOWS}}", () => WINDOWS_TEXT) : "")).trimEnd();
+/** about：お願いと、いまのコード。ウィンドウの場所と、私の画像の説明は、要るときだけ入れる */
+const ruleOf = (type: PortType, about: string) => fitTo(lf(rules).replace("{{KIND}}", () => KINDS[type]), about).trimEnd();
 
 /** 新しい箱を頼む文。type：出してほしいもの */
 export const askNewBox = (want: string, type: PortType) => asCode(`${ruleOf(type, want)}\n\n## お願い\n${want.trim() ? `次の箱の、HLSL のコードを書いてください：${want.trim()}` : "作りたい箱は、次に伝えます。"}\n`);
@@ -30,7 +30,7 @@ export function readNewBox(text: string, type: PortType): NewBox | null {
   if (/^(?:\/\/\s*)?箱\s*[:：]/m.test(text)) return null;
   const [first] = fences(text).sort((a, b) => b.length - a.length), raw = (first ?? lf(text)).trim(), kind: Kind = /\bfunction\s+draw\s*\(/.test(raw) ? "js" : "hlsl";
   // 1行目の説明が無いと、足した道具の説明が、箱の説明に見えてしまう
-  const said = /^\s*\/\//.test(raw) ? raw : `// AIの箱\n${raw}`, code = kind === "js" ? withGround(said) : finishCode(said), box = boxOf({ kind, code });
+  const said = /^\s*\/\//.test(raw) ? raw : `// AIの箱\n${raw}`, code = kind === "js" ? withGiven(said) : finishCode(said), box = boxOf({ kind, code });
   if (!box.fn) return null;
   const [, title = "", about = ""] = box.about.match(/^(?:名前\s*[：:]\s*)?(.+?)\s*(?:[：:]\s*(.*))?$/) ?? [], named = title.length <= 16;
   const made = { kind, code: named && about ? code.replace(/^.*/, () => `// ${about}`) : code }, given = mainType(made), why = stale(made);

@@ -10,7 +10,9 @@ import { screenShader } from "../engine/shader";
 import { toUnity } from "../engine/unity";
 import { unityFiles, unityPack } from "../engine/unitypack";
 import { skyOf } from "../engine/sky";
+import { askText } from "../studio/ask/draft";
 import { isMaterial } from "../studio/ask/material";
+import { askFixBox, askNewBox, readNewBox } from "../studio/ask/newbox";
 import { readCode, toCode } from "../studio/code/code";
 import { carryPhotos, fitSize } from "../studio/common/photo";
 import { pack, unpack } from "../studio/export/pack";
@@ -86,4 +88,43 @@ test("Unity：画像が Properties に入り、パッケージに PNG と、そ�
   expect(photo.meta).toContain("nPOTScale: 0");
   expect((await unityPack(e, r.shader, [{ id: 1, name: "画像", png }])).size).toBeGreaterThan(100);
   expect(toUnity(e, skyOf(e))).toMatchObject({ js: true });
+});
+
+const CUT = `// 切り分け：画像を描く
+function draw(
+  ctx, w, h, myImage,
+  size  // 大きさ 0.1..1.0 = 0.6：大きいほど大きい
+) {
+  const tall = h * size, wide = tall * myImage.width / myImage.height;
+  ctx.drawImage(myImage, w / 2 - wide / 2, h / 2 - tall / 2, wide, tall);
+}`;
+const js = (url?: string): Effect => { const g = single("切り分け", CUT); return { id: "my-2", name: "切り分け", ...g, nodes: g.nodes.map((n) => (n.id === 1 && url ? { ...n, values: { [PHOTO]: url } } : n)) }; };
+test("JavaScript の箱も、draw の引数の myImage で、画像を受け取る。線はつなげず、つまみにも出ない（ADR 0054 判断5）", () => {
+  const n = nodeOf(js(RED), 1)!, box = boxOf(n);
+  expect([takesPhoto(n), photoOf(n), box.problem, box.inputs.map((a) => a.label), portsOf(n).map((a) => a.type)]).toEqual([true, RED, null, ["大きさ"], ["number"]]);
+  expect(box.args.find((a) => a.role === "photo")).toMatchObject({ label: "画像", port: false });
+  expect(photoOf(carryPhotos([nodeOf(js(), 1)!], [nodeOf(one(RED), 1)!])[0]!), "HLSL の箱から作り直しても、引き継ぐ").toBe(RED);
+});
+test("JavaScript の箱の画像も、HTML に入り、アプリに戻る", async () => {
+  const made = await pack(js(RED));
+  if ("problem" in made) throw new Error(made.problem);
+  expect(made.html).toContain(`<img id="photo-1" hidden alt="" src="${RED}">`);
+  expect(made.html).toContain("draw(ctx, 今.w, 今.h, 画像を渡す(1, ctx), 値.size)");
+  const back = await unpack(made.html);
+  if (!("what" in back) || back.what !== "effect") throw new Error("戻らない");
+  expect([photoOf(back.effect.nodes[0]!), back.touched]).toEqual([RED, false]);
+});
+test("「私の画像を使うもの」の説明は、お願いか、いまのコードに関係があるときだけ入る", () => {
+  const has = (s: string) => s.includes("## 私の画像を使うもの"), all = (w: string) => [has(askText(w)), has(askNewBox(w, "image"))];
+  for (const w of ["", "ロゴが光る", "写真が、かけらになって集まる", "自分のアイコンがはずむ"]) expect(all(w), w).toEqual([true, true]);
+  for (const w of ["咲く花", "写真みたいな夜景", "イラスト風の花", "ハートのアイコン"]) expect(all(w), w).toEqual([false, false]);
+  expect([has(askText("もっと速く", one(RED))), has(askFixBox("ばらばら", "image", CUT, [])), has(askNewBox("ロゴ", "number"))]).toEqual([true, true, false]);
+  expect(askText("もっと速く", one(RED)), "画像の中身は、渡さない").not.toContain(RED);
+  for (const w of ["", "花"]) expect(askText(w) + askNewBox(w, "image")).not.toMatch(/\{\{/);
+});
+test("AI が、myImage を draw の引数に書き忘れたら、足して読む", () => {
+  const names = (code: string) => boxOf(readNewBox(code, "image")!).args.map((a) => a.name);
+  expect(names("// あ：い\nfunction draw(ctx, w) {\n ctx.drawImage(myImage, 0, 0, w, w);\n}")).toEqual(["myImage", "ctx", "w"]);
+  expect(names(CUT)).toEqual(["ctx", "w", "h", "myImage", "size"]);
+  expect(names("// あ：い\nfunction draw(ctx, w) {\n const myImage = 3; ctx.fillRect(0, 0, w, myImage);\n}"), "自分で作った同じ名前").toEqual(["ctx", "w"]);
 });

@@ -10,6 +10,7 @@ import memoryJs from "./page/memory.js?raw";
 import mixedJs from "./page/mixed.js?raw";
 import needKeyJs from "./page/needkey.js?raw";
 import photoJs from "./page/photo.js?raw";
+import pictureJs from "./page/picture.js?raw";
 import runJs from "./page/run.js?raw";
 import soloJs from "./page/solo.js?raw";
 import cameraJs from "./page/camera.js?raw";
@@ -20,7 +21,7 @@ import { readsSound } from "./sound";
 import { DEMO, LEDGES, ROUND, usesWindows } from "./windows";
 
 const lf = (s: string) => s.replace(/\r/g, "").trimEnd();
-const CAMERA = lf(cameraJs);
+const CAMERA = lf(cameraJs), PICTURES = lf(pictureJs);
 const [MEMORY, MIXED, NEED_KEY, PHOTOS, RUN, SOLO, SOUND, WINDOWS] = [memoryJs, mixedJs, needKeyJs, photoJs, runJs, soloJs, soundJs, windowsJs].map(lf) as [string, string, string, string, string, string, string, string];
 /** HTML の <script> の中に置いても、途中で終わらないようにする */
 const inScript = (s: string) => s.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\!--");
@@ -75,6 +76,7 @@ function callOf(e: Effect, n: Node, solo: boolean) {
   const wires = liveWires(e).filter((w) => w.to === n.id), read = wires.filter((w) => nodeOf(e, w.from)!.kind !== "js");
   const args = boxOf(n).args.map((a) => {
     if (a.role === "given") return a.name === "ctx" ? "ctx" : /^window/.test(a.name) ? `足もと(今).${a.name}` : `今.${a.name}`;
+    if (a.role === "photo") return `画像を渡す(${n.id}, ${boxOf(n).args.some((x) => x.name === "ctx") ? "ctx" : "null"})`;
     const w = wires.find((x) => x.slot === a.name), value = `${VALUES}.${valueName(n, a, solo)}`;
     if (!w) return value;
     const k = read.indexOf(w), got = k < 0 ? `出た.v${w.from}_${w.out}` : `届いた[${k}]`;
@@ -113,14 +115,15 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
   const windows = usesWindows(e) ? WINDOWS.replace('"DEMO"', JSON.stringify(DEMO)).replaceAll("COUNT", String(LEDGES)).replaceAll("ROUND", String(ROUND)) : "";
   const photos = onScreen(e).filter(takesPhoto).map((n) => {
     const own = photoOf(n);
-    return { id: n.id, name: n.name, url: isPhoto(own) ? own : SAMPLE_PHOTO };
+    return { id: n.id, name: n.name, js: n.kind === "js", url: isPhoto(own) ? own : SAMPLE_PHOTO };
   });
+  const idsOf = (js: boolean) => photos.filter((p) => p.js === js).map((p) => p.id).join(", "), pictures = idsOf(true) ? [PICTURES.replace("PHOTOS", () => idsOf(true))] : [];
   const used = onScreen(e), solo = soloOf(e), touch = touchable(e), remembers = onScreen(e).some(keeps), shaders: string[] = [], parts: string[] = [
     `// ───── 変えて遊べる値。書き換えて保存し、ブラウザで開き直すと変わる ─────\n${table(VALUES, valueRows(e, used, !!solo))}`,
     `// ───── いつ出て、いつ消えるか ─────\n${table(HOW, howRows(e))}`,
   ];
   const shader = (id: string, about: string, text: string) => shaders.push(`<!-- ${about} -->\n<script type="x-shader" id="shader-${id}">${readable(e, onlySample(text))}\n</script>`);
-  if (solo) parts.push(`// ───── エフェクトのコード。ScenePlus+ で書いたものと同じ ─────\n${maker("作る", solo.code)}`, SOLO.replace("CALL", () => callOf(e, solo, true).call), ...(windows ? [windows] : []));
+  if (solo) parts.push(`// ───── エフェクトのコード。ScenePlus+ で書いたものと同じ ─────\n${maker("作る", solo.code)}`, SOLO.replace("CALL", () => callOf(e, solo, true).call), ...pictures, ...(windows ? [windows] : []));
   else {
     shader("screen", "箱のコードをつないだもの。GPU が、画面の点ごとに色を計算する", screenShader(e, last));
     const list = used.filter((n) => n.kind === "js" || keeps(n)).map((n) => {
@@ -135,7 +138,7 @@ export function toHtml(e: Effect, card?: Card): { html: string } | { problem: st
     });
     parts.push(`// ───── ${remembers ? "JavaScript の箱と、前のコマを覚える箱" : "JavaScript の箱"}の一覧。上から順に動かす ─────\nconst 箱の一覧 = [${list.length ? `\n${list.join("\n")}\n` : ""}];`, MIXED.replace("`VERTEX`", () => `\`${VERTEX}\``));
     parts.push(windows || "const ウィンドウのふち = () => ({}), ウィンドウの動き = ウィンドウのふち;  // ウィンドウの場所（windowTop）を使う箱があるときだけ、ここに見本のウィンドウが入る");
-    parts.push(photos.length ? PHOTOS.replace("PHOTOS", () => photos.map((p) => p.id).join(", ")) : "const 画像 = {};  // 自分の画像を使う箱があるときだけ、ここで画像を読む");
+    parts.push(...pictures, idsOf(false) ? PHOTOS.replace("PHOTOS", () => idsOf(false)) : "const 画像 = {};  // 自分の画像を使う箱があるときだけ、ここで画像を読む");
     if (remembers) {
       shader("near", "覚えた絵の、どこに何かあるかの粗い地図を作る", NEAR);
       shader("copy", "覚えた絵を、ほかの箱がなめらかに読める形に写す", COPY);

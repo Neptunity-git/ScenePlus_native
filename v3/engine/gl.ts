@@ -1,4 +1,5 @@
 // シェーダーで描く道具（WebGL2）。使う人のコードと同じ Worker の中でだけ使う。
+import { bitmapOf } from "./picture";
 import type { Seen } from "./camera";
 import type { Desktop } from "./desktop";
 import { mendable, mendCode, MENDS, troublesOf, VERTEX, type Mended, type Trouble } from "./shader";
@@ -162,7 +163,7 @@ export class Gl {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     // ImageBitmap には、上下の向きと不透明さの設定（pixelStorei）が効かないので、読むときに済ませる
     const read = async () => {
-      const [, type, data] = /^data:([^;,]+);base64,(.*)$/.exec(url)!, b = await createImageBitmap(new Blob([Uint8Array.from(atob(data!), (c) => c.charCodeAt(0))], { type }), { imageOrientation: "flipY", premultiplyAlpha: "premultiply" });
+      const b = await bitmapOf(url, { imageOrientation: "flipY", premultiplyAlpha: "premultiply" });
       if (this.photos.get(url) !== made) return b.close();
       gl.bindTexture(gl.TEXTURE_2D, made.tex);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
