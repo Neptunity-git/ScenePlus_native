@@ -6,9 +6,11 @@
 //             sceneplus demo <フォルダ> wait … 見本を出さずに待つ。パネルを閉じるか、2分たつと終わる（test/app-html.mjs）
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod asks;
 mod board;
 mod boxes;
 mod click;
+mod desktop;
 mod effects;
 mod engine;
 mod export;
@@ -419,40 +421,52 @@ struct OverlayStart {
     mine: Vec<Effect>,
     camera: CameraChosen,
     perf: bool,
+    /// 画面を変えるエフェクトだけを出す窓か。違えば、ほかのエフェクトだけを出す（ADR 0058 判断3）
+    glass: bool,
 }
 #[tauri::command]
-fn start_overlay(saved: State<Saved>) -> OverlayStart {
+fn start_overlay(window: tauri::WebviewWindow, saved: State<Saved>) -> OverlayStart {
     OVERLAY.store(true, Relaxed);
     let effects = saved.board.lock().unwrap().effects();
     let mine = saved.effects.lock().unwrap().clone();
-    OverlayStart { effects, mine, camera: CameraChosen::of(&saved.settings.lock().unwrap()), perf: saved.perf.is_some() }
+    OverlayStart { effects, mine, camera: CameraChosen::of(&saved.settings.lock().unwrap()), perf: saved.perf.is_some(), glass: window.label() == "glass" }
 }
 static MOVING: AtomicBool = AtomicBool::new(false);
 /// 透明な画面が開いたか
 static OVERLAY: AtomicBool = AtomicBool::new(false);
+/// 透明な画面の2枚に、いま出ているもの
+static SHOWN: Mutex<[Vec<String>; 2]> = Mutex::new([vec![], vec![]]);
 /// 透明な画面に、いま出ているもの。何か出ている間だけ、マウスの場所を知らせる
 #[tauri::command]
-fn set_on_screen(app: AppHandle, effects: Vec<String>) {
+fn set_on_screen(window: tauri::WebviewWindow, app: AppHandle, effects: Vec<String>) {
+    let mut shown = SHOWN.lock().unwrap();
+    shown[(window.label() == "glass") as usize] = effects;
+    let effects = shown.concat();
     MOVING.store(!effects.is_empty(), Relaxed);
     let _ = OnScreen { effects }.emit(&app);
 }
 /// 出ているエフェクトが使う、マウスの操作。どれかを使っている間は、変わらなくても1秒ごとに言ってくる
 #[tauri::command]
-fn catch_mouse(saved: State<Saved>, catches: click::Catches) {
-    if click::want(catches) {
+fn catch_mouse(window: tauri::WebviewWindow, saved: State<Saved>, catches: click::Catches) {
+    if click::want(asks::who(window.label()), catches) {
         saved.note(&serde_json::json!({ "catch": catches }));
     }
 }
 /// 出ているエフェクトが、開いているウィンドウの場所を使うか。使っている間は、変わらなくても1秒ごとに言ってくる
 #[tauri::command]
-fn watch_windows(on: bool) {
-    windows_seen::want(on);
+fn watch_windows(window: tauri::WebviewWindow, on: bool) {
+    windows_seen::want(asks::who(window.label()), on);
+}
+/// 出ているエフェクトが、画面の絵を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。絵は、箱の小窓へ直に渡す
+#[tauri::command]
+fn watch_desktop(on: bool) {
+    desktop::want(on);
 }
 /// 出ているエフェクト（パネルなら、MONITOR で見せているもの）が、音を使うか。使っている間は、変わらなくても1秒ごとに言ってくる。
 /// 使う人が許していなければ、聞かない
 #[tauri::command]
 fn hear_sound(window: tauri::WebviewWindow, pc: bool, mic: bool) {
-    sound::want(window.label() == "panel", pc, mic);
+    sound::want(asks::who(window.label()), pc, mic);
 }
 /// つながっているマイクの名前。音は聞かない
 #[tauri::command]
@@ -530,6 +544,7 @@ fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             set_on_screen,
             catch_mouse,
             watch_windows,
+            watch_desktop,
             hear_sound,
             microphones,
             report_problem,
@@ -547,10 +562,12 @@ fn window<'a>(app: &'a tauri::App, name: &str, page: &str, args: &str, web: &Opt
         None => b,
     }
 }
-/// 透明な画面。クリックは下のアプリに通す。録画や配信にも映る（ADR 0017 判断1）
-fn open_overlay(app: &tauri::App, args: &str, web: &Option<PathBuf>, screen: Option<String>) -> Result<(), Box<dyn std::error::Error>> {
-    let w = window(app, "overlay", "overlay.html", args, web)
-        .title("ScenePlus+ 透明な画面")
+/// 透明な画面。クリックは下のアプリに通す。録画や配信にも映る（ADR 0017 判断1）。
+/// 画面を変えるエフェクトだけは、もう1枚（glass）に出す。そちらは、撮っている間に録画に映らなくなる（ADR 0058 判断3）
+fn open_overlay(app: &tauri::App, args: &str, web: &Option<PathBuf>, glass: bool) -> Result<(), Box<dyn std::error::Error>> {
+    let (name, page, title) = if glass { ("glass", "overlay.html?glass", "ScenePlus+ 画面を変える画面") } else { ("overlay", "overlay.html", "ScenePlus+ 透明な画面") };
+    let w = window(app, name, page, args, web)
+        .title(title)
         .transparent(true)
         .decorations(false)
         .shadow(false)
@@ -561,9 +578,14 @@ fn open_overlay(app: &tauri::App, args: &str, web: &Option<PathBuf>, screen: Opt
         .focused(false)
         .visible(false)
         .build()?;
-    w.with_webview(|w| guard::guard(w, false))?;
+    w.with_webview(move |w| {
+        if glass {
+            let _ = desktop::attach(&w);
+        }
+        guard::guard(w, false)
+    })?;
     w.set_ignore_cursor_events(true)?;
-    fit::start(windows::Win32::Foundation::HWND(w.hwnd()?.0 as _), screen);
+    fit::add(windows::Win32::Foundation::HWND(w.hwnd()?.0 as _));
     Ok(w.show()?)
 }
 fn open_panel(app: &tauri::App, args: &str, web: &Option<PathBuf>, full: bool, focus: bool) -> Result<isize, Box<dyn std::error::Error>> {
@@ -616,7 +638,9 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
     let (screen, full) = (settings.screen.clone(), settings.full_screen);
     app.manage(Saved { dir, board: Mutex::new(board), settings: Mutex::new(settings), effects: Mutex::new(effects), boxes: Mutex::new(boxes), folders: Mutex::new(folders), exported: Mutex::new(None), frames: Mutex::new(None), perf });
 
-    open_overlay(app, args, &web, screen)?;
+    open_overlay(app, args, &web, false)?;
+    open_overlay(app, args, &web, true)?;
+    fit::start(screen);
     let panel = open_panel(app, args, &web, full, !is_demo)?;
     start_mouse(h.clone());
     let to = h.clone();
@@ -630,6 +654,7 @@ fn start(app: &mut tauri::App, specta: &tauri_specta::Builder<tauri::Wry>, args:
             sound::Heard::Trouble { mic, text } => SoundTrouble { mic, text }.emit(&to),
         };
     });
+    desktop::start(h.clone());
     focus::start(h.clone(), panel);
     if is_demo {
         run_demo(h);

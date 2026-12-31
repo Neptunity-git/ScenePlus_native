@@ -1,15 +1,15 @@
 // PC で鳴っている音と、選んだマイクの音の、大きさを調べる（ADR 0055）。使う人が許していて、使うエフェクトが出ている間だけ聞く。
 // 残すのは、大きさ・低い音・高い音の3つの数だけ。音そのものは、数にしたらすぐに捨てる。保存しないし、どこへも送らない。
+use crate::asks::Asks;
 use serde::Serialize;
 use specta::Type;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::{Error, Result, HRESULT, HSTRING};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Media::Audio::*;
 use windows::Win32::System::Com::*;
-use windows::Win32::System::SystemInformation::GetTickCount;
 
 /// 大きさ・低い音・高い音。どれも 0〜1
 pub type Levels = [f64; 3];
@@ -22,10 +22,8 @@ pub enum Heard {
 
 /// 使う人が許したか（PC の音・マイク）
 static ALLOWED: [AtomicBool; 2] = [const { AtomicBool::new(false) }; 2];
-/// 最後に「使う」と言ってきた時刻。透明な画面とパネルで、別々に覚える。0 なら使っていない
-static ASKED: [[AtomicU32; 2]; 2] = [const { [const { AtomicU32::new(0) }; 2] }; 2];
-/// 使う間は、1秒ごとに言い直してくる。これだけ途切れたら（ミリ秒）、聞くのをやめる
-const SILENT: u32 = 3000;
+/// 透明な画面とパネルが、使うもの（1：PC の音・2：マイク）
+static WANT: Asks = Asks::new();
 
 /// 選んだマイクの番号。None なら、Windows でいつも使うことにしているマイク
 static PICKED: Mutex<Option<String>> = Mutex::new(None);
@@ -69,20 +67,12 @@ pub fn allow(pc: bool, mic: bool) {
     ALLOWED[0].store(pc, Relaxed);
     ALLOWED[1].store(mic, Relaxed);
 }
-/// panel：言ってきたのがパネルか（違えば、透明な画面）
-pub fn want(panel: bool, pc: bool, mic: bool) {
-    let now = unsafe { GetTickCount() }.max(1);
-    for (at, on) in ASKED[panel as usize].iter().zip([pc, mic]) {
-        at.store(if on { now } else { 0 }, Relaxed);
-    }
+/// who：言ってきた窓（asks.rs）
+pub fn want(who: usize, pc: bool, mic: bool) {
+    WANT.say(who, pc as u8 | (mic as u8) << 1);
 }
 fn wanted(mic: bool) -> bool {
-    let now = unsafe { GetTickCount() };
-    ALLOWED[mic as usize].load(Relaxed)
-        && ASKED.iter().any(|who| {
-            let at = who[mic as usize].load(Relaxed);
-            at != 0 && now.wrapping_sub(at) <= SILENT
-        })
+    ALLOWED[mic as usize].load(Relaxed) && WANT.live() & (1 << mic as u8) != 0
 }
 
 /// 1つの高さの音の、いまの大きさ。音量のつまみがどこにあっても同じように動くように、最近のいちばん大きい音を 1 とする
@@ -372,15 +362,15 @@ mod tests {
     #[test]
     fn listens_only_when_allowed_and_used() {
         assert!(!wanted(false));
-        want(false, true, false);
+        want(0, true, false);
         assert!(!wanted(false), "許していない");
         allow(true, false);
         assert!(wanted(false) && !wanted(true));
-        want(true, false, true);
+        want(1, false, true);
         assert!(wanted(false) && !wanted(true), "マイクは許していない");
-        want(false, false, false);
+        want(0, false, false);
         assert!(!wanted(false));
-        want(true, false, false);
+        want(1, false, false);
         allow(false, false);
     }
     #[test]
@@ -409,7 +399,7 @@ mod tests {
     fn the_real_speaker() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         allow(true, false);
-        want(false, true, false);
+        want(0, true, false);
         let (n, top) = (std::cell::Cell::new(0), std::cell::Cell::new([0.0f64; 3]));
         let got = unsafe {
             listen(false, &|h| {

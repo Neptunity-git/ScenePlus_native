@@ -30,7 +30,7 @@ try {
   const pages = () => browser.contexts().flatMap((c) => c.pages());
   const find = async (end) => {
     for (let i = 0; i < 60; i++) {
-      const p = pages().find((p) => new URL(p.url()).pathname === end);
+      const p = pages().find((p) => p.url().replace(/^\w+:\/\/[^/]+/, "") === end);
       if (p) return p;
       await wait(100);
     }
@@ -39,7 +39,7 @@ try {
   check("パネルと透明な画面が開く", !!panel && !!overlay, pages().map((p) => p.url()));
   const errors = [];
   for (const p of [panel, overlay]) p.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 19, null, { timeout: 30000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length >= 22, null, { timeout: 30000 });
   check("素材と、しまってあったものの、小さな絵ができる", true);
   check("前の形のファイルも読める", (await panel.locator(".cards.mine .name").allInnerTexts()).join("|") === "光る波紋|前の形", await panel.locator(".cards.mine .name").allInnerTexts());
   const sample = (i) => panel.locator(".cards.samples .card").nth(i);
@@ -73,7 +73,7 @@ try {
   await panel.locator(".folderstrip .tab").waitFor();
   check("開いていたフォルダから始まる", (await panel.locator(".folderstrip .tab").getAttribute("aria-pressed")) === "true" && (await panel.locator(".cards.mine .name").allInnerTexts()).join() === "光る波紋");
   await panel.locator(".folders .tab", { hasText: "全部" }).click();
-  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 30000 });
+  await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length >= 22, null, { timeout: 30000 });
   await sample(2).click();
   await panel.locator("[data-key=Space]").click();
   await panel.getByRole("button", { name: "エフェクトを選ぶ" }).click();

@@ -1,5 +1,6 @@
 // エフェクト1つを動かす Worker（ADR 0016 判断5）。使う人のコードは、ここでだけ動く。
 import { demoMove, type Seen } from "./camera";
+import type { Desktop } from "./desktop";
 import { howOf, type Effect } from "./effect";
 import { cellOf, FILM, gridOf, LONGEST, planOf, SHEET, Thinner } from "./film";
 import { Gl, type Program } from "./gl";
@@ -159,9 +160,9 @@ function open(effect: Effect, canvas: OffscreenCanvas): Picture {
 const problemOf = (e: unknown): FromWorker => ({ t: "problem", line: e instanceof Stuck ? e.line : 0, text: String((e as Error)?.message ?? e) });
 
 let picture: Picture | null = null, turn: Turn | null = null, canvas: OffscreenCanvas | null = null;
-let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false, windows: Rect[] = [], sound: Sound | null = null, camera: Seen | null = null;
+let size = { width: 1, height: 1 }, held = false, count = 0, place: At = MIDDLE, running = false, windows: Rect[] = [], sound: Sound | null = null, camera: Seen | null = null, desktop: Desktop | null = null, usedDesk = 0;
 const hand = new Mouse();
-const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [] });
+const noStat = (): Stat => ({ width: 0, height: 0, frames: 0, seconds: 0, longFrames: 0, late: [], old: [] });
 let stat = noStat(), waiting: number[] = [], drawnAt = 0;
 
 /** 描く面の細かさ。1 なら画面のまま。重い PC では落として、なめらかさを守る。消えるまでは上げない（出ている間に、くっきり・ぼんやりをくり返さないように） */
@@ -193,7 +194,7 @@ function frame() {
   const [width, height] = [size.width, size.height].map((n) => Math.max(Math.round(n * fine), 1)) as [number, number];
   if (canvas.width !== width || canvas.height !== height) [canvas.width, canvas.height] = [width, height];
   try {
-    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, windows, sound: sound ?? demoSound(at.time), move: camera?.live ? camera.move : demoMove(at.time), camera: camera ?? undefined, ...hand.at(now) }, at.opacity);
+    picture.paint({ ...at, keyCount: count, keyHeld: held ? 1 : 0, keyPlace: place, windows, sound: sound ?? demoSound(at.time), move: camera?.live ? camera.move : demoMove(at.time), camera: camera ?? undefined, desktop: desktop ?? undefined, ...hand.at(now) }, at.opacity);
   } catch (e) {
     tell(problemOf(e));
     return finish();
@@ -207,6 +208,7 @@ function frame() {
   }
   drawnAt = now;
   for (const at of waiting.splice(0)) stat.late.push(performance.timeOrigin + performance.now() - at);
+  if (desktop?.at && desktop.at !== usedDesk) stat.old.push(performance.timeOrigin + performance.now() - (usedDesk = desktop.at));
   if (picture.closed) return finish();
   requestAnimationFrame(frame);
 }
@@ -368,6 +370,11 @@ function hear(m: ToWorker) {
       camera?.frame?.close();
       camera = m;
       return;
+    case "desktop": {
+      const old = desktop?.data ?? null;
+      desktop = m;
+      return tell({ t: "took", data: old }, old ? [old] : []);
+    }
     case "hurry":
       return turn?.hurry(performance.now());
     case "stop":

@@ -1,9 +1,11 @@
-// 初めから入っている素材（ADR 0034）。どれも HLSL の箱1つで、つながずに、そのままキーに割り当てて叩ける（触って遊ぶものだけは、「触った跡」の箱がつないである。ADR 0049）。
+// 初めから入っている素材（ADR 0034）。どれも HLSL の箱1つで、つながずに、そのままキーに割り当てて叩ける（触って遊ぶものには「触った跡」、画面を変えるものには「画面を撮る」の箱がつないである。ADR 0049・0058）。
 // コードは、使う人に見せるものなので、そのまま1ファイルずつ置く。
 // 足すときの決まり：白い画面の上でも見えるようにする・全画面を速く点滅させない・Unity でも動く書き方にする
 import type { Effect } from "../effect";
 import { single, type Node, type Value } from "../graph";
+import desktop from "../parts/desktop.hlsl?raw";
 import pile from "../parts/pile.hlsl?raw";
+import pond from "../parts/pond.hlsl?raw";
 import trace from "../parts/trace.hlsl?raw";
 import burning from "./burning.hlsl?raw";
 import chrome from "./chrome.hlsl?raw";
@@ -13,11 +15,14 @@ import forge from "./forge.hlsl?raw";
 import fractal from "./fractal.hlsl?raw";
 import frost from "./frost.hlsl?raw";
 import glass from "./glass.hlsl?raw";
+import hole from "./hole.hlsl?raw";
+import lake from "./lake.hlsl?raw";
 import marble from "./marble.hlsl?raw";
 import moss from "./moss.hlsl?raw";
 import petals from "./petals.hlsl?raw";
 import riso from "./riso.hlsl?raw";
 import sand from "./sand.hlsl?raw";
+import smash from "./smash.hlsl?raw";
 import snow from "./snow.hlsl?raw";
 import thunder from "./thunder.hlsl?raw";
 import tube from "./tube.hlsl?raw";
@@ -44,6 +49,8 @@ export const CLEARS: Effect[] = [
   of("glass", "ひび割れ", glass, 0.6),
   of("confetti", "紙吹雪", confetti, 0.7),
 ];
+/** 素材の箱。ほかの箱がつながっているものもある */
+export const stuffOf = (e: Effect): Node => e.nodes.find((n) => n.base === e.id)!;
 /** 前のコマを覚える箱を、素材につないだもの。values は、その箱の値。遊んでいる途中で消えないように、もう一度叩くまで出しておく */
 const fed = (box: { id: string; name: string; code: string }, id: string, name: string, code: string, shot: number, values: Record<string, Value>): Effect => {
   const { nodes: [stuff, screen], wires, ...rest } = of(id, name, code, shot);
@@ -63,6 +70,17 @@ export const PILES: Effect[] = [
   piled("snow", "積もる雪", snow, {}),
   piled("petals", "積もる花びら", petals, { flutter: 1 }),
 ];
-export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES, ...PILES];
-/** 素材の箱。触って遊ぶものには、ほかの箱もつながっている */
-export const stuffOf = (e: Effect): Node => e.nodes.find((n) => n.base === e.id)!;
+/** 素材の箱に、箱「画面を撮る」をつなぐ。素材の箱は、どんな絵でも加工できる形にしておき、画面を読むのは、箱「画面を撮る」だけにする（ADR 0058 判断1）。box は、加工の箱の名前 */
+const screened = (e: Effect, box: string): Effect => {
+  const stuff = stuffOf(e), y = e.nodes.length > 2 ? 292 : 0;
+  const first: Node = { ...stuff, id: 4, name: "画面を撮る", base: "box:desktop", code: desktop.replace(/\r/g, "").trimEnd(), values: {}, x: 0, y };
+  return { ...e, nodes: e.nodes.flatMap((n) => (n === stuff ? [first, { ...n, name: box, x: 228 }] : [n.kind === "screen" ? { ...n, x: 456 } : n])), wires: [...e.wires, { from: 4, out: "out", to: stuff.id, slot: "picture" }] };
+};
+/** デスクトップそのものが変わるもの（ADR 0058） */
+export const SCREENS: Effect[] = [
+  screened(fed({ id: "box:pond", name: "水面", code: pond }, "lake", "水になる画面", lake, 1.2, {}), "水でゆがめる"),
+  { ...screened(of("hole", "ブラックホール", hole, 1.6), "ブラックホール"), show: { mode: "toggle" } },
+  { ...screened(of("smash", "割れる画面", smash, 1.25), "割って落とす"), show: { mode: "once", seconds: 3.4 } },
+];
+export const SAMPLES: Effect[] = [...COVERS, ...CLEARS, ...TOUCHES, ...PILES, ...SCREENS];
+

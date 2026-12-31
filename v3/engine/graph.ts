@@ -26,8 +26,8 @@ export type Arg = {
   name: string;
   label: string;
   tip: string;
-  /** in：使う人が変えられる・つなげる / out：出口 / given：本体が渡す / uv：点の場所 / photo：使う人が選んだ画像 / camera：カメラの絵 */
-  role: "in" | "out" | "given" | "uv" | "photo" | "camera";
+  /** in：使う人が変えられる・つなげる / out：出口 / given：本体が渡す / uv：点の場所 / photo：使う人が選んだ画像 / camera：カメラの絵 / desktop：画面の絵 */
+  role: "in" | "out" | "given" | "uv" | "photo" | "camera" | "desktop";
   type: PortType | "text";
   /** 線をつなげるか */
   port: boolean;
@@ -52,6 +52,8 @@ export const PHOTO = "myImage";
 
 /** HLSL の箱が、この名前の絵の入口を持っていたら、カメラの、いまの絵と、その1つ前の絵が届く（ADR 0057）。線はつなげない */
 export const CAMERA = ["cameraImage", "cameraBefore"];
+/** HLSL の箱が、この名前の絵の入口を持っていたら、デスクトップの画面の絵が届く。線はつなげない */
+export const DESKTOP = "screenImage";
 
 export const stripComments = (s: string) => s.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -90,6 +92,7 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
     if (isOut) a.role = "out";
     else if (type === "image" && name === LAST) return { ...a, role: "given", port: false };
     else if (type === "image" && CAMERA.includes(name)) return { ...a, role: "camera", port: false };
+    else if (type === "image" && name === DESKTOP) return { ...a, role: "desktop", port: false };
     else if (type === "image" && name === PHOTO) [a.role, a.label] = ["photo", "画像"];
   }
   readNote(a, note, init?.replace(/^["'](#[0-9a-f]{6})["']$/i, "$1"));

@@ -68,7 +68,7 @@ const ended = new Promise((ok) => app.on("exit", ok));
 try {
   let browser;
   for (let i = 0; !browser && i < 60; i++) browser = await chromium.connectOverCDP("http://127.0.0.1:9338").catch(() => wait(250));
-  const find = async (ends) => { for (let i = 0; i < 80; i++) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => ends.includes(new URL(p.url()).pathname)); if (p) return p; await wait(100); } };
+  const find = async (ends) => { for (let i = 0; i < 80; i++) { const p = browser.contexts().flatMap((c) => c.pages()).find((p) => ends.includes(p.url().replace(/^\w+:\/\/[^/]+/, ""))); if (p) return p; await wait(100); } };
   const overlay = await find(["/overlay.html"]), panel = await find(["/index.html", "/"]);
   await panel.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 19, null, { timeout: 60000 });
   check("HTML のエフェクトも、小さな絵ができる", true);

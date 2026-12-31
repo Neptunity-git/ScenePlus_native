@@ -1,31 +1,26 @@
 // 開いているウィンドウの場所を調べる（ADR 0052）。使うエフェクトが出ている間だけ、動いたときに知らせる。
 // 読むのは、場所と大きさ・重なりの順・ウィンドウの種類（見えているか、タスクバーか、など）だけ。題名や中身は読まないし、記録しない。
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use crate::asks::Asks;
 use std::time::Duration;
 use windows::core::BOOL;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
-use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// 左・上・右・下。透明な画面の左上が 0,0、右下が 1,1
 pub type Part = [f64; 4];
 
-static WANT: AtomicBool = AtomicBool::new(false);
-static ASKED_AT: AtomicU32 = AtomicU32::new(0);
-/// 透明な画面は、使う間、1秒ごとに言い直してくる。これだけ途切れたら（ミリ秒）、調べるのをやめる
-const SILENT: u32 = 3000;
+static WANT: Asks = Asks::new();
 /// これより小さいウィンドウ（点）は、数えない。小さなお知らせや、見えない印など
 const SMALL: i32 = 60;
 
-/// 出ているエフェクトが、ウィンドウの場所を使うか
-pub fn want(on: bool) {
-    ASKED_AT.store(unsafe { GetTickCount() }, Relaxed);
-    WANT.store(on, Relaxed);
+/// 窓 who に出ているエフェクトが、ウィンドウの場所を使うか
+pub fn want(who: usize, on: bool) {
+    WANT.say(who, on as u8);
 }
 pub fn wanted() -> bool {
-    WANT.load(Relaxed) && unsafe { GetTickCount() }.wrapping_sub(ASKED_AT.load(Relaxed)) <= SILENT
+    WANT.live() != 0
 }
 fn class_of(h: HWND) -> String {
     let mut b = [0u16; 64];

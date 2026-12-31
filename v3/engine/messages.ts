@@ -1,5 +1,6 @@
 // 外の画面（透明な画面・パネル）と、箱専用の小窓と、その中の Worker のやりとり
 import type { Seen } from "./camera";
+import type { Desktop } from "./desktop";
 import type { Effect } from "./effect";
 import type { FilmPart } from "./film";
 import type { Graph } from "./graph";
@@ -57,11 +58,12 @@ export type ToWorker =
   | WindowsMoved
   | SoundHeard
   | Seen
+  | Desktop
   | { t: "hurry" }
   | { t: "stop" }
   | { t: "ping" };
-/** 1回の出番の、描いた面の大きさと速さ。late は、キーが押されてから描き終えるまで */
-export type Stat = { width: number; height: number; frames: number; seconds: number; longFrames: number; late: number[] };
+/** 1回の出番の、描いた面の大きさと速さ。late は、キーが押されてから描き終えるまで。old は、画面の絵が、画面に出てから、描くのに使うまで（使うエフェクトだけ） */
+export type Stat = { width: number; height: number; frames: number; seconds: number; longFrames: number; late: number[]; old: number[] };
 /** Worker から */
 export type FromWorker =
   | { t: "off"; stat: Stat }
@@ -70,6 +72,8 @@ export type FromWorker =
   | { t: "mended"; list: Mended[] }
   | { t: "film"; part: FilmPart }
   | { t: "lab"; m: FromLab }
+  /** 画面の絵を受け取った。次を渡してよい。data は、使い終えた入れ物 */
+  | { t: "took"; data: ArrayBuffer | null }
   | { t: "pong" };
 
 /** 小窓へ */
@@ -90,6 +94,8 @@ export type ToBoxes =
   | SoundHeard
   /** カメラの絵。使うものにだけ配る。作っている途中のものの係（lab）にも、ここから配る */
   | Seen
+  /** ここからは、本物の画面の絵を使う。透明な画面だけが頼む。頼まなければ、見本の画面で動かす。絵は、本体から小窓へ直に届く */
+  | { t: "real" }
   | { t: "press"; id: string; mouse: At; place: At; at: number }
   | { t: "release" | "hurry" | "stop"; id: string };
 /** 小窓から */

@@ -1,5 +1,6 @@
 // つながった箱を動かす。JavaScript の箱は、Canvas 2D で描いた絵と、return で返した数・色を、シェーダーに渡す。前のコマを覚える箱は、描いておいた絵を渡す。Worker の中でだけ使う。
 import { DARK, namedMove, STILL, type Move, type Seen } from "./camera";
+import { UNSEEN, type Desktop } from "./desktop";
 import { logicalSize } from "./effect";
 import type { Given, Gl, Program } from "./gl";
 import { boxOf, keeps, liveWires, nodeOf, photoOf, returnsOf, takesPhoto, toOf, typeOf, upstream, valueOf, type Graph, type Node, type Out, type Value, type Wire } from "./graph";
@@ -13,7 +14,7 @@ import { floorOf, footing, ledgesOf, readsWindows, usesWindows, type Rect } from
 
 /** いまの時刻と、キーとマウス。mouse は、左上が 0,0、右下が 1,1。touch は、触った所を覚える箱だけが使う */
 /** keyPlace：最後に叩いたキーの場所（keyplace.ts） */
-export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number; /** 開いているウィンドウ（windows.ts）。手前から順。無ければ、画面の下だけ */ windows?: readonly Rect[]; /** 鳴っている音（sound.ts）。無ければ、何も鳴っていない */ sound?: Sound; /** カメラの前の動き（camera.ts）。無ければ、動いていない */ move?: Move; /** カメラの絵。無ければ、見本の人影 */ camera?: Seen } & Hand;
+export type Clock = { time: number; keyTime: number; keyCount: number; keyHeld: number; keyPlace: At; endTime: number; /** 開いているウィンドウ（windows.ts）。手前から順。無ければ、画面の下だけ */ windows?: readonly Rect[]; /** 鳴っている音（sound.ts）。無ければ、何も鳴っていない */ sound?: Sound; /** カメラの前の動き（camera.ts）。無ければ、動いていない */ move?: Move; /** カメラの絵。無ければ、見本の人影 */ camera?: Seen; /** 画面の絵。無ければ、見本の画面 */ desktop?: Desktop } & Hand;
 
 type Draw = (...args: unknown[]) => unknown;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -262,12 +263,13 @@ export class Net {
   /** シェーダーの uniform の名前から、入れるものを引く */
   private giver(clock: Clock, width: number, height: number): (name: string) => Given {
     const { w, h } = logicalSize(width, height);
-    const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, soundPc: (clock.sound ?? QUIET).pc, soundMic: (clock.sound ?? QUIET).mic, cameraMove: clock.move ?? STILL, cameraLive: clock.camera?.live ? 1 : 0, screenEdge: [w / 720, h / 720] };
+    const { time, keyTime, keyCount, keyHeld, endTime } = clock, basic: Record<string, Given> = { time, keyTime: Math.min(keyTime, 99), keyCount, keyHeld, endTime, mouse: [clock.mouse[0], 1 - clock.mouse[1]], keyPlace: [clock.keyPlace[0], 1 - clock.keyPlace[1]], mouseWheel: clock.wheel, soundPc: (clock.sound ?? QUIET).pc, soundMic: (clock.sound ?? QUIET).mic, cameraMove: clock.move ?? STILL, cameraLive: clock.camera?.live ? 1 : 0, desktopLive: clock.desktop?.live ? 1 : 0, screenEdge: [w / 720, h / 720] };
     return (name) => {
       if (name === "windowLedge[0]") return { four: ledgesOf(clock.windows ?? [], w / 720, h / 720) };
       if (name === "windowFloor") return floorOf(clock.windows ?? [], h / 720);
       const camera = /^camera(Now|Old|Wide)$/.exec(name);
       if (camera) return this.gl.camera(clock.camera?.live ? clock.camera : DARK)[camera[1]!.toLowerCase() as "now" | "old" | "wide"];
+      if (name === "desktopNow") return this.gl.desktop(clock.desktop ?? UNSEEN);
       const photo = /^(photo|wide)(\d+)$/.exec(name);
       if (photo) return this.photo(nodeOf(this.graph, Number(photo[2]))!)[photo[1] === "wide" ? "wide" : "tex"];
       const own = /^(tex|past|p|q|v)(\d+)_?(.*)$/.exec(name);

@@ -1,4 +1,4 @@
-// 透明な窓を、選んだ画面にぴったり合わせる（ADR 0016 判断7）。
+// 透明な窓2枚を、選んだ画面にぴったり合わせる（ADR 0016 判断7・ADR 0058 判断3）。
 // 画面の大きさ・つなぎ方が変わったら、0.5秒 何も変わらないのを待ってから合わせ直し、合ったかを確かめる。
 use serde::Serialize;
 use specta::Type;
@@ -20,7 +20,8 @@ pub struct Screen {
     pub height: i32,
     pub primary: bool,
 }
-static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// うしろから順：ほかのエフェクトの窓・画面を変えるエフェクトの窓。水や割れる画面が、ほかのエフェクトごと変えられるように、この順で重ねる
+static WINDOWS: [AtomicIsize; 2] = [const { AtomicIsize::new(0) }; 2];
 static WANT: Mutex<Option<String>> = Mutex::new(None);
 static CHANGED: AtomicBool = AtomicBool::new(false);
 static CHANGED_AT: AtomicU32 = AtomicU32::new(0);
@@ -64,19 +65,33 @@ fn target() -> Option<RECT> {
     let chosen = list.iter().find(|(s, _)| Some(&s.id) == want.as_ref());
     chosen.or(list.iter().find(|(s, _)| s.primary)).or(list.first()).map(|(_, r)| *r)
 }
-fn window() -> HWND {
-    HWND(WINDOW.load(Relaxed) as _)
+fn windows() -> [HWND; 2] {
+    [0, 1].map(|i| HWND(WINDOWS[i].load(Relaxed) as _))
 }
-pub fn now_rect() -> RECT {
+/// 画面を変えるエフェクトの窓
+pub fn glass() -> HWND {
+    windows()[1]
+}
+fn rect_of(h: HWND) -> RECT {
     let mut r = RECT::default();
     unsafe {
-        let _ = GetWindowRect(window(), &mut r);
+        let _ = GetWindowRect(h, &mut r);
     }
     r
 }
+pub fn now_rect() -> RECT {
+    rect_of(windows()[0])
+}
+/// 2枚とも、合っているか
+fn fits(r: RECT) -> bool {
+    windows().iter().all(|h| rect_of(*h) == r)
+}
 fn place(r: RECT) {
-    unsafe {
-        let _ = SetWindowPos(window(), Some(HWND_TOPMOST), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+    // あとから置いたほうが、手前になる
+    for h in windows() {
+        unsafe {
+            let _ = SetWindowPos(h, Some(HWND_TOPMOST), r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE);
+        }
     }
 }
 fn changed() {
@@ -92,13 +107,13 @@ pub fn choose(id: Option<String>) {
 fn fit() {
     for _ in 0..3 {
         let Some(r) = target() else { return };
-        if now_rect() == r {
+        if fits(r) {
             return;
         }
         place(r);
         std::thread::sleep(Duration::from_millis(50));
     }
-    if target().is_some_and(|r| now_rect() != r) {
+    if target().is_some_and(|r| !fits(r)) {
         eprintln!("透明な画面を、画面の大きさに合わせられません");
     }
 }
@@ -135,9 +150,10 @@ unsafe extern "system" fn watch(h: HWND, msg: u32, w: WPARAM, l: LPARAM, _: usiz
     }
     DefSubclassProc(h, msg, w, l)
 }
-/// 見張り始める。窓を作ったスレッドで呼ぶ
-pub fn start(hwnd: HWND, screen: Option<String>) {
-    WINDOW.store(hwnd.0 as isize, Relaxed);
+/// 透明な窓を1枚覚えて、枠を外す。うしろの窓から順に、窓を作ったスレッドで呼ぶ
+pub fn add(hwnd: HWND) {
+    let empty = WINDOWS.iter().find(|w| w.load(Relaxed) == 0).expect("透明な窓は2枚");
+    empty.store(hwnd.0 as isize, Relaxed);
     unsafe {
         // 題名の帯と枠の印を外す。印があると、Windows が見えない枠のぶんだけ外へ広げて置き直す
         let off = (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MAXIMIZEBOX | WS_MINIMIZEBOX).0;
@@ -147,6 +163,9 @@ pub fn start(hwnd: HWND, screen: Option<String>) {
         let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, keep);
         let _ = SetWindowSubclass(hwnd, Some(watch), 1, 0);
     }
+}
+/// 2枚を合わせて、見張り始める
+pub fn start(screen: Option<String>) {
     choose(screen);
     std::thread::spawn(|| {
         let mut n = 0u32;
@@ -156,7 +175,7 @@ pub fn start(hwnd: HWND, screen: Option<String>) {
             let quiet = unsafe { GetTickCount() }.wrapping_sub(CHANGED_AT.load(Relaxed)) >= 500;
             if quiet && CHANGED.swap(false, Relaxed) {
                 fit();
-            } else if n.is_multiple_of(20) && !CHANGED.load(Relaxed) && target().is_some_and(|r| now_rect() != r) {
+            } else if n.is_multiple_of(20) && !CHANGED.load(Relaxed) && target().is_some_and(|r| !fits(r)) {
                 changed(); // 知らせが届かないまま、ずれていた
             }
         }

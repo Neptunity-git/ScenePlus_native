@@ -23,7 +23,7 @@ test("箱の種類を、日本語でも英語でも選べる。入れると、�
   expect(new Set(labels(wiring(s)))).toEqual(new Set(KINDS.keys()));
   expect(labels(wiring(s.replace("⟂", "万⟂")))).toEqual(["万華鏡"]);
   expect(labels(wiring(s.replace("⟂", "kal⟂")))).toEqual(["万華鏡"]);
-  expect(labels(wiring(s.replace("⟂", "まう⟂")))).toEqual(["マウス", "触った跡", "ホイール"]);
+  expect(labels(wiring(s.replace("⟂", "まう⟂")))).toEqual(["マウス", "触った跡", "水面", "ホイール"]);
   const done = pick(s.replace("⟂", "万⟂"), wiring(s.replace("⟂", "万⟂")), "万華鏡").replace("⟂", "");
   expect(done).toContain("箱.万華鏡({\n  絵: 波紋,\n");
   expect("next" in readCode(done, starter(), toCode(starter()).names)).toBe(true);

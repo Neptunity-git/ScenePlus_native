@@ -1,12 +1,12 @@
 // マウスのフック（WH_MOUSE_LL）。クリックやホイールを使うエフェクトが出ている間だけ付けて、使うものだけをエフェクトに渡す（ADR 0049 判断2・ADR 0050）。
 // エフェクトになったものは、下のアプリに届かないように止める。ScenePlus+ のパネルの上だけは、止めずに両方に届ける（ADR 0050 判断4）。
 // 使わないものと、マウスの動きは、止めない。
+use crate::asks::Asks;
 use serde::{Deserialize, Serialize};
 use specta::Type;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU8, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering::Relaxed};
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -77,18 +77,15 @@ const WHEEL: usize = 3;
 static BUTTONS: [Button; 3] = [const { Button::new() }; 3];
 /// エフェクトのものとして回した量。1目盛りが 120
 static TURNED: AtomicI32 = AtomicI32::new(0);
-static WANT: AtomicU8 = AtomicU8::new(0);
-static ASKED_AT: AtomicU32 = AtomicU32::new(0);
+static WANT: Asks = Asks::new();
 static THREAD: AtomicU32 = AtomicU32::new(0);
 static BROWSER: AtomicU32 = AtomicU32::new(0);
-/// 透明な画面は、クリックなどを受け取る間、1秒ごとに言い直してくる。これだけ途切れたら（ミリ秒）、固まったとみて、アプリに通す
-const SILENT: u32 = 3000;
 
-/// 出ているエフェクトが使うもの。戻り値：前と変わったか
-pub fn want(catches: Catches) -> bool {
-    ASKED_AT.store(unsafe { GetTickCount() }, Relaxed);
-    let bits = catches.bits();
-    let changed = WANT.swap(bits, Relaxed) != bits;
+/// 窓 who に出ているエフェクトが使うもの。戻り値：全部の窓を合わせて、前と変わったか
+pub fn want(who: usize, catches: Catches) -> bool {
+    let was = WANT.all();
+    WANT.say(who, catches.bits());
+    let changed = WANT.all() != was;
     if changed {
         wake();
     }
@@ -116,8 +113,7 @@ fn on_panel(p: POINT) -> bool {
 }
 /// ここで押したり回したりしたら、どこに届けるか。1つでも欠けたら、ふつうにアプリに届く
 fn goes(what: usize, p: POINT) -> To {
-    let silent = unsafe { GetTickCount() }.wrapping_sub(ASKED_AT.load(Relaxed)) > SILENT;
-    let touches = WANT.load(Relaxed) & (1 << what) != 0 && !silent && crate::engine::touchable() && crate::fit::holds(p);
+    let touches = WANT.live() & (1 << what) != 0 && crate::engine::touchable() && crate::fit::holds(p);
     match touches {
         false => To::App,
         true if on_panel(p) => To::Both,
@@ -126,7 +122,7 @@ fn goes(what: usize, p: POINT) -> To {
 }
 fn up(what: usize) -> bool {
     let stop = BUTTONS[what].up();
-    if WANT.load(Relaxed) == 0 {
+    if WANT.all() == 0 {
         wake(); // 押している間にエフェクトが消えていた。離すのを待っていたフックを外す
     }
     stop
@@ -168,7 +164,7 @@ fn wake() {
 }
 /// 要る間だけ付ける。マウスが動くたびに呼ばれるので、付けたままにしない
 unsafe fn refit(hook: &mut Option<HHOOK>) {
-    if WANT.load(Relaxed) != 0 {
+    if WANT.all() != 0 {
         if hook.is_none() {
             let module = GetModuleHandleW(None).ok().map(|h| HINSTANCE(h.0));
             *hook = SetWindowsHookExW(WH_MOUSE_LL, Some(hook_proc), module, 0).map_err(|e| eprintln!("マウスを受け取れません: {e}")).ok();
@@ -247,10 +243,10 @@ mod tests {
     fn the_hook_goes_on_and_off() {
         unsafe {
             let mut hook = None;
-            WANT.store(1, Relaxed);
+            WANT.say(0, 1);
             refit(&mut hook);
             assert!(hook.is_some());
-            WANT.store(0, Relaxed);
+            WANT.say(0, 0);
             BUTTONS[MIDDLE].down(To::Effect);
             refit(&mut hook);
             assert!(hook.is_some(), "押している間は、外さない");

@@ -272,7 +272,7 @@ async function folders() {
   await undo();
   check("移したのを、元に戻す", (await tabs()).includes("配信用1"), await tabs());
   await tab("配信用").click();
-  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 17 && (await page.locator(".card .where").count()) === 0, await cards());
+  check("フォルダを開くと、中のものだけが並ぶ。素材は、下に出たまま", (await cards()) === "やったー" && (await page.locator(".cards.samples .card").count()) === 20 && (await page.locator(".card .where").count()) === 0, await cards());
   await card("やったー").click();
   await open("コピーを作る");
   check("コピーは、もとと同じフォルダに入る", (await cards()).split("|").sort().join("|") === "やったー|やったー 3", await cards());
@@ -659,7 +659,7 @@ async function nodes() {
     count[name] = await page.locator(".tile").count();
     long[name] = await page.locator(".parts").evaluate((p) => p.scrollHeight / p.clientHeight);
   }
-  check("道具箱の51種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 51, [bad, count]);
+  check("道具箱の53種に、小さな絵ができる", !bad.length && Object.values(count).reduce((a, b) => a + b, 0) === 53, [bad, count]);
   check("どの種類も、スクロールせずに全部見える", Object.values(long).every((v) => v <= 1), long);
   for (const name of ["ゆらぎ", "虹の色", "波紋", "画面"]) check(`「${name}」の箱に、動いている絵が出る`, (await face(node(name).locator("canvas"))) > 0.05, await face(node(name).locator("canvas")));
   await shot("20-nodes");
@@ -1196,7 +1196,7 @@ const exportAs = async (way) => { await open("書き出す"); await page.getByRo
 async function begin() {
   await page.goto(`http://127.0.0.1:${port}/`);
   // 前のコマを覚える素材の5枚は、200〜300コマを計算する。GPU の無い PC では、1枚に5秒ほどかかる。全部できるまで待たないと、あとの操作と取り合う
-  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 17, null, { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelectorAll(".face[style*=blob]").length === 20, null, { timeout: 60000 });
 }
 /** 自分のエフェクトを作っておく：「F」のキーを変えた「やったー」 */
 async function mineOne() {
@@ -1394,9 +1394,9 @@ async function panelPart() {
   check("アプリが選んでおいた箱は、Delete を押しても消えない", (await page.locator(".node").count()) === 2 && (await text(".saving")).startsWith("初めから"), await text(".node .head"));
 
   await kind("素材");
-  await until(() => document.querySelectorAll(".toolbox .tile").length === 17);
+  await until(() => document.querySelectorAll(".toolbox .tile").length === 20);
   const firstFace = await eventually(async () => (await face(page.locator(".toolbox .tile canvas").first())) > 0.3);
-  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 17 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
+  check("道具箱に素材が並び、小さな絵ができる", (await page.locator(".toolbox .tile").count()) === 20 && firstFace, [await page.locator(".toolbox .tile").count(), await face(page.locator(".toolbox .tile canvas").first())]);
   await shot("7-wide");
   await kind("絵を出す");
   const vanished = () => eventually(async () => (await painted()) < 0.008, null, 30); // 消えて、また出るまでの間（0.6秒。遅い PC では、撮り逃して何周か待つ）。上の境目の線が、0.006 ほど写る
@@ -1437,7 +1437,7 @@ async function panelPart() {
   await open("パネル");
   await page.waitForTimeout(400);
   check("開いたキーが、変えたほうに替わる", (await onKey("KeyF")) === "やったー" && (await key("KeyF").evaluate((k) => k.style.backgroundImage.includes("blob:"))), await onKey("KeyF"));
-  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 17, await text(".cards .name"));
+  check("一覧に、自分のエフェクトと素材が並ぶ", (await text(".cards.mine .name")) === "やったー" && (await text(".cards.samples .name")).split("|").length === 20, await text(".cards .name"));
   await shot("10-mine");
   const pile = page.locator(".cards.samples .card", { hasText: "積もる雪" });
   await pile.locator(".face").click();
