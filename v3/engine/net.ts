@@ -7,6 +7,7 @@ import { boxOf, keeps, liveWires, nodeOf, photoOf, returnsOf, takesPhoto, toOf, 
 import { Memory, Pace } from "./memory";
 import type { At } from "./messages";
 import { SAMPLE_PHOTO } from "./photo";
+import { pictureOf } from "./picture";
 import { memoryShader, PAST_POINTS, PAST_SECONDS, readerShader, type Trouble } from "./shader";
 import { named, QUIET, type Sound } from "./sound";
 import type { Hand } from "./touch";
@@ -82,8 +83,10 @@ export class JsBox {
     ctx?.reset();
     // 書き出した HTML（lang="ja"）と、同じ字体にする。決めないと、日本語版でない Windows では、漢字やかなの形が変わる
     if (ctx) (ctx as { lang?: string }).lang = "ja";
-    if (!this.draw) return;
+    const photo = pictureOf(node);
+    if (!this.draw || photo?.image === null) return;
     ctx?.scale(scale, scale);
+    if (ctx && photo) ctx.imageSmoothingQuality = "high"; // 大きな画像を小さく描いても、ざらつかないように
     const rects = clock.windows ?? [], ground = readsWindows(node.code) ? footing(this.rects ?? rects, rects, w, h) : {};
     this.rects = rects;
     const given: Record<string, unknown> = {
@@ -91,7 +94,7 @@ export class JsBox {
       mouse: { x: clock.mouse[0] * w, y: clock.mouse[1] * h }, mouseWheel: clock.wheel, soundPc: named((clock.sound ?? QUIET).pc), soundMic: named((clock.sound ?? QUIET).mic), cameraMove: namedMove(clock.move ?? STILL, w, h), keyPlace: { x: clock.keyPlace[0] * w, y: clock.keyPlace[1] * h }, endTime: clock.endTime, close: () => { this.closed = true; }, ...ground,
     };
     this.last = clock.time;
-    this.take(this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : wired[a.name] ?? valueOf(node, a)))));
+    this.take(this.draw(...boxOf(node).args.map((a) => (a.role === "given" ? given[a.name] : a.role === "photo" ? photo?.image : wired[a.name] ?? valueOf(node, a)))));
     if (!this.past) return;
     this.past.push({ at: clock.time, values: { ...this.values } });
     while (this.past.length > 2 && this.past[1]!.at < clock.time - PAST_SECONDS) this.past.shift();
@@ -175,7 +178,7 @@ export class Net {
   }
   /** 使う人の画像を、全部読み終わるまで待つ */
   async ready() {
-    await Promise.all(this.graph.nodes.filter(takesPhoto).map((n) => this.photo(n).ready));
+    await Promise.all(this.graph.nodes.filter(takesPhoto).map((n) => (pictureOf(n) ?? this.photo(n)).ready));
   }
   private photo(n: Node) {
     return this.gl.photo(photoOf(n) ?? SAMPLE_PHOTO);

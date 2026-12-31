@@ -10,6 +10,7 @@ const V3 = fileURLToPath(new URL("../../", import.meta.url)), OUT = V3 + "test/o
 const topics = {
   flower: ["image", "咲く花"], fire: ["image", "炎"], slime: ["image", "ぷるぷるのスライム"], text: ["image", "「おめでとう」の文字が、1文字ずつはずんで出てくる"], water: ["image", "水の中にいるみたいに、絵をゆらす"], heart: ["image", "どきどきするハート"], ghost: ["image", "おばけ"],
   cat: ["image", "ウィンドウの上を歩くネコ"], grass: ["image", "ウィンドウの上に生える草"], balls: ["image", "ウィンドウにはねかえる、色とりどりのボール"],
+  shatter: ["image", "写真が、かけらになって飛んできて、集まる"], shine: ["image", "ロゴの上を、光がなでるように走る"], card: ["image", "イラストが、カードみたいにくるっとめくれて出てくる"],
   bounce: ["number", "ボールがはずむ感じ"], gauge: ["number", "連打するとたまって、放っておくと減る"], dusk: ["color", "夕焼けから夜になる色"], neon: ["color", "叩くたびに変わる、ネオンみたいな色"],
 };
 fs.mkdirSync(OUT, { recursive: true });

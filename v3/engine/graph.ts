@@ -47,7 +47,7 @@ export const GIVEN = ["ctx", "w", "h", "time", "dt", "keyTime", "keyCount", "key
 
 /** HLSL の箱が、この名前の絵の入口を持っていたら、1コマ前の自分の絵が届く（ADR 0049 判断3）。線はつなげない */
 export const LAST = "lastFrame";
-/** HLSL の箱が、この名前の絵の入口を持っていたら、使う人が選んだ画像が届く（ADR 0054）。線はつなげない。画像は、箱の値（values）に、data: の文字のまま入れる */
+/** HLSL の箱の絵の入口か、JavaScript の箱の draw の引数が、この名前なら、使う人が選んだ画像が届く（ADR 0054）。線はつなげない。画像は、箱の値（values）に、data: の文字のまま入れる */
 export const PHOTO = "myImage";
 
 /** HLSL の箱が、この名前の絵の入口を持っていたら、カメラの、いまの絵と、その1つ前の絵が届く（ADR 0057）。線はつなげない */
@@ -82,6 +82,7 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
   const a: Arg = { name, label: name, tip: "", role: "in", type: "number", port: true, min: 0, max: 1, def: 0.5 };
   if (kind === "js") {
     if (GIVEN.includes(name)) return { ...a, role: "given", port: false };
+    if (name === PHOTO) [a.type, a.role, a.label] = ["image", "photo", "画像"];
   } else {
     const t = words[isOut ? 1 : 0]!;
     if (t === "float2" && !isOut) return { ...a, role: "uv", port: false };
@@ -95,7 +96,9 @@ function readArg(kind: Kind, arg: string, note: string, plain: string): Arg | st
     else if (type === "image" && name === DESKTOP) return { ...a, role: "desktop", port: false };
     else if (type === "image" && name === PHOTO) [a.role, a.label] = ["photo", "画像"];
   }
+  const plainLabel = a.label;
   readNote(a, note, init?.replace(/^["'](#[0-9a-f]{6})["']$/i, "$1"));
+  if (a.role === "photo" && a.label === name) a.label = plainLabel;
   if (a.type === "color" && typeof a.def !== "string") a.def = "#ffffff";
   // time * 速さ の形の値に線をつなぐと絵が大きく飛ぶので、つなげない（ADR 0010 の注意点）
   const safe = name.replace(/\W/g, (c) => "\\" + c), jumps = a.type === "number" && new RegExp(`\\btime\\s*\\*\\s*${safe}\\b|\\b${safe}\\s*\\*\\s*time\\b`).test(plain);
@@ -224,7 +227,7 @@ export const returnsOf = (n: { kind: Kind; code: string }) => (n.kind === "js" ?
 /** 1コマ前の自分の絵を受け取る箱（ADR 0049） */
 export const keeps = (n: { kind: Kind; code: string }) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "given");
 /** 使う人の画像を受け取る箱（ADR 0054） */
-export const takesPhoto = (n: { kind: Kind; code: string }) => n.kind === "hlsl" && boxOf(n).args.some((a) => a.role === "photo");
+export const takesPhoto = (n: { kind: Kind; code: string }) => n.kind !== "screen" && boxOf(n).args.some((a) => a.role === "photo");
 /** 箱に入れた画像か。もらったファイルの値も通るので、形を確かめる */
 export const isPhoto = (v: unknown): v is string => typeof v === "string" && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(v);
 /** 箱に入れた画像。まだ選んでいなければ null */

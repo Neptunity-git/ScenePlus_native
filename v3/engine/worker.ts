@@ -9,6 +9,7 @@ import { MIDDLE } from "./keyplace";
 import { hearLab } from "./lab";
 import type { At, FromWorker, ShotSize, Stat, ToWorker } from "./messages";
 import { JsBox, Net, troubleOf, type Clock } from "./net";
+import { pictureOf } from "./picture";
 import { screenShader, skyShader, tryShader, type Trouble } from "./shader";
 import { demoSound, type Sound } from "./sound";
 import { guide, Mouse, type Hand } from "./touch";
@@ -89,7 +90,9 @@ class Solo implements Picture {
   }
   settle() {}
   lift() {}
-  async ready() {}
+  async ready() {
+    await pictureOf(this.box.node)?.ready;
+  }
 }
 
 /** 箱をつないだもの。シェーダーで描く */

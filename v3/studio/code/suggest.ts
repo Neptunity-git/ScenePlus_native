@@ -1,5 +1,5 @@
 // コードの補完：カーソルの所に書けるものを並べる（ADR 0020）。文字を見て決めるだけで、画面には触らない。
-import { boxOf, GIVEN, mainType, nodeOf, stripComments, type Arg, type Box, type Graph, type Kind, type Out } from "../../engine/graph";
+import { boxOf, GIVEN, mainType, nodeOf, PHOTO, stripComments, type Arg, type Box, type Graph, type Kind, type Out } from "../../engine/graph";
 import { partOf } from "../../engine/parts";
 import { boxLines, emptyImage, HALF, keyOf, keyText, KINDS, kindOf, named, readText, refText, RESERVED, tokensOf, type Names, type Token } from "./code";
 import { CTX, GIVEN_TIPS, HLSL_FUNCTIONS, HLSL_GIVEN, HLSL_SNIPPETS, HLSL_TYPES, JS_SNIPPETS, LIST, MATH, type Word } from "./words";
@@ -186,15 +186,16 @@ export function suggestInside(kind: Kind, text: string, at: number, asked = fals
     // 箱の口や、変えられる値を足すところ。説明の書き方ごと入れる（ADR 0010 判断3）
     const port = (label: string, name: string, note: string, type: string, tip: string, lead = ""): Suggestion => ({ label, insert: `${lead}${fresh(name)}  // ${note}`, type, tip: `${tip}。前の行の終わりに , が要る`, also: `${lead}${name}` });
     if (js) return give([
-      ...GIVEN.filter((n) => !box.args.some((a) => a.name === n)).map((n) => ({ label: n, insert: n, type: "given", detail: "使えるようにする", tip: GIVEN_TIPS[n]! })),
+      ...[...GIVEN, PHOTO].filter((n) => !box.args.some((a) => a.name === n)).map((n) => ({ label: n, insert: n, type: "given", detail: "使えるようにする", tip: GIVEN_TIPS[n]! })),
       port("数を足す", "amount", "量 0..1 = 0.5：ここに説明", "number", "スライダーが1つ増える"), port("色を足す", "color", "色 = #14fac8：ここに説明", "color", "色の欄が1つ増える"), port("文字を足す", "text", '文字 = "やっほー"：ここに説明', "string", "文字の欄が1つ増える"),
     ]);
     return give([
       port("数を足す", "amount", "量 0..1 = 0.5：ここに説明", "number", "スライダーが1つ増える", "float "), port("色を足す", "tint", "色 = #14fac8：ここに説明", "color", "色の欄が1つ増える", "float3 "), port("絵を足す", "picture", "絵：ここに説明", "image", "絵をつなぐ口が1つ増える", "sampler2D "),
+      ...(box.args.some((a) => a.name === PHOTO) ? [] : [port("自分の画像を足す", PHOTO, "画像：出したい画像", "image", "画像を選ぶ欄が1つ増える。上下のはしが ±1、左右のはしが ±myImageWide", "sampler2D ")]),
       port("出口を足す", "result", "答え：ここに説明", "number", "数の出口が1つ増える", "out float "), { label: "uv", insert: "float2 uv", type: "given", tip: "いま塗っている点の場所。真ん中が 0, 0、上下が -1〜1", also: "float2" },
     ]);
   }
-  const args = box.args.map((a): Suggestion => ({ label: a.name, insert: a.name, type: a.role === "in" || a.role === "out" ? (a.type === "text" ? "string" : a.type) : "given", detail: a.label === a.name ? "" : a.label, tip: a.role === "uv" ? "いま塗っている点の場所。真ん中が 0, 0、上下が -1〜1" : (a.role === "given" && GIVEN_TIPS[a.name]) || a.tip }));
+  const args = box.args.map((a): Suggestion => ({ label: a.name, insert: a.name, type: a.role === "in" || a.role === "out" ? (a.type === "text" ? "string" : a.type) : "given", detail: a.label === a.name ? "" : a.label, tip: a.role === "uv" ? "いま塗っている点の場所。真ん中が 0, 0、上下が -1〜1" : ((a.role === "given" || (js && a.role === "photo")) && GIVEN_TIPS[a.name]) || a.tip }));
   const known = new Set(args.map((a) => a.label)), add = (names: Iterable<string | undefined>, detail: string, after = "") => [...names].flatMap((n) => {
     if (!n || n === word || known.has(n)) return [];
     known.add(n);

@@ -1986,6 +1986,25 @@ async function photoPart() {
   await page.waitForFunction(() => document.querySelectorAll(".node").length === 5, null, { timeout: 10000 });
   check("作っている途中で放り込むと、画像の箱が1つ増える", (await toast()).includes("画像の箱を置きました"), await toast());
   await shot("p3-dropped");
+
+  // JavaScript の箱も、draw の引数に myImage と書けば、画像を選べる（ADR 0054 判断5）
+  await open("AI に箱を作ってもらう");
+  await open("絵を出す箱");
+  await page.getByLabel("返ってきた答え").fill("```\n// 写し：画像を真ん中に描く\nfunction draw(\n  ctx, w, h, myImage,\n  size  // 大きさ 0.1..1.0 = 0.6：大きいほど大きい\n) {\n  const tall = h * size, wide = tall * myImage.width / myImage.height;\n  ctx.drawImage(myImage, w / 2 - wide / 2, h / 2 - tall / 2, wide, tall);\n}\n```");
+  await open("この箱を置く");
+  await page.locator(".ask").waitFor({ state: "detached" });
+  const copy = page.locator(".node", { has: page.locator(".head b", { hasText: /^写し$/ }) });
+  await copy.locator(".head b").click();
+  await page.locator(".photo input[type=file]").setInputFiles(file("ロゴ.png"));
+  const seen = () => copy.locator("canvas").first().evaluate((c) => {
+    const p = new OffscreenCanvas(c.width, c.height).getContext("2d");
+    p.drawImage(c, 0, 0);
+    return [[0.4, 0.55], [0.6, 0.55], [0.4, 0.25]].map(([x, y]) => [...p.getImageData(Math.round(c.width * x), Math.round(c.height * y), 1, 1).data].map((v) => (v > 128 ? 1 : 0)).join("")).join(" ");
+  });
+  let got = "";
+  for (let i = 0; i < 60 && got !== HALVES; i++) { await page.waitForTimeout(100); got = await seen(); }
+  check("JavaScript の箱にも、右の欄で選んだ画像が、向きも色もそのまま届く", got === HALVES, got);
+  await shot("p4-js");
 }
 
 /** 箱の並びを書いて、「AI に作ってもらう」から始める */

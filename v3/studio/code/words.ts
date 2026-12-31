@@ -25,6 +25,7 @@ export const GIVEN_TIPS: Record<string, string> = {
   cameraMove: "カメラの前で動いた所と、動きの大きさ。cameraMove.x が横、cameraMove.y が縦、数え方は mouse と同じ。cameraMove.power が動きの大きさで、0〜1。HLSL では、大きさは cameraMove.z",
   windowTop: "windowTop(x, y) は、その場所の真下にある、開いているウィンドウの上のふちまで、あと何点か。ウィンドウが無ければ、画面の下まで",
   windowMove: "windowMove(x, y) は、その場所がウィンドウの上のふちに立っているとき、そのウィンドウが前のコマから動いた分。.x が横、.y が縦。足すと、一緒に動く",
+  myImage: "自分の画像。右の欄で選ぶ。ctx.drawImage(myImage, x, y, 幅, 高さ) で描く。もとの大きさは myImage.width と myImage.height",
   endTime: "終わり始めてからの秒。まだなら 0。終わりの動きを作るのに使う",
   close: "close() と呼ぶと、エフェクトが自分で終わる",
 };

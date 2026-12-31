@@ -4,6 +4,7 @@ import { boxOf, single, type Graph, type Kind } from "../engine/graph";
 import { PARTS, partOf, showOf, starter, type Part } from "../engine/parts";
 import { SAMPLES } from "../engine/samples";
 import { addPart, connect, setCode } from "../studio/editor/edit";
+import burst from "./js/burst.js?raw";
 import charge from "./js/charge.js?raw";
 import crack from "./js/crack.js?raw";
 import fireworks from "./js/fireworks.js?raw";
@@ -12,7 +13,7 @@ import lightning from "./js/lightning.js?raw";
 
 /** JavaScript の箱1つだけのもの。前にアプリに入れていた見本で、いまは確認にだけ使う */
 const ofJs = (name: string, code: string, more: Partial<Effect> = {}): Effect => ({ id: "js:" + name, name, ...single(name, code.replace(/\r/g, "").trimEnd()), ...more });
-export const JS: Effect[] = [ofJs("打ち上げ花火", fireworks), ofJs("落雷", lightning), ofJs("画面が割れる", crack), ofJs("ドン！", impact), ofJs("ためて放つ", charge, { show: { mode: "hold", out: 1.3 }, shot: 1.6 })];
+export const JS: Effect[] = [ofJs("打ち上げ花火", fireworks), ofJs("落雷", lightning), ofJs("画面が割れる", crack), ofJs("ドン！", impact), ofJs("ためて放つ", charge, { show: { mode: "hold", out: 1.3 }, shot: 1.6 }), ofJs("画像のかけら", burst, { shot: 0.5 })];
 
 export const named = (name: string, g: Graph, more: Partial<Effect> = {}): Effect => ({ id: "x", name, ...g, ...more });
 function join(g: Graph, from: number, out: string, to: number, slot: string): Graph {
@@ -49,4 +50,11 @@ function draw(
   for (const w of wires) g = join(g, ...w);
   return named("いろいろ混ぜたもの", g);
 }
-export const ALL: Effect[] = [...SAMPLES, ...JS, named("はじめの形", starter()), mixed(), ...PARTS.map((p) => named(p.name, showOf(p)))];
+/** 自分の画像を受け取る JavaScript の箱を、ほかの箱につないだもの */
+function pieces(): Effect {
+  let g: Graph = { nodes: [SCREEN], wires: [] };
+  const a = add(g, partOf("box:blankJs")!), b = add(setCode(a.next, a.id, burst.replace(/\r/g, "").trimEnd(), "js"), partOf("box:glow")!);
+  g = join(join(b.next, a.id, "out", b.id, "picture"), b.id, "out", 90, "picture");
+  return named("画像のかけらを光らせる", g, { shot: 0.5 });
+}
+export const ALL: Effect[] = [...SAMPLES, ...JS, named("はじめの形", starter()), mixed(), pieces(), ...PARTS.map((p) => named(p.name, showOf(p)))];
